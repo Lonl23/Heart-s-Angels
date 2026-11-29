@@ -388,22 +388,40 @@ export function texteRapportMedical(html) {
 export const ALERTE_CONFIDENTIALITE_MAIL = `DOCUMENT MÉDICAL STRICTEMENT CONFIDENTIEL.
 Ce message est exclusivement adressé au(x) destinataire(s) indiqué(s) et peut contenir des informations confidentielles, protégées par le secret professionnel.`
 
-/** Pied de mail légal — mails contenant des données patients (ASBL). */
-export const PIED_CONFIDENTIALITE_MAIL = `ATTENTION : Les informations contenues dans le présent e-mail sont exclusivement adressées au(x) destinataire(s) de ce message et peuvent contenir des informations confidentielles, protégées par un secret professionnel. L’utilisation de ces informations par d’autres personnes que le(s) destinataire(s) est interdite. Si vous n’êtes pas destinataire de ce message, la publication, la reproduction, la diffusion et/ou la distribution de ces informations auprès de tiers n’est pas autorisée. Merci de supprimer immédiatement ce message (y compris toute pièce jointe), de n’en conserver aucune trace, et de reprendre contact sans délai avec Heart’s Angels ASBL en répondant à cet e-mail (app@heartsangels.be).
+/** Siège officiel ASBL (mentions légales heartsangels.be). */
+export const SIEGE_ASBL = {
+  nom: 'Heart’s Angels ASBL',
+  rue: 'Rue des Awirs 249',
+  cp: '4400',
+  localite: 'Flémalle',
+  email: 'app@heartsangels.be',
+  emailInfo: 'info@heartsangels.be',
+  tel: '+32 4 277 36 42',
+  bce: '0537.416.028',
+  site: 'https://www.heartsangels.be',
+}
 
-Heart’s Angels ASBL
-Rue sous les vignes, 8
-4101 Seraing
-app@heartsangels.be
-https://app.heartsangels.be`
+/** Pied de mail légal — mails contenant des données patients (ASBL). */
+export const PIED_CONFIDENTIALITE_MAIL = `ATTENTION : Les informations contenues dans le présent e-mail sont exclusivement adressées au(x) destinataire(s) de ce message et peuvent contenir des informations confidentielles, protégées par un secret professionnel. L’utilisation de ces informations par d’autres personnes que le(s) destinataire(s) est interdite. Si vous n’êtes pas destinataire de ce message, la publication, la reproduction, la diffusion et/ou la distribution de ces informations auprès de tiers n’est pas autorisée. Merci de supprimer immédiatement ce message (y compris toute pièce jointe), de n’en conserver aucune trace, et de reprendre contact sans délai avec Heart’s Angels ASBL en répondant à cet e-mail (${SIEGE_ASBL.email}).
+
+${SIEGE_ASBL.nom}
+${SIEGE_ASBL.rue}
+${SIEGE_ASBL.cp} ${SIEGE_ASBL.localite}
+BCE : ${SIEGE_ASBL.bce}
+${SIEGE_ASBL.email} · ${SIEGE_ASBL.emailInfo}
+${SIEGE_ASBL.tel}
+${SIEGE_ASBL.site}`
 
 export function htmlPiedConfidentialiteMail() {
   return `<div style="margin-top:28px;padding-top:16px;border-top:1px solid #ccc;color:#555;font-family:Arial,Helvetica,sans-serif;font-size:11.5px;line-height:1.45">
-  <p style="margin:0 0 10px"><strong>ATTENTION :</strong> Les informations contenues dans le présent e-mail sont exclusivement adressées au(x) destinataire(s) de ce message et peuvent contenir des informations confidentielles, protégées par un secret professionnel. L’utilisation de ces informations par d’autres personnes que le(s) destinataire(s) est interdite. Si vous n’êtes pas destinataire de ce message, la publication, la reproduction, la diffusion et/ou la distribution de ces informations auprès de tiers n’est pas autorisée. Merci de supprimer immédiatement ce message (y compris toute pièce jointe), de n’en conserver aucune trace, et de reprendre contact sans délai avec Heart’s Angels ASBL en répondant à cet e-mail (<a href="mailto:app@heartsangels.be" style="color:#0E4A5A">app@heartsangels.be</a>).</p>
-  <p style="margin:0;font-weight:700;color:#222">Heart’s Angels ASBL</p>
-  <p style="margin:2px 0 0">Rue sous les vignes, 8<br/>4101 Seraing<br/>
-  <a href="mailto:app@heartsangels.be" style="color:#0E4A5A">app@heartsangels.be</a><br/>
-  <a href="https://app.heartsangels.be" style="color:#0E4A5A">https://app.heartsangels.be</a></p>
+  <p style="margin:0 0 10px"><strong>ATTENTION :</strong> Les informations contenues dans le présent e-mail sont exclusivement adressées au(x) destinataire(s) de ce message et peuvent contenir des informations confidentielles, protégées par un secret professionnel. L’utilisation de ces informations par d’autres personnes que le(s) destinataire(s) est interdite. Si vous n’êtes pas destinataire de ce message, la publication, la reproduction, la diffusion et/ou la distribution de ces informations auprès de tiers n’est pas autorisée. Merci de supprimer immédiatement ce message (y compris toute pièce jointe), de n’en conserver aucune trace, et de reprendre contact sans délai avec Heart’s Angels ASBL en répondant à cet e-mail (<a href="mailto:${SIEGE_ASBL.email}" style="color:#0E4A5A">${SIEGE_ASBL.email}</a>).</p>
+  <p style="margin:0;font-weight:700;color:#222">${SIEGE_ASBL.nom}</p>
+  <p style="margin:2px 0 0">${SIEGE_ASBL.rue}<br/>${SIEGE_ASBL.cp} ${SIEGE_ASBL.localite}<br/>
+  BCE : ${SIEGE_ASBL.bce}<br/>
+  <a href="mailto:${SIEGE_ASBL.email}" style="color:#0E4A5A">${SIEGE_ASBL.email}</a>
+  · <a href="mailto:${SIEGE_ASBL.emailInfo}" style="color:#0E4A5A">${SIEGE_ASBL.emailInfo}</a><br/>
+  ${SIEGE_ASBL.tel}<br/>
+  <a href="${SIEGE_ASBL.site}" style="color:#0E4A5A">${SIEGE_ASBL.site}</a></p>
 </div>`
 }
 
