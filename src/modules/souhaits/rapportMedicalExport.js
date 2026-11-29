@@ -1,5 +1,26 @@
 import { escHtml } from './documentA4.js'
 import { stupefiantsMission, bilanLigne } from './stupefiantsSchema.js'
+import { debitLabel } from './medCalc.js'
+
+const VOIES_DETRESSE = {
+  iv: 'IV', im: 'IM', sc: 'SC', nebulisation: 'Nébulisation', autre: 'Autre',
+}
+function lblVoieDetresse(v) {
+  return VOIES_DETRESSE[v] || v || ''
+}
+
+function protocoleDetresse(mission) {
+  const raw = mission?.protocole_detresse
+  if (Array.isArray(raw)) return { lignes: raw, notes: '', document: null }
+  if (raw && typeof raw === 'object') {
+    return {
+      lignes: Array.isArray(raw.lignes) ? raw.lignes : [],
+      notes: raw.notes || '',
+      document: raw.document || null,
+    }
+  }
+  return { lignes: [], notes: '', document: null }
+}
 
 /** Ancien libellé (bannières / compat). Préférer sujetRapportMedical(souhait). */
 export const SUJET_RAPPORT_MEDICAL = '!!! SECRET MEDICAL !!! – INTERVENTION HEART’S ANGELS'
@@ -25,6 +46,20 @@ function dateBe(v) {
   return d.toLocaleDateString('fr-BE')
 }
 
+function fmtAdr(a) {
+  if (!a || typeof a !== 'object') return typeof a === 'string' ? a.trim() : ''
+  const l1 = [a.rue, a.numero].filter(Boolean).join(' ')
+  const l2 = [a.cp, a.localite].filter(Boolean).join(' ')
+  return [l1, l2, a.pays].filter(Boolean).join(', ')
+}
+
+function commeTexte(v) {
+  if (v == null || v === false) return ''
+  if (v === true) return 'Oui'
+  if (Array.isArray(v)) return v.map(x => String(x || '').trim()).filter(Boolean).join(', ')
+  return String(v).trim()
+}
+
 export function nomBeneficiaire(souhait) {
   return [souhait?.beneficiaire_prenom, souhait?.beneficiaire_nom].filter(Boolean).join(' ').trim() || 'Bénéficiaire'
 }
@@ -40,6 +75,13 @@ function liste(titre, items) {
   const rows = (items || []).map(x => String(x || '').trim()).filter(Boolean)
   if (!rows.length) return ''
   return `<h2>${escHtml(titre)}</h2><ul>${rows.map(x => `<li>${escHtml(x)}</li>`).join('')}</ul>`
+}
+
+function dlPairs(titre, pairs) {
+  const rows = (pairs || []).filter(([, v]) => commeTexte(v))
+  if (!rows.length) return ''
+  return `<h2>${escHtml(titre)}</h2><table><tbody>${rows.map(([k, v]) =>
+    `<tr><th style="width:34%">${escHtml(k)}</th><td>${escHtml(commeTexte(v))}</td></tr>`).join('')}</tbody></table>`
 }
 
 function tableauCible(c) {
@@ -78,37 +120,203 @@ export function administrationsDepuisMed(md) {
   return out.sort((a, b) => String(a.heure).localeCompare(String(b.heure)))
 }
 
+function libelleTraitementPrevu(md) {
+  const parts = [md.medicament, md.dosage, md.voie].filter(Boolean)
+  if (md.type_admin === 'si_necessaire') {
+    parts.push('si nécessaire')
+    if (md.posologie_max) parts.push(`max/jour ${md.posologie_max}`)
+  } else if (Array.isArray(md.horaires) && md.horaires.length) {
+    parts.push(`heures ${md.horaires.join(', ')}`)
+  } else if (md.frequence) {
+    parts.push(md.frequence)
+  }
+  const debit = debitLabel(md)
+  if (debit) parts.push(debit)
+  const p = md.perfusion || {}
+  if (p.type_liquide || p.volume_ml || p.quantite_med) {
+    parts.push(['perfusion', p.type_liquide, p.quantite_med, p.volume_ml != null && p.volume_ml !== '' ? `${p.volume_ml} ml` : '']
+      .filter(Boolean).join(' '))
+  }
+  if (md.notes) parts.push(md.notes)
+  return parts.filter(Boolean).join(' · ')
+}
+
 function lignesInjections(injections) {
   const out = []
   for (const inj of injections || []) {
     const quand = dt(inj.injecte_le || inj.at || inj.heure)
+    const flags = [
+      inj.medecin_coordinateur_prevenu && 'médecin coordinateur prévenu',
+      inj.coordinateur_medical_prevenu && 'coordinateur médical prévenu',
+    ].filter(Boolean)
     const lignes = Array.isArray(inj.lignes) && inj.lignes.length
       ? inj.lignes
       : [{ medicament: inj.medicament || inj.produit, dosage: inj.dose || inj.dosage, voie: inj.voie }]
     for (const l of lignes) {
-      out.push([quand, l.medicament || l.produit, l.dosage || l.dose, l.voie, inj.par_nom].filter(Boolean).join(' · '))
+      out.push([
+        quand,
+        l.medicament || l.produit,
+        l.dosage || l.dose,
+        l.voie && (lblVoieDetresse(l.voie) || l.voie),
+        inj.par_nom,
+        flags.join(', '),
+      ].filter(Boolean).join(' · '))
     }
   }
   return out
 }
 
+function adressePec(m) {
+  if (!m) return ''
+  return fmtAdr(m.pec_type === 'Domicile du patient' ? m.patient_adresse : m.pec_adresse)
+}
+
 function resumeSouhaitHtml(souhait) {
   const s = souhait || {}
   const m = s.mission || {}
-  const pec = m.pec || {}
-  const dest = m.destination || {}
-  const base = m.base || m.base_depart || {}
+  const pecAdr = adressePec(m)
+  const destAdr = fmtAdr(m.dest_adresse)
+  const baseAdr = fmtAdr(m.base_adresse)
+  const pecBits = [
+    m.pec_type,
+    m.pec_institution,
+    pecAdr,
+    m.pec_service && `service ${m.pec_service}`,
+    m.pec_etage && `ét. ${m.pec_etage}`,
+    m.pec_aile && `aile ${m.pec_aile}`,
+    m.pec_chambre && `ch. ${m.pec_chambre}`,
+    m.arrivee_pec && `arrivée ${dt(m.arrivee_pec)}`,
+    m.depart_pec && `départ ${dt(m.depart_pec)}`,
+  ].filter(Boolean)
+  const destBits = [
+    m.dest_nom,
+    destAdr,
+    m.dest_precisions,
+    m.arrivee_destination && `sur place ${dt(m.arrivee_destination)}`,
+  ].filter(Boolean)
+  const acts = (Array.isArray(m.activites_sur_place) ? m.activites_sur_place : [])
+    .map(a => [a.nom, a.heure && String(a.heure).slice(0, 5), a.telephone, fmtAdr(a.adresse), a.notes].filter(Boolean).join(' · '))
+    .filter(Boolean)
   const lignes = [
     s.date_souhaitee && `Date du souhait : ${dateBe(s.date_souhaitee)}${s.date_fin && s.date_fin !== s.date_souhaitee ? ` → ${dateBe(s.date_fin)}` : ''}`,
     s.description && `Description : ${s.description}`,
-    s.localisation && `Localisation / activités : ${s.localisation}`,
-    (base.nom || base.adresse) && `Base : ${[base.nom, typeof base.adresse === 'string' ? base.adresse : ''].filter(Boolean).join(' — ')}`,
-    (pec.type || pec.institution || pec.adresse) && `Prise en charge : ${[pec.type, pec.institution, pec.service, pec.chambre && `ch. ${pec.chambre}`].filter(Boolean).join(' · ')}`,
-    (dest.adresse || dest.precisions) && `Destination : ${[typeof dest.adresse === 'string' ? dest.adresse : '', dest.precisions].filter(Boolean).join(' — ')}`,
+    s.localisation && `Localisation / activités (demande) : ${s.localisation}`,
+    (m.base_nom || baseAdr) && `Base : ${[m.base_nom, baseAdr].filter(Boolean).join(' — ')}`,
+    pecBits.length && `Prise en charge : ${pecBits.join(' · ')}`,
+    m.pec_precisions && `Précisions PEC : ${m.pec_precisions}`,
+    destBits.length && `Destination : ${destBits.join(' — ')}`,
+    acts.length && `Activités / autres destinations : ${acts.join(' ; ')}`,
+    m.retour_type && `Retour : ${[m.retour_type, m.retour_heure && dt(m.retour_heure), m.retour_precisions].filter(Boolean).join(' · ')}`,
     s.besoins_specifiques && `Besoins spécifiques : ${s.besoins_specifiques}`,
   ].filter(Boolean)
   if (!lignes.length) return ''
   return `<h2>Résumé du souhait</h2><ul>${lignes.map(x => `<li>${escHtml(x)}</li>`).join('')}</ul>`
+}
+
+function infosCliniquesHtml(souhait) {
+  const s = souhait || {}
+  const m = s.mission || {}
+  const pathos = [
+    ...(Array.isArray(m.pathologies_noms) ? m.pathologies_noms : []),
+    ...(m.pathologies && !Array.isArray(m.pathologies_noms) ? [m.pathologies] : []),
+  ].map(x => String(x || '').trim()).filter(Boolean)
+  const cats = m.categories || {}
+  const blocs = [
+    liste('Pathologies (catégories souhait)', cats.pathologies),
+    liste('Pathologies', pathos),
+    liste('Activités (demande)', cats.activites),
+    s.notes_medicales ? `<h2>Notes médicales</h2><p>${escHtml(s.notes_medicales)}</p>` : '',
+    dlPairs('Contexte clinique', [
+      ['Allergies', m.allergies],
+      ['Ne pas réanimer', m.ne_pas_reanimer ? 'OUI' : ''],
+      ['Détails acharnement', m.details_acharnement],
+      ['Antécédents', m.antecedents_liste || m.antecedents],
+      ['Douleurs', m.douleurs],
+      ['Cible SpO₂', m.cible_saturation_o2],
+      ['Débit O₂', m.debit_o2 && `${m.debit_o2} L/min`],
+      ['Interface / apport O₂', m.interface_o2 || m.apport_o2],
+      ['Cible TA', m.cible_ta],
+      ['Cible FC', m.cible_fc],
+      ['Continence fécale', m.continence_fecale],
+      ['Continence urinaire', m.continence_urinaire],
+      ['Précisions continences', m.precisions_continences],
+      ['Alimentation', m.alimentation],
+      ['Déglutition', m.deglutition],
+      ['Mobilisations', m.mobilisations],
+      ['Communication', m.communication],
+      ['Voie d’accès', m.voie_acces],
+    ]),
+  ]
+  return blocs.filter(Boolean).join('')
+}
+
+function consentementsHtml(m) {
+  const ren = m?.rencontre && typeof m.rencontre === 'object' ? m.rencontre : {}
+  const cons = ren.consentement || {}
+  const photos = ren.photos || {}
+  const pairs = [
+    ['Consentement libre et éclairé',
+      cons.signature || m.consentement
+        ? `Oui${cons.signe_le ? ` (${dt(cons.signe_le)})` : ''}${cons.document_signe?.path ? ' — scan joint au dossier' : ''}`
+        : (m.consentement === false ? 'Non' : '')],
+    ['Autorisation droit à l’image',
+      photos.signature || m.autorisation_photos
+        ? `${commeTexte(photos.niveau || m.autorisation_photos)}${photos.signe_le ? ` (${dt(photos.signe_le)})` : ''}${photos.document_signe?.path ? ' — scan joint au dossier' : ''}`
+        : ''],
+  ]
+  return dlPairs('Consentements', pairs)
+}
+
+function protocoleHtml(m, injections) {
+  const proto = protocoleDetresse(m)
+  const prevues = (proto.lignes || [])
+    .filter(r => (r.medicament || '').trim() || (r.dosage || '').trim())
+    .map(r => [r.medicament, r.dosage && `Dosage ${r.dosage}`, r.voie && `voie ${lblVoieDetresse(r.voie) || r.voie}`].filter(Boolean).join(' · '))
+  const detresse = lignesInjections(injections)
+  if (!prevues.length && !proto.notes && !detresse.length) return ''
+  return `<h2>Protocole de détresse</h2>
+    ${prevues.length ? `<p><strong>Prévu</strong></p><ul>${prevues.map(x => `<li>${escHtml(x)}</li>`).join('')}</ul>` : ''}
+    ${proto.notes ? `<p>${escHtml(proto.notes)}</p>` : ''}
+    ${detresse.length ? `<p><strong>Injections du jour</strong></p><ul>${detresse.map(x => `<li>${escHtml(x)}</li>`).join('')}</ul>` : ''}`
+}
+
+function stupsHtmlFromMission(m) {
+  const stups = stupefiantsMission(m)
+  if (!stups.lignes.length) return ''
+  const rows = stups.lignes.map(l => {
+    const b = bilanLigne(l)
+    const usages = (l.usages || []).map(u => [u.heure, u.dose, u.notes].filter(Boolean).join(' · ')).filter(Boolean)
+    return `<tr>
+      <td>${escHtml([l.produit, l.dosage].filter(Boolean).join(' · '))}</td>
+      <td>${escHtml(String(b.remise))}</td>
+      <td>${escHtml(usages.length ? usages.join(' ; ') : String(b.utilisee))}</td>
+      <td>${escHtml(String(b.retour))}</td>
+      <td>${escHtml([l.lot && `lot ${l.lot}`, l.dlc && `DLC ${l.dlc}`, l.justification].filter(Boolean).join(' · '))}</td>
+    </tr>`
+  }).join('')
+  const sig = (bloc, label) => {
+    if (!bloc?.signature_remettant && !bloc?.signature_receveur) return ''
+    const img = (dataUrl, nom) => {
+      if (!dataUrl || typeof dataUrl !== 'string' || !dataUrl.startsWith('data:image')) return ''
+      return `<div style="display:inline-block;margin:6px 16px 0 0;vertical-align:top">
+        <div style="font-size:12px;color:#555">${escHtml(nom)}</div>
+        <img src="${dataUrl}" alt="signature" style="max-height:64px;max-width:180px;border:1px solid #ddd;background:#fff" />
+      </div>`
+    }
+    return `<div style="margin:10px 0 14px">
+      <p style="margin:0 0 4px"><strong>${escHtml(label)}</strong> — ${escHtml(String(bloc.date || '').slice(0, 10))}
+      · remettant ${escHtml(bloc.remettant_nom || '')}
+      · receveur ${escHtml(bloc.receveur_nom || '')}</p>
+      ${img(bloc.signature_remettant, 'Signature remettant')}
+      ${img(bloc.signature_receveur, 'Signature receveur')}
+    </div>`
+  }
+  return `<h2>Registre stupéfiants</h2>
+    <p style="font-size:13px;color:#555">Feuille officielle « Départs &amp; retours stupéfiants » jointe en PDF.</p>
+    <table><thead><tr><th>Produit</th><th>Remis</th><th>Administré</th><th>Retour</th><th>Lot / DLC / justif.</th></tr></thead>
+    <tbody>${rows}</tbody></table>
+    ${sig(stups.remise, 'Remise à la prise en charge')}
+    ${sig(stups.retour, 'Retour (rendu patient)')}`
 }
 
 export function htmlRapportMedical({ souhait, dar, cibles, meds, injections }) {
@@ -116,7 +324,6 @@ export function htmlRapportMedical({ souhait, dar, cibles, meds, injections }) {
   const m = s.mission || {}
   const nom = nomBeneficiaire(s)
   const ddn = s.beneficiaire_ddn ? dateBe(s.beneficiaire_ddn) : ''
-  const cats = m.categories || {}
   const blocs = (cibles || []).map(tableauCible).join('')
   const anciennes = (cibles || []).length
     ? []
@@ -131,10 +338,9 @@ export function htmlRapportMedical({ souhait, dar, cibles, meds, injections }) {
     return `<li>${escHtml(dt(r.created_at))} · ${escHtml(qui)} — ${escHtml(r.texte)}</li>`
   }).join('')
   const soins = (meds || []).map(md => {
-    const base = [md.medicament, md.dosage, md.voie, md.frequence].filter(Boolean).join(' · ')
-    const type = md.type_admin === 'si_necessaire' ? ' (si nécessaire)' : ''
-    return `<li>${escHtml(base + type)}</li>`
-  }).join('')
+    const line = libelleTraitementPrevu(md)
+    return line ? `<li>${escHtml(line)}</li>` : ''
+  }).filter(Boolean).join('')
   const adminLignes = []
   for (const md of meds || []) {
     const acts = administrationsDepuisMed(md)
@@ -142,61 +348,21 @@ export function htmlRapportMedical({ souhait, dar, cibles, meds, injections }) {
       adminLignes.push(`<li>${escHtml([a.heure, md.medicament, md.dosage, md.voie, a.prevue && a.prevue !== a.heure ? `(prévu ${a.prevue})` : ''].filter(Boolean).join(' · '))}</li>`)
     }
   }
-  const detresse = lignesInjections(injections).map(x => `<li>${escHtml(x)}</li>`).join('')
-  const stups = stupefiantsMission(m)
-  const stupsHtml = (() => {
-    if (!stups.lignes.length) return ''
-    const rows = stups.lignes.map(l => {
-      const b = bilanLigne(l)
-      const usages = (l.usages || []).map(u => [u.heure, u.dose, u.notes].filter(Boolean).join(' · ')).filter(Boolean)
-      return `<tr>
-        <td>${escHtml([l.produit, l.dosage].filter(Boolean).join(' · '))}</td>
-        <td>${escHtml(String(b.remise))}</td>
-        <td>${escHtml(usages.length ? usages.join(' ; ') : String(b.utilisee))}</td>
-        <td>${escHtml(String(b.retour))}</td>
-        <td>${escHtml([l.lot && `lot ${l.lot}`, l.dlc && `DLC ${l.dlc}`].filter(Boolean).join(' · '))}</td>
-      </tr>`
-    }).join('')
-    const sig = (bloc, label) => {
-      if (!bloc?.signature_remettant && !bloc?.signature_receveur) return ''
-      const img = (dataUrl, nom) => {
-        if (!dataUrl || typeof dataUrl !== 'string' || !dataUrl.startsWith('data:image')) return ''
-        return `<div style="display:inline-block;margin:6px 16px 0 0;vertical-align:top">
-          <div style="font-size:12px;color:#555">${escHtml(nom)}</div>
-          <img src="${dataUrl}" alt="signature" style="max-height:64px;max-width:180px;border:1px solid #ddd;background:#fff" />
-        </div>`
-      }
-      return `<div style="margin:10px 0 14px">
-        <p style="margin:0 0 4px"><strong>${escHtml(label)}</strong> — ${escHtml(String(bloc.date || '').slice(0, 10))}
-        · remettant ${escHtml(bloc.remettant_nom || '')}
-        · receveur ${escHtml(bloc.receveur_nom || '')}</p>
-        ${img(bloc.signature_remettant, 'Signature remettant')}
-        ${img(bloc.signature_receveur, 'Signature receveur')}
-      </div>`
-    }
-    return `<h2>Registre stupéfiants</h2>
-      <p style="font-size:13px;color:#555">Feuille officielle « Départs &amp; retours stupéfiants » jointe en PDF.</p>
-      <table><thead><tr><th>Produit</th><th>Remis</th><th>Administré</th><th>Retour</th><th>Lot / DLC</th></tr></thead>
-      <tbody>${rows}</tbody></table>
-      ${sig(stups.remise, 'Remise à la prise en charge')}
-      ${sig(stups.retour, 'Retour (rendu patient)')}`
-  })()
   return `<article class="ha-rapport-medical">
     <p class="secret">${escHtml(sujetRapportMedical(s))}</p>
     <h1>Rapport médical — ${escHtml(nom)}</h1>
-    <p>${escHtml([ddn && `Né(e) le ${ddn}`, s.beneficiaire_genre].filter(Boolean).join(' · '))}</p>
+    <p>${escHtml([ddn && `Né(e) le ${ddn}`, s.beneficiaire_genre, s.beneficiaire_niss && `NISS ${s.beneficiaire_niss}`].filter(Boolean).join(' · '))}</p>
     ${resumeSouhaitHtml(s)}
-    ${liste('Pathologies', cats.pathologies)}
-    ${liste('Activités', cats.activites)}
-    ${s.notes_medicales ? `<h2>Notes médicales</h2><p>${escHtml(s.notes_medicales)}</p>` : ''}
+    ${infosCliniquesHtml(s)}
+    ${consentementsHtml(m)}
     ${soins ? `<h2>Traitements prévus</h2><ul>${soins}</ul>` : ''}
     ${adminLignes.length ? `<h2>Traitements administrés</h2><ul>${adminLignes.join('')}</ul>` : '<h2>Traitements administrés</h2><p>Aucune administration enregistrée.</p>'}
-    ${stupsHtml}
+    ${stupsHtmlFromMission(m)}
     <h2>Transmissions ciblées</h2>
     ${blocs || (lignesDar ? `<table><thead><tr><th>Quand</th><th>Type</th><th>Auteur</th><th>Texte</th></tr></thead><tbody>${lignesDar}</tbody></table>` : '<p>Aucun problème noté.</p>')}
     ${notes ? `<h2>Notes pour l’équipage</h2><ul>${notes}</ul>` : ''}
-    ${detresse ? `<h2>Protocole de détresse</h2><ul>${detresse}</ul>` : ''}
-    ${m.rapport_medical ? `<h2>Récit</h2><p>${escHtml(m.rapport_medical)}</p>` : ''}
+    ${protocoleHtml(m, injections)}
+    ${m.rapport_medical ? `<h2>Récit de la journée</h2><p>${escHtml(m.rapport_medical)}</p>` : ''}
   </article>`
 }
 
