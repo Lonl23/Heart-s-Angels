@@ -384,8 +384,28 @@ export function texteRapportMedical(html) {
     .trim()
 }
 
+/** Bannière courte en tête (mail médical). */
 export const ALERTE_CONFIDENTIALITE_MAIL = `DOCUMENT MÉDICAL STRICTEMENT CONFIDENTIEL.
-Ce message est destiné uniquement au destinataire indiqué. S’il vous a été adressé par erreur, vous devez immédiatement le supprimer (y compris toute copie ou pièce jointe), n’en conserver aucune trace, et reprendre contact sans délai avec Heart’s Angels en répondant à cet e-mail (app@heartsangels.be).`
+Ce message est exclusivement adressé au(x) destinataire(s) indiqué(s) et peut contenir des informations confidentielles, protégées par le secret professionnel.`
+
+/** Pied de mail légal — mails contenant des données patients (ASBL). */
+export const PIED_CONFIDENTIALITE_MAIL = `ATTENTION : Les informations contenues dans le présent e-mail sont exclusivement adressées au(x) destinataire(s) de ce message et peuvent contenir des informations confidentielles, protégées par un secret professionnel. L’utilisation de ces informations par d’autres personnes que le(s) destinataire(s) est interdite. Si vous n’êtes pas destinataire de ce message, la publication, la reproduction, la diffusion et/ou la distribution de ces informations auprès de tiers n’est pas autorisée. Merci de supprimer immédiatement ce message (y compris toute pièce jointe), de n’en conserver aucune trace, et de reprendre contact sans délai avec Heart’s Angels ASBL en répondant à cet e-mail (app@heartsangels.be).
+
+Heart’s Angels ASBL
+Rue sous les vignes, 8
+4101 Seraing
+app@heartsangels.be
+https://app.heartsangels.be`
+
+export function htmlPiedConfidentialiteMail() {
+  return `<div style="margin-top:28px;padding-top:16px;border-top:1px solid #ccc;color:#555;font-family:Arial,Helvetica,sans-serif;font-size:11.5px;line-height:1.45">
+  <p style="margin:0 0 10px"><strong>ATTENTION :</strong> Les informations contenues dans le présent e-mail sont exclusivement adressées au(x) destinataire(s) de ce message et peuvent contenir des informations confidentielles, protégées par un secret professionnel. L’utilisation de ces informations par d’autres personnes que le(s) destinataire(s) est interdite. Si vous n’êtes pas destinataire de ce message, la publication, la reproduction, la diffusion et/ou la distribution de ces informations auprès de tiers n’est pas autorisée. Merci de supprimer immédiatement ce message (y compris toute pièce jointe), de n’en conserver aucune trace, et de reprendre contact sans délai avec Heart’s Angels ASBL en répondant à cet e-mail (<a href="mailto:app@heartsangels.be" style="color:#0E4A5A">app@heartsangels.be</a>).</p>
+  <p style="margin:0;font-weight:700;color:#222">Heart’s Angels ASBL</p>
+  <p style="margin:2px 0 0">Rue sous les vignes, 8<br/>4101 Seraing<br/>
+  <a href="mailto:app@heartsangels.be" style="color:#0E4A5A">app@heartsangels.be</a><br/>
+  <a href="https://app.heartsangels.be" style="color:#0E4A5A">https://app.heartsangels.be</a></p>
+</div>`
+}
 
 /** HTML léger pour l’e-mail (pas de papier A4 / images base64). */
 export function htmlEmailRapportMedical({ souhait, dar, cibles, meds, injections, destinatairePrenom, destinataireNom }) {
@@ -393,11 +413,8 @@ export function htmlEmailRapportMedical({ souhait, dar, cibles, meds, injections
   const inner = htmlRapportMedical({ souhait, dar, cibles, meds, injections })
   const alerte = `<div style="background:#FCEBEB;border:2px solid #A32D2D;padding:14px 16px;margin:0 0 18px;color:#7A1F1F;font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.45">
   <strong>DOCUMENT MÉDICAL STRICTEMENT CONFIDENTIEL</strong><br/>
-  Ce message est destiné uniquement au destinataire indiqué${qui ? ` (${escHtml(qui)})` : ''}.
-  S’il vous a été adressé par erreur, vous devez <strong>immédiatement le supprimer</strong>
-  (y compris toute copie ou pièce jointe), n’en conserver aucune trace, et
-  <strong>reprendre contact sans délai</strong> avec Heart’s Angels en répondant à cet e-mail
-  (<a href="mailto:app@heartsangels.be">app@heartsangels.be</a>).
+  Ce message est exclusivement adressé au(x) destinataire(s) indiqué(s)${qui ? ` (${escHtml(qui)})` : ''}
+  et peut contenir des informations confidentielles, protégées par le secret professionnel.
 </div>`
   const salut = qui
     ? `<p style="font-family:Arial,Helvetica,sans-serif;font-size:14px;color:#222">Bonjour ${escHtml(qui)},</p>`
@@ -419,7 +436,7 @@ export function htmlEmailRapportMedical({ souhait, dar, cibles, meds, injections
 ${alerte}
 ${salut}
 ${inner}
-<p style="margin-top:24px;font-size:12px;color:#666">Heart’s Angels ASBL — message envoyé depuis app@heartsangels.be</p>
+${htmlPiedConfidentialiteMail()}
 </body></html>`
 }
 
@@ -433,6 +450,6 @@ export function texteEmailRapportMedical(opts) {
     qui ? '' : null,
     corps,
     '',
-    'Heart’s Angels ASBL — message envoyé depuis app@heartsangels.be',
+    PIED_CONFIDENTIALITE_MAIL,
   ].filter(x => x != null).join('\n').replace(/\n{3,}/g, '\n\n').trim()
 }
