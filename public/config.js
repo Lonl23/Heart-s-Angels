@@ -14,9 +14,9 @@ window.__APP_CONFIG__ = {
     accent:  "#1BB0CE",
     logoUrl: "/icons/ha-logo-512-v4.png",
   },
-  // Prod : https://app.heartsangels.be — Bêta : https://appbetaapp.heartsangels.be
-  // Repli Firebase tant que les sous-domaines cPanel ne sont pas en ligne.
-  domaine: "https://heart-s-angels.web.app",
+  // Usage classique : https://app.heartsangels.be
+  // La bêta reste sur https://appbetaapp.heartsangels.be (pastille selon le nom d'hôte).
+  domaine: "https://app.heartsangels.be",
   vapidPublicKey: "BItos40GJksoCJRK7W0cWt5VgloRmYkwwf9Q9rZ3hkCXR9xEruCiZhN-yboXw5ijt54bvIMo83wle2QoM5VTz_U",
   supabase: {
     url:     "https://vppmvjqbzdeftrhdoert.supabase.co",
