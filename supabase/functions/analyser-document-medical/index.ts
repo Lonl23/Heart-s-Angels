@@ -19,9 +19,11 @@ function schemaPour(mode: Mode): string {
     return `{
   "medicaments": [
     {
-      "medicament": "string",
+      "medicament": "string (nom de marque ou libellé tel qu'écrit)",
+      "marque": "string|null (spécialité commerciale si identifiable)",
+      "dci": "string|null (dénomination commune internationale / principe actif)",
       "dosage": "string",
-      "voie": "string",
+      "voie": "string (PO|IV|IM|SC|SL|rectale|…)",
       "type_admin": "programme|si_necessaire",
       "horaires": ["08:00","20:00"],
       "posologie_max": "string|null",
@@ -99,10 +101,11 @@ Deno.serve(async (req) => {
   const { data: userData, error: userErr } = await supabase.auth.getUser()
   if (userErr || !userData?.user) return json({ error: 'Session invalide' }, 401)
 
-  // Clé : secret Edge en priorité, sinon Vault (comme SMTP).
-  let geminiKey = (Deno.env.get('GEMINI_API_KEY') || Deno.env.get('GOOGLE_API_KEY') || '').trim()
-  let keySource: 'env' | 'vault' | 'none' = geminiKey ? 'env' : 'none'
-  if (!geminiKey && serviceKey) {
+  // Clé : Vault HA d’abord (source de vérité), sinon secret Edge.
+  // Un vieux GEMINI_API_KEY Edge invalide ne doit plus masquer le Vault.
+  let geminiKey = ''
+  let keySource: 'env' | 'vault' | 'none' = 'none'
+  if (serviceKey) {
     const admin = createClient(urlSb, serviceKey)
     const { data: cfg } = await admin.rpc('gemini_api_config')
     if (cfg?.ok && cfg.key) {
@@ -111,8 +114,12 @@ Deno.serve(async (req) => {
     }
   }
   if (!geminiKey) {
+    geminiKey = (Deno.env.get('GEMINI_API_KEY') || Deno.env.get('GOOGLE_API_KEY') || '').trim()
+    if (geminiKey) keySource = 'env'
+  }
+  if (!geminiKey) {
     return json({
-      error: 'Analyse IA non configurée (secret GEMINI_API_KEY / Vault ha_gemini_api_key manquant).',
+      error: 'Analyse IA non configurée (Vault ha_gemini_api_key / secret GEMINI_API_KEY manquant).',
       code: 'no_gemini',
     }, 503)
   }
@@ -146,9 +153,10 @@ Analyse le document joint (${body.nom || 'sans nom'}) et renvoie UNIQUEMENT un J
 ${schemaHint}
 Mode: ${mode}.
 Règles: français, dosages tels qu'écrits, n'invente rien. Si une info manque, utilise null ou [].
+Pour traitements: sépare marque et DCI quand c'est possible (ex. Dafalgan → marque Dafalgan, dci paracétamol). Ne force pas un match CBIP.
 Pour stupefiants: ne garde que les médicaments stupéfiants / psychotropes contrôlés (morphine, fentanyl, midazolam, kétamine, etc.). qte_remise = quantité visible ou 1 si non précisée.`
 
-  // gemini-2.0-flash retiré ; 3.5-flash-lite = stable + multimodal (PDF/images).
+  // gemini-2.5-flash retiré pour les nouveaux comptes ; 3.5-flash-lite = multimodal actuel.
   const model = Deno.env.get('GEMINI_MODEL') || 'gemini-3.5-flash-lite'
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(geminiKey)}`
 
@@ -169,8 +177,12 @@ Pour stupefiants: ne garde que les médicaments stupéfiants / psychotropes cont
 
   const geminiJson = await geminiRes.json().catch(() => ({}))
   if (!geminiRes.ok) {
-    const msg = geminiJson?.error?.message || `Gemini HTTP ${geminiRes.status}`
-    return json({ error: msg, model }, 502)
+    const raw = String(geminiJson?.error?.message || `Gemini HTTP ${geminiRes.status}`)
+    const invalidKey = /api key not valid|invalid api key|API_KEY_INVALID/i.test(raw)
+    const msg = invalidKey
+      ? 'Clé Gemini invalide côté serveur. Vérifiez le Vault ha_gemini_api_key (et retirez un éventuel secret Edge GEMINI_API_KEY obsolète).'
+      : raw
+    return json({ error: msg, code: invalidKey ? 'bad_gemini_key' : 'gemini_error', model, key_source: keySource }, 502)
   }
 
   const text = geminiJson?.candidates?.[0]?.content?.parts?.map((p: { text?: string }) => p.text || '').join('') || ''
