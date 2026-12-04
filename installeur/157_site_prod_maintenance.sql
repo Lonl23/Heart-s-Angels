@@ -5,7 +5,7 @@ insert into public.app_modules_maintenance (module_key, actif, message)
 values (
   'site_prod',
   true,
-  'Le site officiel Heart’s Angels est en maintenance. Merci de réessayer plus tard, ou d’utiliser l’accès bêta si vous êtes de l’équipe informatique.'
+  'L’application officielle Heart’s Angels est en maintenance. Merci de réessayer plus tard. Si vous disposez d’un accès à la version bêta, vous pouvez l’utiliser en attendant.'
 )
 on conflict (module_key) do nothing;
 

@@ -29,7 +29,7 @@ export function estHoteLocal(hostname = typeof location !== 'undefined' ? locati
 export const CLE_MAINTENANCE_SITE_PROD = 'site_prod'
 
 export const MESSAGE_SITE_PROD_DEFAUT =
-  'Le site officiel Heart’s Angels est en maintenance. Merci de réessayer plus tard.'
+  'L’application officielle Heart’s Angels est en maintenance. Merci de réessayer plus tard. Si vous disposez d’un accès à la version bêta, vous pouvez l’utiliser en attendant.'
 
 export const MESSAGE_BETA_REFUS =
   'Vous n’avez pas accès à la version bêta. Demandez l’autorisation à l’équipe informatique, ou utilisez le site officiel.'
