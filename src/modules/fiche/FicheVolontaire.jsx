@@ -30,13 +30,14 @@ const vide = {
 export default function FicheVolontaire({ userId, onBack }) {
   const {
     user, profile: moi, role: monRole, reload, peutGererFiches, peutOuvrirArchives,
-    peutReglerNotifications, peutGererHelpdesk,
+    peutReglerNotifications, peutGererHelpdesk, peutGererApp,
   } = useAuth()
   const peutAlignerTypeRole = peutGererFiches()
   const uid = userId || user?.id
   const gestionQualif = peutGererFiches()   // type + qualifications
   const gestionRoles = peutGererFiches()    // rôles ASBL : accès total ou coord. bénévoles
   const peutChangerRoleCompte = ['admin', 'president'].includes(monRole)
+  const peutReglerAccesBeta = !!(peutGererHelpdesk?.() || peutGererApp?.())
   const maFiche = uid === user?.id
   // Sans accès aux autres fiches : seulement ses coordonnées. Le reste est au staff.
   const seulementCoordonnees = maFiche && !gestionQualif
@@ -47,6 +48,7 @@ export default function FicheVolontaire({ userId, onBack }) {
   const [f, setF] = useState(vide)
   const [saving, setSaving] = useState(false)
   const [msg, setMsg] = useState(null)
+  const [savingBeta, setSavingBeta] = useState(false)
   const [aPin, setAPin] = useState(false)
   const [pinMsg, setPinMsg] = useState(null)
   const [savingPin, setSavingPin] = useState(false)
@@ -81,7 +83,7 @@ export default function FicheVolontaire({ userId, onBack }) {
   }
 
   useEffect(() => { (async () => {
-    const { data } = await supabase.from('profiles').select('id,prenom,nom,email,role,fiche').eq('id', uid).single()
+    const { data } = await supabase.from('profiles').select('id,prenom,nom,email,role,fiche,acces_beta').eq('id', uid).single()
     setProf(data)
     const permisCharge = { ...vide.permis, ...((data?.fiche||{}).permis||{}) }
     setF({ ...vide, ...(data?.fiche || {}),
@@ -291,6 +293,34 @@ export default function FicheVolontaire({ userId, onBack }) {
     setAPinSite(true)
     setPinSiteMsg({ t: 'PIN informatique enregistré. Il déverrouille le site officiel en maintenance.', ok: true })
     return true
+  }
+
+  async function basculerAccesBeta() {
+    if (!peutReglerAccesBeta || !prof?.id) return
+    const next = !prof.acces_beta
+    setSavingBeta(true)
+    const { data, error } = await supabase.rpc('definir_acces_beta', {
+      p_user: prof.id,
+      p_acces: next,
+    })
+    setSavingBeta(false)
+    if (error) {
+      setMsg({ t: error.message, ok: false })
+      return
+    }
+    if (data?.ok === false) {
+      setMsg({ t: data.error || 'Impossible de modifier l’accès bêta.', ok: false })
+      return
+    }
+    setProf(p => (p ? { ...p, acces_beta: next } : p))
+    setMsg({
+      t: next
+        ? 'Accès à la bêta accordé pour cette personne.'
+        : 'Accès à la bêta retiré pour cette personne.',
+      ok: true,
+    })
+    setTimeout(() => setMsg(null), 3000)
+    if (maFiche) reload?.()
   }
 
   if (!prof) return <Page title="Fiche volontaire"><p style={{ color:'var(--text-muted)' }}>Chargement…</p></Page>
@@ -545,6 +575,24 @@ export default function FicheVolontaire({ userId, onBack }) {
           <div style={{ fontSize:13.5 }}>{lblRoleCompte(prof.role)}</div>
         )}
       </Card>
+      )}
+
+      {onglet === 'compte' && peutReglerAccesBeta && (
+        <Card style={{ marginBottom:14 }}>
+          <Sec>Accès version bêta</Sec>
+          <div style={{ fontSize:12.5, color:'var(--text-muted)', marginBottom:10, lineHeight:1.45 }}>
+            Sans cette autorisation, la personne ne peut pas utiliser appbetaapp.heartsangels.be.
+            Le site officiel reste accessible selon les règles habituelles.
+          </div>
+          <Toggle
+            label={prof.acces_beta ? 'Accès bêta autorisé' : 'Accès bêta refusé'}
+            on={!!prof.acces_beta}
+            onClick={() => { if (!savingBeta) basculerAccesBeta() }}
+          />
+          {savingBeta && (
+            <div style={{ fontSize:12.5, color:'var(--text-muted)', marginTop:8 }}>Enregistrement…</div>
+          )}
+        </Card>
       )}
 
       {onglet === 'competence' && gestionQualif && (

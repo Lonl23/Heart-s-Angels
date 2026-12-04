@@ -103,8 +103,9 @@ export default function ModulesMenu() {
               Site officiel — app.heartsangels.be
             </div>
             <p style={{ margin: '6px 0 0', fontSize: 13.5, color: 'var(--text-muted)', lineHeight: 1.45 }}>
-              Depuis la bêta, mettez la production hors service : plus rien n’est utilisable sur le site officiel
-              sans le PIN informatique (7 chiffres, défini dans votre profil). La bêta n’est pas coupée.
+              Dès que vous activez HS, toutes les sessions sur le site officiel sont coupées immédiatement
+              (même en plein travail). Seul un PIN informatique (7 chiffres, profil) permet de repasser.
+              La bêta n’est pas coupée.
               {surProd ? ' Vous êtes actuellement sur le site officiel.' : ' Vous êtes sur la bêta.'}
             </p>
             {!surProd && (
