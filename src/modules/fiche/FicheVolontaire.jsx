@@ -476,11 +476,12 @@ export default function FicheVolontaire({ userId, onBack }) {
           <button type="button" className={panneau === 'profil' ? 'is-on' : ''} onClick={() => setPanneau('profil')}>Profil</button>
           <button type="button" className={panneau === 'prevenir' ? 'is-on' : ''} onClick={() => setPanneau('prevenir')}>Personne à prévenir</button>
         </aside>
+        <div className="ha-fiche-panneau">
         {panneau === 'profil' && (
       <>
-      <Card style={{ marginBottom:14 }}>
+      <Card className="ha-fiche-carte" style={{ marginBottom:14 }}>
         <Sec>Informations de l’adhérent</Sec>
-        <div style={{ display:'grid', gridTemplateColumns:'repeat(auto-fit,minmax(200px,1fr))', gap:'0 20px' }}>
+        <div className="ha-fiche-grille">
           <Sel label="Titre / civilité" value={f.civilite || ''} set={v => set('civilite', v)} options={[{ v:'', l:'Sélectionner' }, { v:'madame', l:'Madame' }, { v:'monsieur', l:'Monsieur' }]} />
           <F label="Prénom" value={prof.prenom||''} set={v=>setProf(p=>({...p,prenom:v}))} required />
           <F label="Nom" value={prof.nom||''} set={v=>setProf(p=>({...p,nom:v}))} required />
@@ -489,9 +490,9 @@ export default function FicheVolontaire({ userId, onBack }) {
           <F label="Registre national" value={f.registre_national || ''} set={v=>set('registre_national', v)} placeholder="XX.XX.XX-XXX.XX" />
         </div>
       </Card>
-      <Card style={{ marginBottom:14 }}>
+      <Card className="ha-fiche-carte" style={{ marginBottom:0 }}>
         <Sec>Coordonnées</Sec>
-        <div style={{ display:'grid', gridTemplateColumns:'repeat(auto-fit,minmax(200px,1fr))', gap:'0 20px' }}>
+        <div className="ha-fiche-grille">
           <F label="E-mail (connexion)" value={prof.email || ''} set={() => {}} readOnly placeholder="défini à la création du compte" />
           <F label="E-mail perso" value={f.email_perso || ''} set={v=>set('email_perso', v)} placeholder="optionnel" />
           <PhoneF label="Téléphone" value={f.telephone} set={v=>set('telephone',v)} />
@@ -530,7 +531,7 @@ export default function FicheVolontaire({ userId, onBack }) {
       </>
       )}
         {panneau === 'prevenir' && (
-      <Card style={{ marginBottom:0 }}>
+      <Card className="ha-fiche-carte" style={{ marginBottom:0 }}>
         <div style={{ display:'flex', justifyContent:'space-between', alignItems:'center', marginBottom:10 }}>
           <Sec noMargin>Personne à prévenir</Sec>
           <Btn kind="soft" onClick={()=>set('contacts_urgence',[...f.contacts_urgence,{ prenom:'', nom:'', affiliation:'', telephone:'' }])}>+ Ajouter</Btn>
@@ -538,8 +539,8 @@ export default function FicheVolontaire({ userId, onBack }) {
         {f.contacts_urgence.length===0 && <div style={{ fontSize:13, color:'var(--text-muted)' }}>Aucun contact.</div>}
         <div style={{ display:'flex', flexDirection:'column', gap:10 }}>
           {f.contacts_urgence.map((c,i)=>(
-            <div key={i} style={{ border:'1px solid var(--border)', borderRadius:10, padding:'10px 12px' }}>
-              <div style={{ display:'grid', gridTemplateColumns:'repeat(auto-fit,minmax(160px,1fr))', gap:'0 12px' }}>
+            <div key={i} style={{ border:'1px solid var(--border)', borderRadius:10, padding:'10px 12px', background:'var(--bg-alt)' }}>
+              <div className="ha-fiche-grille" style={{ gridTemplateColumns:'repeat(auto-fit,minmax(160px,1fr))' }}>
                 <F label="Prénom" value={c.prenom} set={v=>set('contacts_urgence',f.contacts_urgence.map((x,j)=>j===i?{...x,prenom:v}:x))} />
                 <F label="Nom" value={c.nom} set={v=>set('contacts_urgence',f.contacts_urgence.map((x,j)=>j===i?{...x,nom:v}:x))} />
                 <F label="Affiliation (lien)" value={c.affiliation} set={v=>set('contacts_urgence',f.contacts_urgence.map((x,j)=>j===i?{...x,affiliation:v}:x))} />
@@ -551,6 +552,7 @@ export default function FicheVolontaire({ userId, onBack }) {
         </div>
       </Card>
         )}
+        </div>
       </div>
       )}
 
@@ -1410,7 +1412,7 @@ function Stat({ label, valeur }) {
 }
 
 const CSS_FICHE = `
-.ha-fiche-head, .ha-fiche-bloc, .ha-fiche-nav {
+.ha-fiche-head, .ha-fiche-bloc, .ha-fiche-nav, .ha-fiche-carte {
   background: var(--card);
   border: 1px solid var(--border);
   border-radius: 16px;
@@ -1451,11 +1453,35 @@ const CSS_FICHE = `
 .ha-fiche-onglets { display: flex; gap: 4px; overflow: auto; border-bottom: 1px solid var(--border); margin-bottom: 12px; }
 .ha-fiche-onglets button { border: none; background: transparent; color: var(--text-muted); font: inherit; font-weight: 700; font-size: 14px; padding: 8px 12px 10px; border-bottom: 2px solid transparent; cursor: pointer; white-space: nowrap; }
 .ha-fiche-onglets button.is-on { color: var(--accent-blue); border-bottom-color: var(--accent); }
-.ha-fiche-info { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 12px; align-items: start; }
-.ha-fiche-nav { padding: 14px; display: flex; flex-direction: column; gap: 6px; }
+.ha-fiche-info { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 12px; align-items: start; position: relative; z-index: 1; }
+.ha-fiche-panneau { min-width: 0; display: flex; flex-direction: column; gap: 0; }
+.ha-fiche-grille { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 4px 20px; }
+.ha-main-fond .ha-fiche-head,
+.ha-main-fond .ha-fiche-bloc,
+.ha-main-fond .ha-fiche-nav,
+.ha-main-fond .ha-fiche-carte.ha-carte {
+  background: var(--card);
+  box-shadow: 0 8px 28px rgba(15, 23, 42, .10);
+}
+.ha-fiche-nav { padding: 14px; display: flex; flex-direction: column; gap: 6px; position: sticky; top: 8px; }
 .ha-fiche-nav button, .ha-fiche-photo { border: none; background: transparent; text-align: left; font: inherit; font-size: 13.5px; font-weight: 650; color: var(--text-2); padding: 8px 10px; border-radius: 8px; cursor: pointer; }
 .ha-fiche-nav button.is-on { background: #E6F1FB; color: #185FA5; }
 .ha-fiche-photo { text-align: center; color: var(--accent); margin-bottom: 6px; }
+.ha-fiche-panneau .ha-field label,
+.ha-fiche-panneau label,
+.ha-fiche-carte label {
+  color: var(--heading) !important;
+  font-weight: 650;
+  opacity: 1;
+}
+.ha-fiche-panneau input,
+.ha-fiche-panneau select,
+.ha-fiche-carte input,
+.ha-fiche-carte select {
+  background: var(--surface, #fff) !important;
+  color: var(--text) !important;
+  border-color: var(--border) !important;
+}
 .ha-fiche-bloc { padding: 14px; }
 .ha-fiche-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-bottom: 12px; }
 .ha-fiche-stat { background: var(--bg-alt); border-radius: 12px; padding: 12px 14px; }
