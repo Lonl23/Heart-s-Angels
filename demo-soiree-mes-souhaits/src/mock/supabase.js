@@ -52,6 +52,8 @@ function missionActuelle() {
   )
 }
 
+const CONTACTS_EXTRA = []
+
 function souhaitActuel() {
   const sess = lireSession()
   return {
@@ -190,6 +192,8 @@ function builder(table) {
         data = MEDICS.filter(m => !state.filters.souhait_id || m.souhait_id === state.filters.souhait_id)
       } else if (table === 'demandes_souhaits') {
         data = []
+      } else if (table === 'souhait_contacts_extra') {
+        data = CONTACTS_EXTRA.filter(c => !state.filters.souhait_id || c.souhait_id === state.filters.souhait_id)
       } else if (table === 'plaques_vehicules') {
         data = [{ plaque: '1-ABC-234', libelle: 'Ambulance démo' }]
       } else if (table === 'profiles') {
@@ -233,28 +237,66 @@ async function rpc(name, args = {}) {
       ok: true,
       beneficiaire_prenom: 'Camille',
       description: CAMILLE_SOUHAIT.description,
-      base_nom: m.base_nom,
-      base_adresse: m.base_adresse,
-      pec_institution: m.pec_institution,
-      pec_adresse: m.pec_adresse,
-      pec_chambre: m.pec_chambre,
-      pec_service: m.pec_service,
-      pec_precisions: m.pec_precisions,
-      dest_adresse: m.dest_adresse,
-      dest_precisions: m.dest_precisions,
-      retour_precisions: m.retour_precisions,
-      retour_heure: m.retour_heure,
+      base: {
+        nom: m.base_nom,
+        adresse: m.base_adresse,
+        rdv: m.rdv_base,
+        depart: m.depart_base,
+      },
+      pec: {
+        type: m.pec_type,
+        institution: m.pec_institution,
+        adresse: m.pec_adresse,
+        service: m.pec_service,
+        etage: m.pec_etage,
+        aile: m.pec_aile,
+        chambre: m.pec_chambre,
+        heure: m.arrivee_pec,
+        depart: m.depart_pec,
+        precisions: m.pec_precisions,
+      },
+      destination: {
+        adresse: m.dest_adresse,
+        heure: m.arrivee_destination,
+        precisions: m.dest_precisions,
+      },
+      activites: m.activites_sur_place || [],
+      lieux: m.lieux || [],
+      retour: {
+        type: m.retour_type,
+        heure: m.retour_heure,
+        precisions: m.retour_precisions,
+      },
       consignes_equipage: m.consignes_equipage,
+      heure_depart: '09:30',
+      heure_retour: '16:30',
       fictif: true,
     })
   }
   if (name === 'contacts_mission') {
     return ok({
       ok: true,
-      medecin: { prenom: 'Léa', nom: 'Fictive', tel: '+32 499 00 00 01' },
-      institution: { nom: 'MRS Les Tilleuls (TEST FICTIF)', tel: '+32 4 000 00 00' },
-      coordinateurs: [],
-      equipage: [],
+      beneficiaire: {
+        prenom: 'Camille',
+        nom: 'TEST-Angel',
+        tel_gsm: '0470 00 00 01',
+        tel_fixe: '04 000 00 02',
+        email: 'camille.demo@fiction.local',
+      },
+      contacts: [
+        { prenom: 'Sophie', nom: 'TEST-Angel', lien: 'Fille', tel_gsm: '+32 470 00 00 03', email: 'sophie.demo@fiction.local' },
+      ],
+      institution: { nom: 'MRS Les Tilleuls (TEST FICTIF)', service: 'Unité de revalidation', telephone: '+32 4 000 00 00' },
+      coordinateurs: [
+        { prenom: 'Nora', nom: 'Démo', telephone: '+32 470 00 00 04', email: 'coord.demo@fiction.local', role_medical: 'coordinateur_medical' },
+      ],
+      equipe_pluri: [
+        { id: 'med1', role: 'medecin', prenom: 'Léa', nom: 'Fictive', tel: '+32 499 00 00 01', type_medecin: 'referent' },
+        { id: 'kine1', role: 'kine', prenom: 'Julie', nom: 'Démo', tel: '+32 499 00 00 02' },
+      ],
+      equipage: [
+        { prenom: 'Demo', nom: 'Soirée', role: 'infirmier', telephone: '+32 470 00 00 99' },
+      ],
     })
   }
   if (name === 'set_etape_terrain') {
@@ -347,7 +389,7 @@ export const supabase = {
   storage: {
     from: () => ({
       upload: async () => ({ data: { path: 'demo/photo.jpg' }, error: null }),
-      createSignedUrl: async () => ({ data: { signedUrl: '' }, error: null }),
+      createSignedUrl: async (path) => ({ data: { signedUrl: path || '' }, error: null }),
       getPublicUrl: () => ({ data: { publicUrl: '' } }),
       remove: async () => ({ data: null, error: null }),
     }),
