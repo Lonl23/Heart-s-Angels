@@ -1,0 +1,10 @@
+{
+  "name": "demo-soiree-mes-souhaits",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Mini-app autonome Mes souhaits pour soirée de présentation (hors app Heart's Angels)",
+  "scripts": {
+    "start": "python3 -m http.server 4177 --bind 127.0.0.1",
+    "build": "mkdir -p dist && cp index.html dist/ && mkdir -p dist/affiche && cp affiche/index.html dist/affiche/"
+  }
+}

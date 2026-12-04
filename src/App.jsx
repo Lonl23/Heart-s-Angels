@@ -45,8 +45,6 @@ const FicheActivite = lazy(() => import('@/modules/secours/FicheActivite'))
 const ConventionsDps = lazy(() => import('@/modules/secours/ConventionsDps'))
 const Flotte = lazy(() => import('@/modules/logistique/Flotte'))
 const DemandesVolontariat = lazy(() => import('@/modules/rh/DemandesVolontariat'))
-const DemoMesSouhaits = lazy(() => import('@/pages/DemoMesSouhaits'))
-
 function EcranChargement() {
   return (
     <div style={{ minHeight: '100%', background: 'var(--bg)' }} aria-hidden />
@@ -68,9 +66,6 @@ export default function App() {
         <Route path="/inscription" element={<Inscription />} />
         <Route path="/inscription/partenaire" element={<Inscription />} />
         <Route path="/soiree/:token" element={<InscriptionSoiree />} />
-        <Route path="/demo/mes-souhaits/:vue" element={<DemoMesSouhaits />} />
-        <Route path="/demo/mes-souhaits" element={<DemoMesSouhaits />} />
-
         <Route path="/app" element={<RequireStaff><Layout /></RequireStaff>}>
           <Route index element={<Dashboard />} />
           <Route path="departement/:id" element={<Departement />} />

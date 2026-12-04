@@ -83,8 +83,6 @@ export default function GardeSiteProd({ children }) {
   }, [loc.pathname, auth.modulesMaintenance?.site_prod?.actif, tick])
 
   if (!estSiteOfficielProd()) return children
-  // Démo soirée : accessible même si le site officiel est fermé (parcours hors comptes).
-  if (loc.pathname.startsWith('/demo/')) return children
   if (pinOk || statut === 'ouvert') return children
 
   // attente ou ferme : écran maintenance avant toute connexion / navigation.
