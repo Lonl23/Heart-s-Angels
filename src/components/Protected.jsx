@@ -1,31 +1,9 @@
-import { useState } from 'react'
 import { Navigate, useLocation } from 'react-router-dom'
 import { useAuth } from '@/hooks/useAuth'
 import ChangePassword from '@/pages/ChangePassword'
-import { moduleAutorise, doitVoirMaintenance, doitVoirMaintenanceSiteProd, cleMaintenance, DEPARTEMENTS } from '@/navigation'
+import { moduleAutorise, doitVoirMaintenance, cleMaintenance, DEPARTEMENTS } from '@/navigation'
 import { PorteDeuxFacteurs } from '@/components/DeuxFacteurs'
 import PageMaintenance from '@/components/PageMaintenance'
-import { estSiteOfficielProd, MESSAGE_SITE_PROD_DEFAUT } from '@/lib/siteHote'
-import { siteProdDeverrouilleLocalement } from '@/lib/pinSiteProd'
-
-function siteProdBloque(auth) {
-  if (!estSiteOfficielProd()) return false
-  if (!doitVoirMaintenanceSiteProd(auth)) return false
-  if (siteProdDeverrouilleLocalement()) return false
-  return true
-}
-
-function EcranSiteProdFerme({ auth }) {
-  const [, tick] = useState(0)
-  return (
-    <PageMaintenance
-      titre="Site officiel"
-      message={auth.messageMaintenance?.('site_prod') || MESSAGE_SITE_PROD_DEFAUT}
-      accesPinSiteProd
-      onDeverrouille={() => tick(n => n + 1)}
-    />
-  )
-}
 
 function Splash({ text }) {
   return <div className="ha-shell" style={{ display:'grid', placeItems:'center', color:'var(--text-muted)', fontFamily:'DM Sans,sans-serif' }}>{text}</div>
@@ -37,8 +15,8 @@ export function RequireStaff({ children }) {
   const { session, loading, can, profile } = auth
   const loc = useLocation()
   // Déjà identifié : ne jamais démonter Layout (rafraîchissement de jeton / onglet).
+  // Coupe site_prod : uniquement via GardeSiteProd (App.jsx) — évite un 2e bypass PIN.
   if (profile && session && can('staff')) {
-    if (siteProdBloque(auth)) return <EcranSiteProdFerme auth={auth} />
     if (profile.doit_changer_mdp) return <ChangePassword />
     return <PorteDeuxFacteurs>{children}</PorteDeuxFacteurs>
   }
@@ -78,7 +56,6 @@ export function RequirePartenaire({ children }) {
   const auth = useAuth()
   const { session, loading, can, profile } = auth
   if (profile && session && can('partenaire')) {
-    if (siteProdBloque(auth)) return <EcranSiteProdFerme auth={auth} />
     return <PorteDeuxFacteurs>{children}</PorteDeuxFacteurs>
   }
   if (loading || (session && !profile)) return <Splash text="Chargement…" />

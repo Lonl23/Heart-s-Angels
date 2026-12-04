@@ -9,7 +9,7 @@ import { supabase } from '@/lib/supabase'
 import { useAuth } from '@/hooks/useAuth'
 import PageMaintenance from '@/components/PageMaintenance'
 import { estSiteOfficielProd, MESSAGE_SITE_PROD_DEFAUT } from '@/lib/siteHote'
-import { siteProdDeverrouilleLocalement } from '@/lib/pinSiteProd'
+import { siteProdDeverrouilleLocalement, effacerDeverrouillageSiteProd } from '@/lib/pinSiteProd'
 
 const Login = lazy(() => import('@/pages/Login'))
 const MotDePasseOublie = lazy(() => import('@/pages/MotDePasseOublie'))
@@ -61,6 +61,7 @@ function GardeSiteProd({ children }) {
   const loc = useLocation()
   // Ouvert par défaut jusqu’à ce que le RPC dise false (évite flash / écran vide).
   const [ouvert, setOuvert] = useState(true)
+  const [pinOk, setPinOk] = useState(() => siteProdDeverrouilleLocalement())
   const [tick, setTick] = useState(0)
 
   useEffect(() => {
@@ -69,21 +70,37 @@ function GardeSiteProd({ children }) {
       return undefined
     }
     let alive = true
-    supabase.rpc('site_prod_ouvert').then(({ data, error }) => {
-      if (!alive) return
-      // Fail-open : erreur RPC → site accessible.
-      if (error) {
-        setOuvert(true)
-        return
-      }
-      setOuvert(data !== false)
-    })
-    return () => { alive = false }
+    function lire() {
+      supabase.rpc('site_prod_ouvert').then(({ data, error }) => {
+        if (!alive) return
+        // Fail-open : erreur RPC → site accessible.
+        if (error) {
+          setOuvert(true)
+          return
+        }
+        const estOuvert = data !== false
+        // Rouverture IT : invalider le PIN local, sinon un nouveau HS est ignoré.
+        if (estOuvert) {
+          effacerDeverrouillageSiteProd()
+          setPinOk(false)
+        } else {
+          setPinOk(siteProdDeverrouilleLocalement())
+        }
+        setOuvert(estOuvert)
+      })
+    }
+    lire()
+    // La bêta peut basculer HS sans rechargement de la prod.
+    const id = window.setInterval(lire, 12_000)
+    return () => {
+      alive = false
+      window.clearInterval(id)
+    }
   }, [loc.pathname, auth.modulesMaintenance?.site_prod?.actif, tick])
 
   if (!estSiteOfficielProd()) return children
   if (ouvert) return children
-  if (siteProdDeverrouilleLocalement()) return children
+  if (pinOk) return children
 
   const cheminLogin = loc.pathname.startsWith('/login')
     || loc.pathname.startsWith('/mot-de-passe-oublie')
@@ -96,7 +113,10 @@ function GardeSiteProd({ children }) {
       titre="Site officiel"
       message={msg}
       accesPinSiteProd
-      onDeverrouille={() => setTick(n => n + 1)}
+      onDeverrouille={() => {
+        setPinOk(true)
+        setTick(n => n + 1)
+      }}
     />
   )
 }

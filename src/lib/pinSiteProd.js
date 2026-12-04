@@ -28,7 +28,11 @@ export function validerPinSiteProd(pin) {
 export function siteProdDeverrouilleLocalement() {
   try {
     const until = Number(sessionStorage.getItem(CLE_SESSION_SITE_PROD) || 0)
-    return Number.isFinite(until) && until > Date.now()
+    if (!Number.isFinite(until) || until <= Date.now()) {
+      if (until) sessionStorage.removeItem(CLE_SESSION_SITE_PROD)
+      return false
+    }
+    return true
   } catch {
     return false
   }
@@ -42,6 +46,7 @@ export function poserDeverrouillageSiteProd(minutes = 240) {
   return until
 }
 
+/** À appeler quand la prod est rouverte : un nouveau « HS » exigera le PIN. */
 export function effacerDeverrouillageSiteProd() {
   try {
     sessionStorage.removeItem(CLE_SESSION_SITE_PROD)
