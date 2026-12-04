@@ -12,7 +12,7 @@ Si un vieux secret Edge `GEMINI_API_KEY` est invalide, **supprimez-le** dans
 [Edge Functions → Secrets](https://supabase.com/dashboard/project/vppmvjqbzdeftrhdoert/settings/functions)  
 pour forcer l’usage du Vault.
 
-Optionnel : `GEMINI_MODEL` (défaut `gemini-2.5-flash`).
+Optionnel : `GEMINI_MODEL` (défaut `gemini-3.5-flash-lite`).
 
 **Ne jamais** coller la clé dans le front, le dépôt git, ou un ticket. Si elle a fuité, régénérer sur [AI Studio](https://aistudio.google.com/apikey) puis mettre à jour le Vault.
 

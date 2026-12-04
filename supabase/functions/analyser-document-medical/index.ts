@@ -156,8 +156,8 @@ Règles: français, dosages tels qu'écrits, n'invente rien. Si une info manque,
 Pour traitements: sépare marque et DCI quand c'est possible (ex. Dafalgan → marque Dafalgan, dci paracétamol). Ne force pas un match CBIP.
 Pour stupefiants: ne garde que les médicaments stupéfiants / psychotropes contrôlés (morphine, fentanyl, midazolam, kétamine, etc.). qte_remise = quantité visible ou 1 si non précisée.`
 
-  // Multimodal stable ; surcharger via secret Edge GEMINI_MODEL si besoin.
-  const model = Deno.env.get('GEMINI_MODEL') || 'gemini-2.5-flash'
+  // gemini-2.5-flash retiré pour les nouveaux comptes ; 3.5-flash-lite = multimodal actuel.
+  const model = Deno.env.get('GEMINI_MODEL') || 'gemini-3.5-flash-lite'
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(geminiKey)}`
 
   const geminiRes = await fetch(url, {
