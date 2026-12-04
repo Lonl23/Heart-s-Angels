@@ -615,27 +615,24 @@ Deno.serve(async (req) => {
           p_destinataire_nom: destinataireNom,
           p_destinataire_email: dest,
         })
-      } catch {
-        /* notif best-effort */
+      } catch (notifErr) {
+        console.error('notifier_rapport_medical_envoye', notifErr)
       }
-      const rolesAlerte = [
-        'coord_medical', 'coord_medical_adjoint', 'coordinateur_medical',
-        'resp_informatique', 'resp_informatique_adjoint',
-      ]
-      const { data: staffRows } = await admin
-        .from('profiles')
-        .select('id, email, prenom, nom, role, fiche')
-        .neq('role', 'partenaire')
-        .eq('actif', true)
+
+      // E-mails d’alerte : toujours vers coord. médicale + informatique (y compris l’expéditeur s’il est IT/coord).
+      const { data: staffMailRows, error: staffMailErr } = await admin.rpc('emails_alerte_rapport_medical')
+      if (staffMailErr) console.error('emails_alerte_rapport_medical', staffMailErr.message)
       const staffMails = new Set<string>()
-      for (const p of staffRows || []) {
-        if (!p || p.id === user.id) continue
-        const roles = rolesAsbl(p.fiche)
-        const ok = p.role === 'admin' || rolesAlerte.some((r) => roles.includes(r))
-        const em = String(p.email || '').trim().toLowerCase()
-        if (!ok || !em.includes('@') || em === dest.toLowerCase()) continue
+      for (const row of staffMailRows || []) {
+        const em = String((row as { email?: string })?.email || '').trim().toLowerCase()
+        if (!em.includes('@')) continue
+        // Ne pas renvoyer l’alerte à la même adresse que le destinataire du rapport (évite doublon gmail test).
+        if (em === dest.toLowerCase()) continue
         staffMails.add(em)
       }
+      // Filet de sécurité : boîte info ASBL (informatique / secrétariat)
+      if ('info@heartsangels.be' !== dest.toLowerCase()) staffMails.add('info@heartsangels.be')
+
       const sujetStaff = `Alerte : rapport médical envoyé — ${souhaitLabel}`
       const texteStaff =
         `Notification Heart’s Angels — envoi d’un rapport médical\n\n` +
@@ -653,6 +650,7 @@ Deno.serve(async (req) => {
         `<p>Dossier : <a href="${lienDossier}">${lienDossier}</a></p>` +
         `<p style="margin-top:14px;color:#555">Ce message ne contient pas le rapport médical.</p>` +
         `</body></html>`
+      let alertesOk = 0
       for (const em of staffMails) {
         try {
           await envoyer({
@@ -663,8 +661,9 @@ Deno.serve(async (req) => {
             html: htmlStaff,
             bcc: false,
           })
-        } catch {
-          /* alerte mail best-effort */
+          alertesOk += 1
+        } catch (mailErr) {
+          console.error('alerte_staff_mail', em, mailErr instanceof Error ? mailErr.message : mailErr)
         }
       }
 
@@ -672,7 +671,7 @@ Deno.serve(async (req) => {
         ok: true,
         action: 'rapport_medical',
         pieces: attachments.length,
-        alertes_staff: staffMails.size,
+        alertes_staff: alertesOk,
       })
     }
 
