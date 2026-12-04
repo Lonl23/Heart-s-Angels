@@ -3,6 +3,8 @@ import { supabase } from '@/lib/supabase'
 import { Btn } from '@/components/ui'
 import { schemaPourPlaque, aSchemaCarrosserie } from './carrosserieSchemas'
 import { CarrosserieParSchema } from './CarrosserieSvg'
+import { zoneParId, centreZone } from './fordTransitZones'
+import { uploadMissionPhoto, PhotoThumb } from './TerrainPhotos'
 
 export { aSchemaCarrosserie, schemaPourPlaque }
 
@@ -11,17 +13,17 @@ function uid() {
 }
 
 /**
- * Check carrosserie SVG : charge les dégâts connus de la plaque,
- * permet d’ajouter des croix, persiste sur la flotte + snapshot mission.
+ * Check carrosserie : 4 vues, zones SVG → endommagé (croix), photo optionnelle.
  */
 export default function CheckCarrosserie({
   plaque,
   schemaForce,
   souhaitId,
-  snapshot,          // marks déjà enregistrés sur cette mission (départ / retour)
-  onSnapshot,        // (marks) => void — snapshot local mission
+  vecteurId,
+  snapshot,
+  onSnapshot,
   disabled,
-  moment = 'depart', // 'depart' | 'retour'
+  moment = 'depart',
   optionnel = false,
 }) {
   const schema = schemaPourPlaque(plaque, schemaForce)
@@ -30,6 +32,7 @@ export default function CheckCarrosserie({
   const [saving, setSaving] = useState(false)
   const [err, setErr] = useState(null)
   const [confirme, setConfirme] = useState(!!snapshot?.confirme)
+  const [photoBusy, setPhotoBusy] = useState(null)
 
   useEffect(() => {
     let cancel = false
@@ -42,14 +45,19 @@ export default function CheckCarrosserie({
         const locaux = Array.isArray(snapshot?.marks)
           ? snapshot.marks.filter(m => !m.ancien)
           : []
-        // Fusion : anciens de la flotte + nouveaux de cette session (sans doublons id)
         const ids = new Set(locaux.map(m => m.id))
-        const fusion = [
-          ...anciens.filter(a => !ids.has(a.id)),
-          ...locaux,
-        ]
+        // Prefer zoneId keys: locaux override anciens same zone
+        const byZone = new Map()
+        for (const a of anciens) {
+          const key = a.zoneId || a.id
+          byZone.set(key, a)
+        }
+        for (const l of locaux) {
+          const key = l.zoneId || l.id
+          byZone.set(key, { ...byZone.get(key), ...l, ancien: false })
+        }
         if (!cancel) {
-          setMarks(fusion)
+          setMarks([...byZone.values()].filter(m => m.zoneId || (m.x != null && m.y != null)))
           if (snapshot?.confirme) setConfirme(true)
         }
       } catch (e) {
@@ -91,28 +99,39 @@ export default function CheckCarrosserie({
     }
   }
 
-  function addMark({ vue, x, y }) {
+  function toggleZone({ vue, zone, mark }) {
     if (disabled) return
+    if (mark && !mark.ancien) {
+      // Retirer un dégât posé pendant cette mission (les anciens restent tant qu’on ne les « lève » pas)
+      const next = marks.filter(m => m.id !== mark.id)
+      setMarks(next)
+      persist(next, confirme)
+      return
+    }
+    if (mark?.ancien) {
+      // Lever un ancien dégât : on le retire de la flotte
+      const next = marks.filter(m => m.zoneId !== zone.id)
+      setMarks(next)
+      persist(next, true)
+      return
+    }
+    const c = centreZone(zone)
     const mk = {
       id: uid(),
-      vue: vue || 'planche',
-      x: Math.round(Number(x) * 1000) / 1000,
-      y: Math.round(Number(y) * 1000) / 1000,
+      vue,
+      zoneId: zone.id,
+      zoneLabel: zone.label,
+      x: Math.round(c.x * 1000) / 1000,
+      y: Math.round(c.y * 1000) / 1000,
+      endommage: true,
       at: new Date().toISOString(),
       moment,
       ancien: false,
+      photo: null,
     }
-    const next = [...marks, mk]
+    const next = [...marks.filter(m => m.zoneId !== zone.id), mk]
     setMarks(next)
     persist(next, true)
-  }
-
-  function undoLast() {
-    const idx = [...marks].map((m, i) => ({ m, i })).reverse().find(x => !x.m.ancien)?.i
-    if (idx == null) return
-    const next = marks.filter((_, i) => i !== idx)
-    setMarks(next)
-    persist(next, confirme)
   }
 
   async function confirmerSansDegat() {
@@ -120,15 +139,39 @@ export default function CheckCarrosserie({
     await persist(marks, true)
   }
 
-  const nbNouveaux = marks.filter(m => !m.ancien).length
-  const nbAnciens = marks.filter(m => m.ancien).length
+  async function photoZone(mark, file) {
+    if (!file || !souhaitId || !vecteurId) {
+      setErr('Photo impossible : véhicule non sélectionné.')
+      return
+    }
+    setPhotoBusy(mark.id); setErr(null)
+    try {
+      const meta = await uploadMissionPhoto(souhaitId, vecteurId, `carrosserie/${mark.zoneId || mark.id}`, file)
+      const next = marks.map(m => m.id === mark.id ? { ...m, photo: meta, ancien: false } : m)
+      setMarks(next)
+      await persist(next, true)
+    } catch (e) {
+      setErr(e.message || 'Photo impossible.')
+    } finally {
+      setPhotoBusy(null)
+    }
+  }
+
+  async function retirerPhoto(mark) {
+    const next = marks.map(m => m.id === mark.id ? { ...m, photo: null, ancien: false } : m)
+    setMarks(next)
+    await persist(next, confirme)
+  }
+
+  const endommages = marks.filter(m => m.zoneId || m.endommage)
+  const nbNouveaux = endommages.filter(m => !m.ancien).length
+  const nbAnciens = endommages.filter(m => m.ancien).length
 
   return (
     <div>
       <div style={{ fontSize: 13.5, color: 'var(--text-muted)', marginBottom: 10, lineHeight: 1.45 }}>
-        {moment === 'retour'
-          ? 'Contrôle retour : touchez le plan pour poser une croix sur tout nouveau dégât. Les marques déjà connues restent affichées.'
-          : 'Touchez le plan (votre dessin Transit) pour poser une croix sur chaque dégât. Les marques déjà enregistrées sur ce véhicule sont reprises.'}
+        Touchez une <strong>zone</strong> (panneaux hachurés, vitres, phares…) pour la marquer endommagée (croix).
+        Retouchez pour annuler. Photo optionnelle ci-dessous.
         {' '}Schéma : <strong>{schema.label}</strong>
         {plaque ? <> · {plaque}</> : null}
         {optionnel ? ' (formation : facultatif).' : '.'}
@@ -139,17 +182,79 @@ export default function CheckCarrosserie({
         <CarrosserieParSchema
           schemaId={schema.id}
           marks={marks}
-          onAddMark={addMark}
+          onToggleZone={toggleZone}
           disabled={disabled || saving}
         />
       )}
+
+      {endommages.length > 0 && (
+        <div style={{ marginTop: 14 }}>
+          <div style={{ fontWeight: 700, color: 'var(--heading)', marginBottom: 8, fontSize: 14 }}>
+            Zones endommagées ({endommages.length})
+          </div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            {endommages.map(m => {
+              const info = m.zoneId ? zoneParId(m.zoneId) : null
+              const titre = info
+                ? `${info.vueLabel} — ${info.zone.label}`
+                : (m.zoneLabel || 'Dégât')
+              return (
+                <div key={m.id} className="ha-carros-degat-row"
+                  style={{
+                    display: 'flex', gap: 10, alignItems: 'flex-start', flexWrap: 'wrap',
+                    padding: '10px 12px', border: '1px solid var(--border)', borderRadius: 10, background: '#fff',
+                  }}
+                >
+                  <div style={{ flex: 1, minWidth: 140 }}>
+                    <div style={{ fontWeight: 650, fontSize: 14, color: 'var(--text)' }}>
+                      {titre}
+                      {m.ancien ? <span style={{ marginLeft: 6, fontSize: 12, color: '#8B1A2B' }}>déjà connu</span> : null}
+                    </div>
+                    <div style={{ fontSize: 12.5, color: 'var(--text-muted)', marginTop: 2 }}>Croix posée · zone endommagée</div>
+                  </div>
+                  {m.photo?.path ? (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 4, alignItems: 'flex-start' }}>
+                      <PhotoThumb meta={m.photo} />
+                      {!disabled && (
+                        <button type="button" onClick={() => retirerPhoto(m)}
+                          style={{ background: 'none', border: 'none', color: 'var(--text-muted)', fontSize: 12.5, cursor: 'pointer', padding: 0 }}>
+                          Retirer la photo
+                        </button>
+                      )}
+                    </div>
+                  ) : (
+                    <label style={{
+                      display: 'inline-flex', alignItems: 'center', gap: 6,
+                      padding: '8px 12px', borderRadius: 8, border: '1.5px dashed var(--border)',
+                      fontSize: 13, fontWeight: 600, color: 'var(--accent)', cursor: disabled ? 'default' : 'pointer',
+                      opacity: photoBusy === m.id ? 0.6 : 1,
+                    }}>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        capture="environment"
+                        disabled={disabled || !!photoBusy || !vecteurId}
+                        style={{ display: 'none' }}
+                        onChange={e => {
+                          const f = e.target.files?.[0]
+                          e.target.value = ''
+                          if (f) photoZone(m, f)
+                        }}
+                      />
+                      {photoBusy === m.id ? 'Envoi…' : '📷 Photo (optionnel)'}
+                    </label>
+                  )}
+                </div>
+              )
+            })}
+          </div>
+        </div>
+      )}
+
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 12, alignItems: 'center' }}>
-        <Btn kind="soft" disabled={disabled || saving || !marks.some(m => !m.ancien)} onClick={undoLast}>
-          Annuler la dernière croix
-        </Btn>
         {!confirme && (
           <Btn disabled={disabled || saving} onClick={confirmerSansDegat}>
-            {nbAnciens || nbNouveaux ? 'Valider le contrôle' : 'Aucun nouveau dégât — valider'}
+            {endommages.length ? 'Valider le contrôle' : 'Aucun dégât — valider'}
           </Btn>
         )}
         {confirme && (
@@ -166,14 +271,14 @@ export default function CheckCarrosserie({
   )
 }
 
-/** Vue lecture seule des croix (pendant / après mission). */
+/** Vue lecture seule. */
 export function CarrosserieVue({ plaque, schemaForce, marks }) {
   const schema = schemaPourPlaque(plaque, schemaForce || marks?.[0]?.schema)
   if (!schema) return null
   return (
     <div>
       <div style={{ fontSize: 12.5, color: 'var(--text-muted)', marginBottom: 6 }}>
-        Dégâts carrosserie ({schema.label}) — les croix restent visibles.
+        Dégâts carrosserie ({schema.label}) — zones marquées.
       </div>
       <CarrosserieParSchema schemaId={schema.id} marks={marks || []} disabled />
     </div>

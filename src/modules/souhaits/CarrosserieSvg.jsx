@@ -1,34 +1,40 @@
 /**
- * Check carrosserie — planche exacte Ford Transit L2H2 (fichier fourni).
- * Import Vite → URL correctement résolue en PWA / sous-dossier / zip.
+ * Check carrosserie — 4 vues du dessin Transit + zones cliquables (hachurées / panneaux).
  */
-import { useRef } from 'react'
-import plancheTransit from '@/assets/carrosserie/ford-transit-l2h2.png'
+import imgGauche from '@/assets/carrosserie/vue-gauche.png'
+import imgDroit from '@/assets/carrosserie/vue-droit.png'
+import imgAvant from '@/assets/carrosserie/vue-avant.png'
+import imgArriere from '@/assets/carrosserie/vue-arriere.png'
+import { VUES_FORD_TRANSIT_L2H2, ORDRE_VUES, centreZone } from './fordTransitZones'
 
-export const PLANCHE_FORD_TRANSIT_L2H2 = plancheTransit
+const IMAGES = {
+  gauche: imgGauche,
+  droit: imgDroit,
+  avant: imgAvant,
+  arriere: imgArriere,
+}
 
-function CroixPct({ x, y, ancien }) {
-  const left = `${x * 100}%`
-  const top = `${y * 100}%`
+function CroixSurZone({ zone, ancien }) {
+  const c = centreZone(zone)
   const color = ancien ? '#8B1A2B' : '#C8435A'
   return (
     <span
       aria-hidden
       style={{
         position: 'absolute',
-        left,
-        top,
-        width: 22,
-        height: 22,
-        marginLeft: -11,
-        marginTop: -11,
+        left: `${c.x * 100}%`,
+        top: `${c.y * 100}%`,
+        width: 28,
+        height: 28,
+        marginLeft: -14,
+        marginTop: -14,
         pointerEvents: 'none',
         color,
-        fontSize: 22,
+        fontSize: 28,
         fontWeight: 900,
-        lineHeight: '22px',
+        lineHeight: '28px',
         textAlign: 'center',
-        textShadow: '0 0 2px #fff, 0 0 2px #fff',
+        textShadow: '0 0 3px #fff, 0 0 3px #fff',
         userSelect: 'none',
       }}
     >
@@ -37,59 +43,125 @@ function CroixPct({ x, y, ancien }) {
   )
 }
 
-/**
- * Affiche la planche fournie ; tap = croix en coords relatives 0–1 (vue: planche).
- */
-export function FordTransitL2H2({ marks = [], onAddMark, disabled }) {
-  const box = useRef(null)
-
-  function handlePointer(e) {
-    if (disabled || !onAddMark || !box.current) return
-    const r = box.current.getBoundingClientRect()
-    if (!r.width || !r.height) return
-    const x = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width))
-    const y = Math.min(1, Math.max(0, (e.clientY - r.top) / r.height))
-    onAddMark({ vue: 'planche', x, y })
+function VueCarrosserie({
+  vueId,
+  marks,
+  onToggleZone,
+  disabled,
+}) {
+  const def = VUES_FORD_TRANSIT_L2H2[vueId]
+  const img = IMAGES[vueId]
+  const byZone = new Map()
+  for (const m of marks || []) {
+    if (m.vue === vueId && m.zoneId) byZone.set(m.zoneId, m)
   }
 
-  const marksPlanche = (marks || []).filter(m =>
-    m.vue === 'planche' || (m.vue == null && m.x <= 1 && m.y <= 1)
-  )
-
   return (
-    <div className="ha-carros-planche">
-      <div
-        ref={box}
-        className="ha-carros-hit"
-        onClick={handlePointer}
-        role="img"
-        aria-label="Ford Transit L2H2 — 4 vues carrosserie"
-        style={{ cursor: disabled ? 'default' : 'crosshair', touchAction: 'manipulation' }}
-      >
-        <img
-          src={plancheTransit}
-          alt="Ford Transit L2H2 — côtés, avant, arrière"
-          draggable={false}
-          style={{ width: '100%', height: 'auto', display: 'block', userSelect: 'none', pointerEvents: 'none' }}
-        />
-        {marksPlanche.map((mk, i) => (
-          <CroixPct key={mk.id || i} x={mk.x} y={mk.y} ancien={!!mk.ancien} />
-        ))}
+    <div className="ha-carros-vue">
+      <div className="ha-carros-vue-l">{def.label}</div>
+      <div className="ha-carros-hit" style={{ cursor: disabled ? 'default' : 'pointer' }}>
+        <img src={img} alt={def.label} draggable={false} />
+        {def.zones.map(z => {
+          const mk = byZone.get(z.id)
+          const on = !!mk
+          return (
+            <button
+              key={z.id}
+              type="button"
+              className={'ha-carros-zone' + (on ? ' is-on' : '')}
+              disabled={disabled}
+              title={z.label + (on ? ' — endommagé' : '')}
+              aria-pressed={on}
+              aria-label={`${z.label}${on ? ' endommagé' : ''}`}
+              style={{
+                left: `${z.x * 100}%`,
+                top: `${z.y * 100}%`,
+                width: `${z.w * 100}%`,
+                height: `${z.h * 100}%`,
+              }}
+              onClick={() => onToggleZone?.({ vue: vueId, zone: z, mark: mk })}
+            />
+          )
+        })}
+        {def.zones.map(z => {
+          const mk = byZone.get(z.id)
+          if (!mk) return null
+          return <CroixSurZone key={`x-${z.id}`} zone={z} ancien={!!mk.ancien} />
+        })}
       </div>
+    </div>
+  )
+}
+
+export function FordTransitL2H2({ marks = [], onToggleZone, disabled }) {
+  return (
+    <div className="ha-carros-grid">
+      {ORDRE_VUES.map(id => (
+        <VueCarrosserie
+          key={id}
+          vueId={id}
+          marks={marks}
+          onToggleZone={onToggleZone}
+          disabled={disabled}
+        />
+      ))}
       <style>{`
-        .ha-carros-planche {
+        .ha-carros-grid {
+          display: grid;
+          grid-template-columns: 1fr 1fr;
+          gap: 12px;
+        }
+        @media (max-width: 640px) {
+          .ha-carros-grid { grid-template-columns: 1fr; }
+        }
+        .ha-carros-vue {
           background: #fff;
           border: 1px solid var(--border, #E3EBEC);
           border-radius: 10px;
-          padding: 6px;
-          overflow: hidden;
+          padding: 8px 8px 6px;
+        }
+        .ha-carros-vue-l {
+          font-size: 12.5px;
+          font-weight: 700;
+          color: var(--heading, #0E4A5A);
+          margin-bottom: 4px;
         }
         .ha-carros-hit {
           position: relative;
           width: 100%;
           border-radius: 6px;
           overflow: hidden;
-          background: #fff;
+          background: #fafafa;
+          touch-action: manipulation;
+        }
+        .ha-carros-hit img {
+          width: 100%;
+          height: auto;
+          display: block;
+          user-select: none;
+          pointer-events: none;
+        }
+        .ha-carros-zone {
+          position: absolute;
+          margin: 0;
+          padding: 0;
+          border: 1.5px dashed transparent;
+          border-radius: 4px;
+          background: transparent;
+          cursor: pointer;
+          -webkit-tap-highlight-color: transparent;
+        }
+        .ha-carros-zone:not(:disabled):active,
+        .ha-carros-zone:not(:disabled):hover {
+          background: rgba(200, 67, 90, 0.12);
+          border-color: rgba(200, 67, 90, 0.45);
+        }
+        .ha-carros-zone.is-on {
+          background: rgba(200, 67, 90, 0.16);
+          border-color: rgba(200, 67, 90, 0.55);
+        }
+        .ha-carros-zone:disabled {
+          cursor: default;
         }
       `}</style>
     </div>

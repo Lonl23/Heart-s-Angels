@@ -814,6 +814,7 @@ export default function MissionExecution({ souhaitId, onBack }) {
                   <CheckCarrosserie
                     plaque={vecteur.plaque}
                     souhaitId={souhaitId}
+                    vecteurId={vecteurId}
                     snapshot={photos.carrosserie_depart}
                     onSnapshot={snap => sauverSnapshotCarrosserie('carrosserie_depart', snap)}
                     disabled={locked || !vecteurId}
@@ -1004,6 +1005,7 @@ export default function MissionExecution({ souhaitId, onBack }) {
                   <CheckCarrosserie
                     plaque={vecteur?.plaque}
                     souhaitId={souhaitId}
+                    vecteurId={vecteurId}
                     snapshot={photos.carrosserie_retour}
                     onSnapshot={snap => sauverSnapshotCarrosserie('carrosserie_retour', snap)}
                     disabled={locked || !vecteurId}
