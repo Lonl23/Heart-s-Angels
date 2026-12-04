@@ -346,6 +346,7 @@ export default function FicheVolontaire({ userId, onBack }) {
   const onglets = [
     { v: 'info', l: 'Information' },
     { v: 'adhesion', l: 'Adhésion' },
+    { v: 'dotation', l: 'Dotation' },
     { v: 'activite', l: 'Activité' },
     { v: 'competence', l: 'Compétence' },
     { v: 'document', l: 'Document' },
@@ -509,6 +510,14 @@ export default function FicheVolontaire({ userId, onBack }) {
           peutEcrire={gestionQualif}
           annee={anneeCotis}
           membreEffectif={membreEffectif}
+        />
+      )}
+
+      {onglet === 'dotation' && (
+        <DotationRh
+          f={f}
+          set={set}
+          peutEcrire={gestionQualif}
         />
       )}
 
@@ -788,8 +797,14 @@ export default function FicheVolontaire({ userId, onBack }) {
       )}
 
       </div>
-      {(onglet === 'info' || onglet === 'adhesion' || onglet === 'compte' || (onglet === 'competence' && gestionQualif)) && (
-        <Btn onClick={save} disabled={saving || (onglet === 'adhesion' && !gestionQualif)} style={{ width:'100%', marginTop:14 }}>{saving?'Enregistrement…':(seulementCoordonnees && onglet !== 'adhesion' ? '✓ Enregistrer mes coordonnées' : '✓ Enregistrer la fiche')}</Btn>
+      {(onglet === 'info' || onglet === 'adhesion' || onglet === 'dotation' || onglet === 'compte' || (onglet === 'competence' && gestionQualif)) && (
+        <Btn
+          onClick={save}
+          disabled={saving || ((onglet === 'adhesion' || onglet === 'dotation') && !gestionQualif)}
+          style={{ width: '100%', marginTop: 14 }}
+        >
+          {saving ? 'Enregistrement…' : (seulementCoordonnees && onglet !== 'adhesion' && onglet !== 'dotation' ? '✓ Enregistrer mes coordonnées' : '✓ Enregistrer la fiche')}
+        </Btn>
       )}
     </Page>
   )
@@ -800,29 +815,12 @@ function AdhesionRh({ f, set, peutEcrire, annee, membreEffectif }) {
   const courante = cotisations.find(c => c.annee === annee) || {
     annee, en_ordre: false, date_paiement: '', montant: '', notes: '',
   }
-  const dotation = dotationNormalisee(f.dotation)
   const anneesListe = [...new Set([annee, annee - 1, annee - 2, ...cotisations.map(c => c.annee)])]
     .filter((y, i, a) => a.indexOf(y) === i)
     .sort((a, b) => b - a)
 
   function majCotis(patch) {
     set('cotisations', upsertCotisation(f.cotisations, { ...courante, ...patch, annee }))
-  }
-
-  function majDotation(patch) {
-    set('dotation', { ...dotation, ...patch })
-  }
-
-  function majVetement(id, patch) {
-    majDotation({
-      vetements: dotation.vetements.map(v => (v.id === id ? { ...v, ...patch } : v)),
-    })
-  }
-
-  function majBadgeInst(id, patch) {
-    majDotation({
-      badges_institution: dotation.badges_institution.map(b => (b.id === id ? { ...b, ...patch } : b)),
-    })
   }
 
   return (
@@ -904,10 +902,34 @@ function AdhesionRh({ f, set, peutEcrire, annee, membreEffectif }) {
           </p>
         )}
       </Card>
+    </div>
+  )
+}
 
+function DotationRh({ f, set, peutEcrire }) {
+  const dotation = dotationNormalisee(f.dotation)
+
+  function majDotation(patch) {
+    set('dotation', { ...dotation, ...patch })
+  }
+
+  function majVetement(id, patch) {
+    majDotation({
+      vetements: dotation.vetements.map(v => (v.id === id ? { ...v, ...patch } : v)),
+    })
+  }
+
+  function majBadgeInst(id, patch) {
+    majDotation({
+      badges_institution: dotation.badges_institution.map(b => (b.id === id ? { ...b, ...patch } : b)),
+    })
+  }
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
       <Card style={{ marginBottom: 0 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
-          <Sec noMargin>Dotation — vêtements</Sec>
+          <Sec noMargin>Vêtements</Sec>
           {peutEcrire && (
             <Btn kind="soft" onClick={() => majDotation({ vetements: [...dotation.vetements, vetementVide()] })}>
               + Vêtement
@@ -1012,6 +1034,11 @@ function AdhesionRh({ f, set, peutEcrire, annee, membreEffectif }) {
           ))}
         </div>
       </Card>
+      {!peutEcrire && (
+        <p style={{ fontSize: 12.5, color: 'var(--text-muted)', margin: 0 }}>
+          Consultation seule — la RH encode les dotations.
+        </p>
+      )}
     </div>
   )
 }
