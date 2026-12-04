@@ -499,6 +499,33 @@ export default function MissionExecution({ souhaitId, onBack }) {
       }
     } catch (e) { setErr(e.message || 'Photo impossible.') }
   }
+  async function sauverMontantTicket(slot, montant) {
+    const { data, error } = await supabase.rpc('sauver_montant_ticket_carburant', {
+      p_souhait: souhaitId,
+      p_vecteur: vecteurId,
+      p_slot: slot,
+      p_montant: montant,
+      p_plaque: vecteur?.plaque || null,
+    })
+    if (error || data?.ok === false) {
+      setErr(error?.message || data?.error || 'Montant impossible à enregistrer')
+      throw error || new Error(data?.error)
+    }
+    const appliquer = photosActuelles => {
+      const prev = photosActuelles?.[slot] || {}
+      return { ...photosActuelles, [slot]: { ...prev, montant } }
+    }
+    setRpc(x => x ? { ...x, photos: appliquer(x.photos || {}) } : x)
+    if (complet && vecteurId) {
+      setM(prev => {
+        const next = { ...(prev || {}) }
+        const tp = { ...(next.terrain_photos || {}) }
+        tp[vecteurId] = appliquer(tp[vecteurId] || {})
+        next.terrain_photos = tp
+        return next
+      })
+    }
+  }
   async function ajouterPhotoSupp(file) {
     try {
       const meta = await uploadMissionPhoto(souhaitId, vecteurId, 'photos_supp', file)
@@ -866,6 +893,7 @@ export default function MissionExecution({ souhaitId, onBack }) {
                   besoinPlein={besoinPleinMatin}
                   meta={photos.ticket_carburant_matin}
                   onCapture={f => captureTicket(f, 'ticket_carburant_matin')}
+                  onMontant={n => sauverMontantTicket('ticket_carburant_matin', n)}
                   disabled={locked || !vecteurId}
                   optionnel={false}
                   formation={jouette}
@@ -924,8 +952,9 @@ export default function MissionExecution({ souhaitId, onBack }) {
               <TicketPhoto
                 meta={photos.ticket_carburant_matin}
                 onCapture={f => captureTicket(f, 'ticket_carburant_matin')}
+                onMontant={n => sauverMontantTicket('ticket_carburant_matin', n)}
                 disabled={locked || !vecteurId}
-                hint="Ticket de caisse ou photo de la pompe (si problème de ticket)."
+                hint="Ticket de caisse ou photo de la pompe (si problème de ticket). Indiquez le montant pour la flotte."
                 label="Ticket / pompe"
               />
               {jouette && (
@@ -1030,10 +1059,11 @@ export default function MissionExecution({ souhaitId, onBack }) {
                 <TicketPhoto
                   meta={photos.ticket_carburant}
                   onCapture={f => captureTicket(f, 'ticket_carburant')}
+                  onMontant={n => sauverMontantTicket('ticket_carburant', n)}
                   disabled={locked || !vecteurId}
                   hint={jouette
                     ? 'Sur un vrai souhait : ticket ou photo pompe du plein du retour. Ici ce n’est pas obligatoire.'
-                    : 'Si vous faites le plein au retour, photographiez le ticket (ou la pompe si le ticket est indisponible).'}
+                    : 'Si vous faites le plein au retour, photographiez le ticket (ou la pompe si le ticket est indisponible). Indiquez le montant pour la flotte.'}
                   label="Ticket / pompe retour"
                 />
               </Section>
@@ -1447,7 +1477,7 @@ function MiniNum({ l, v, set, max }) {
   )
 }
 
-function PleinMatin({ essenceConnue, essenceN, besoinPlein, meta, onCapture, disabled, optionnel, formation }) {
+function PleinMatin({ essenceConnue, essenceN, besoinPlein, meta, onCapture, onMontant, disabled, optionnel, formation }) {
   if (optionnel && !formation) {
     return (
       <p style={{ fontSize:13.5, color:'var(--text-muted)', margin:'12px 0 0' }}>
@@ -1492,8 +1522,9 @@ function PleinMatin({ essenceConnue, essenceN, besoinPlein, meta, onCapture, dis
       <TicketPhoto
         meta={meta}
         onCapture={onCapture}
+        onMontant={onMontant}
         disabled={disabled}
-        hint="Ticket de caisse ou photo de la pompe."
+        hint="Ticket de caisse ou photo de la pompe. Indiquez le montant pour la flotte."
         label="Ticket / pompe"
       />
     </div>
