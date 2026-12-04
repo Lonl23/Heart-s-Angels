@@ -630,9 +630,6 @@ Deno.serve(async (req) => {
         if (em === dest.toLowerCase()) continue
         staffMails.add(em)
       }
-      // Filet de sécurité : boîte info ASBL (informatique / secrétariat)
-      if ('info@heartsangels.be' !== dest.toLowerCase()) staffMails.add('info@heartsangels.be')
-
       const sujetStaff = `Alerte : rapport médical envoyé — ${souhaitLabel}`
       const texteStaff =
         `Notification Heart’s Angels — envoi d’un rapport médical\n\n` +
