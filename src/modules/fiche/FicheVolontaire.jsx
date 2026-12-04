@@ -14,6 +14,11 @@ import { TYPES_NOTIF, prefsDepuisFiche } from '@/lib/notifications'
 import { FormPinFiche } from '@/components/PinArchive'
 import { FormPinSiteProdFiche } from '@/components/PinSiteProd'
 import { ReglageDeuxFacteurs } from '@/components/DeuxFacteurs'
+import {
+  anneeCivile, cotisationsNormalisees, estMembreEffectif, upsertCotisation,
+  dotationVide, dotationNormalisee, vetementVide, badgeInstitutionVide,
+  TYPES_VETEMENT, lblTypeVetement,
+} from './adhesionFiche'
 
 const vide = {
   date_naissance:'', lieu_naissance:'', adresse:'', date_engagement:'', civilite:'',
@@ -24,6 +29,8 @@ const vide = {
   infirmier:{ visa:'', visa_validite:'', specialisations:[] },
   medecin:{ urgentiste:false },
   contacts_urgence:[],
+  cotisations: [],
+  dotation: dotationVide(),
   notif_prefs: prefsDepuisFiche(null),
 }
 
@@ -95,6 +102,8 @@ export default function FicheVolontaire({ userId, onBack }) {
       qualifications: qualificationsAvecSelection((data?.fiche||{}).qualifications||[], permisCharge),
       roles_asbl:(data?.fiche||{}).roles_asbl||[],
       contacts_urgence:(data?.fiche||{}).contacts_urgence||[],
+      cotisations: cotisationsNormalisees((data?.fiche || {}).cotisations),
+      dotation: dotationNormalisee((data?.fiche || {}).dotation),
       notif_prefs: prefsDepuisFiche(data?.fiche),
     })
     setRoleParticulier(aRoleAsblParticulier((data?.fiche||{}).roles_asbl))
@@ -225,7 +234,13 @@ export default function FicheVolontaire({ userId, onBack }) {
       qualificationsCompatibles(f.type_benevole, f.qualifications),
       f.permis,
     )
-    const fiche = { ...f, qualifications, roles_asbl: rolesAsbl }
+    const fiche = {
+      ...f,
+      qualifications,
+      roles_asbl: rolesAsbl,
+      cotisations: cotisationsNormalisees(f.cotisations),
+      dotation: dotationNormalisee(f.dotation),
+    }
     const patch = { prenom:prof.prenom, nom:prof.nom, fiche }
     // Aligne le rôle de compte sur le type médical / non médical (coordinateurs inclus).
     let roleSauve = prof.role
@@ -263,6 +278,8 @@ export default function FicheVolontaire({ userId, onBack }) {
       qualifications: qualificationsAvecSelection((data[0].fiche||{}).qualifications||[], (data[0].fiche||{}).permis || {}),
       roles_asbl:(data[0].fiche||{}).roles_asbl||[],
       contacts_urgence:(data[0].fiche||{}).contacts_urgence||[],
+      cotisations: cotisationsNormalisees((data[0].fiche || {}).cotisations),
+      dotation: dotationNormalisee((data[0].fiche || {}).dotation),
       notif_prefs: prefsDepuisFiche(data[0].fiche),
     })
     setRoleParticulier(aRoleAsblParticulier((data[0].fiche||{}).roles_asbl))
@@ -324,8 +341,11 @@ export default function FicheVolontaire({ userId, onBack }) {
 
   if (!prof) return <Page title="Fiche volontaire"><p style={{ color:'var(--text-muted)' }}>Chargement…</p></Page>
 
+  const anneeCotis = anneeCivile()
+  const membreEffectif = estMembreEffectif(f, anneeCotis)
   const onglets = [
     { v: 'info', l: 'Information' },
+    { v: 'adhesion', l: 'Adhésion' },
     { v: 'activite', l: 'Activité' },
     { v: 'competence', l: 'Compétence' },
     { v: 'document', l: 'Document' },
@@ -399,6 +419,9 @@ export default function FicheVolontaire({ userId, onBack }) {
               </span>
               {f.type_benevole === 'medical' && <span className="ha-fiche-pill">Médical</span>}
               {f.type_benevole === 'non_medical' && <span className="ha-fiche-pill">Non médical</span>}
+              <span className={'ha-fiche-pill' + (membreEffectif ? ' is-ok' : ' is-attente')}>
+                {membreEffectif ? `Membre effectif ${anneeCotis}` : `Cotisation ${anneeCotis} à jour ?`}
+              </span>
               {rolePill && <span className="ha-fiche-pill is-muted">{rolePill}</span>}
             </div>
             <button type="button" className="ha-fiche-complet" onClick={() => { setOnglet('info'); setVoirManques(v => !v) }}>
@@ -477,6 +500,16 @@ export default function FicheVolontaire({ userId, onBack }) {
       </Card>
         )}
       </div>
+      )}
+
+      {onglet === 'adhesion' && (
+        <AdhesionRh
+          f={f}
+          set={set}
+          peutEcrire={gestionQualif}
+          annee={anneeCotis}
+          membreEffectif={membreEffectif}
+        />
       )}
 
       {onglet === 'activite' && (
@@ -755,10 +788,231 @@ export default function FicheVolontaire({ userId, onBack }) {
       )}
 
       </div>
-      {(onglet === 'info' || onglet === 'compte' || (onglet === 'competence' && gestionQualif)) && (
-        <Btn onClick={save} disabled={saving} style={{ width:'100%', marginTop:14 }}>{saving?'Enregistrement…':(seulementCoordonnees ? '✓ Enregistrer mes coordonnées' : '✓ Enregistrer la fiche')}</Btn>
+      {(onglet === 'info' || onglet === 'adhesion' || onglet === 'compte' || (onglet === 'competence' && gestionQualif)) && (
+        <Btn onClick={save} disabled={saving || (onglet === 'adhesion' && !gestionQualif)} style={{ width:'100%', marginTop:14 }}>{saving?'Enregistrement…':(seulementCoordonnees && onglet !== 'adhesion' ? '✓ Enregistrer mes coordonnées' : '✓ Enregistrer la fiche')}</Btn>
       )}
     </Page>
+  )
+}
+
+function AdhesionRh({ f, set, peutEcrire, annee, membreEffectif }) {
+  const cotisations = cotisationsNormalisees(f.cotisations)
+  const courante = cotisations.find(c => c.annee === annee) || {
+    annee, en_ordre: false, date_paiement: '', montant: '', notes: '',
+  }
+  const dotation = dotationNormalisee(f.dotation)
+  const anneesListe = [...new Set([annee, annee - 1, annee - 2, ...cotisations.map(c => c.annee)])]
+    .filter((y, i, a) => a.indexOf(y) === i)
+    .sort((a, b) => b - a)
+
+  function majCotis(patch) {
+    set('cotisations', upsertCotisation(f.cotisations, { ...courante, ...patch, annee }))
+  }
+
+  function majDotation(patch) {
+    set('dotation', { ...dotation, ...patch })
+  }
+
+  function majVetement(id, patch) {
+    majDotation({
+      vetements: dotation.vetements.map(v => (v.id === id ? { ...v, ...patch } : v)),
+    })
+  }
+
+  function majBadgeInst(id, patch) {
+    majDotation({
+      badges_institution: dotation.badges_institution.map(b => (b.id === id ? { ...b, ...patch } : b)),
+    })
+  }
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+      <Card style={{ marginBottom: 0 }}>
+        <Sec>Cotisation — année civile {annee}</Sec>
+        <p style={{ margin: '0 0 12px', fontSize: 13, color: 'var(--text-muted)', lineHeight: 1.45 }}>
+          Un volontaire est <strong>membre effectif</strong> lorsqu’il est en ordre de cotisation pour l’année civile en cours.
+          {membreEffectif
+            ? ` Statut actuel : membre effectif ${annee}.`
+            : ` Statut actuel : pas encore en ordre pour ${annee}.`}
+        </p>
+        <Toggle
+          label={`En ordre de cotisation ${annee}`}
+          on={!!courante.en_ordre}
+          onClick={() => peutEcrire && majCotis({ en_ordre: !courante.en_ordre })}
+        />
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(180px,1fr))', gap: '0 16px', marginTop: 10 }}>
+          <F
+            label="Date de paiement"
+            type="date"
+            value={courante.date_paiement || ''}
+            set={v => majCotis({ date_paiement: v })}
+            disabled={!peutEcrire}
+          />
+          <F
+            label="Montant (€)"
+            value={courante.montant || ''}
+            set={v => majCotis({ montant: v })}
+            disabled={!peutEcrire}
+            placeholder="ex. 20"
+          />
+          <F
+            label="Notes"
+            value={courante.notes || ''}
+            set={v => majCotis({ notes: v })}
+            disabled={!peutEcrire}
+            placeholder="Référence, mode de paiement…"
+          />
+        </div>
+        {anneesListe.length > 1 && (
+          <div style={{ marginTop: 14 }}>
+            <div style={{ fontSize: 12.5, fontWeight: 650, color: 'var(--text-muted)', marginBottom: 6 }}>Historique</div>
+            <ul style={{ listStyle: 'none', margin: 0, padding: 0 }}>
+              {anneesListe.map(y => {
+                const row = cotisations.find(c => c.annee === y)
+                const ok = !!row?.en_ordre
+                return (
+                  <li key={y} style={{
+                    display: 'flex', justifyContent: 'space-between', gap: 10,
+                    padding: '6px 0', borderBottom: '1px solid var(--border)', fontSize: 13.5,
+                  }}>
+                    <span>{y}{y === annee ? ' (en cours)' : ''}</span>
+                    <span style={{ color: ok ? '#3B6D11' : '#A32D2D', fontWeight: 650 }}>
+                      {ok ? 'En ordre' : 'Non en ordre'}
+                    </span>
+                  </li>
+                )
+              })}
+            </ul>
+            {peutEcrire && (
+              <div style={{ marginTop: 10, display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                {[annee - 1, annee - 2].filter(y => !cotisations.some(c => c.annee === y)).map(y => (
+                  <Btn
+                    key={y}
+                    kind="soft"
+                    onClick={() => set('cotisations', upsertCotisation(f.cotisations, { annee: y, en_ordre: true, date_paiement: `${y}-01-01` }))}
+                  >
+                    Marquer {y} en ordre
+                  </Btn>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+        {!peutEcrire && (
+          <p style={{ fontSize: 12.5, color: 'var(--text-muted)', margin: '10px 0 0' }}>
+            Consultation seule — la RH encode les cotisations.
+          </p>
+        )}
+      </Card>
+
+      <Card style={{ marginBottom: 0 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+          <Sec noMargin>Dotation — vêtements</Sec>
+          {peutEcrire && (
+            <Btn kind="soft" onClick={() => majDotation({ vetements: [...dotation.vetements, vetementVide()] })}>
+              + Vêtement
+            </Btn>
+          )}
+        </div>
+        <p style={{ margin: '8px 0 10px', fontSize: 13, color: 'var(--text-muted)' }}>
+          Tenues remises au volontaire (polo, veste, etc.).
+        </p>
+        {dotation.vetements.length === 0 && (
+          <div style={{ fontSize: 13.5, color: 'var(--text-muted)' }}>Aucun vêtement encodé.</div>
+        )}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+          {dotation.vetements.map(v => (
+            <div key={v.id} style={{ border: '1px solid var(--border)', borderRadius: 10, padding: '10px 12px' }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(150px,1fr))', gap: '0 12px' }}>
+                <Sel
+                  label="Type"
+                  value={v.type || 'autre'}
+                  set={val => majVetement(v.id, { type: val })}
+                  options={TYPES_VETEMENT}
+                  disabled={!peutEcrire}
+                />
+                <F label="Précision" value={v.libelle || ''} set={val => majVetement(v.id, { libelle: val })} disabled={!peutEcrire} placeholder={lblTypeVetement(v.type)} />
+                <F label="Taille" value={v.taille || ''} set={val => majVetement(v.id, { taille: val })} disabled={!peutEcrire} placeholder="M / 42…" />
+                <F label="Date de remise" type="date" value={v.date_remise || ''} set={val => majVetement(v.id, { date_remise: val })} disabled={!peutEcrire} />
+                <F label="Notes" value={v.notes || ''} set={val => majVetement(v.id, { notes: val })} disabled={!peutEcrire} />
+              </div>
+              {peutEcrire && (
+                <Btn kind="danger" style={{ padding: '4px 10px', marginTop: 6 }} onClick={() => majDotation({ vetements: dotation.vetements.filter(x => x.id !== v.id) })}>
+                  Retirer
+                </Btn>
+              )}
+            </div>
+          ))}
+        </div>
+      </Card>
+
+      <Card style={{ marginBottom: 0 }}>
+        <Sec>Badge nominatif ASBL</Sec>
+        <Toggle
+          label="Badge nominatif remis"
+          on={!!dotation.badge_nominatif.recu}
+          onClick={() => peutEcrire && majDotation({
+            badge_nominatif: { ...dotation.badge_nominatif, recu: !dotation.badge_nominatif.recu },
+          })}
+        />
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(180px,1fr))', gap: '0 16px', marginTop: 10 }}>
+          <F
+            label="N° / référence"
+            value={dotation.badge_nominatif.numero || ''}
+            set={v => majDotation({ badge_nominatif: { ...dotation.badge_nominatif, numero: v } })}
+            disabled={!peutEcrire}
+          />
+          <F
+            label="Date de remise"
+            type="date"
+            value={dotation.badge_nominatif.date_remise || ''}
+            set={v => majDotation({ badge_nominatif: { ...dotation.badge_nominatif, date_remise: v } })}
+            disabled={!peutEcrire}
+          />
+          <F
+            label="Notes"
+            value={dotation.badge_nominatif.notes || ''}
+            set={v => majDotation({ badge_nominatif: { ...dotation.badge_nominatif, notes: v } })}
+            disabled={!peutEcrire}
+          />
+        </div>
+      </Card>
+
+      <Card style={{ marginBottom: 0 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+          <Sec noMargin>Badges d’accès institution</Sec>
+          {peutEcrire && (
+            <Btn kind="soft" onClick={() => majDotation({ badges_institution: [...dotation.badges_institution, badgeInstitutionVide()] })}>
+              + Badge institution
+            </Btn>
+          )}
+        </div>
+        <p style={{ margin: '8px 0 10px', fontSize: 13, color: 'var(--text-muted)' }}>
+          Badges d’accès remis pour une institution (hôpital, parking, etc.).
+        </p>
+        {dotation.badges_institution.length === 0 && (
+          <div style={{ fontSize: 13.5, color: 'var(--text-muted)' }}>Aucun badge institution.</div>
+        )}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+          {dotation.badges_institution.map(b => (
+            <div key={b.id} style={{ border: '1px solid var(--border)', borderRadius: 10, padding: '10px 12px' }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(150px,1fr))', gap: '0 12px' }}>
+                <F label="Institution" value={b.institution || ''} set={v => majBadgeInst(b.id, { institution: v })} disabled={!peutEcrire} />
+                <F label="N° badge" value={b.numero || ''} set={v => majBadgeInst(b.id, { numero: v })} disabled={!peutEcrire} />
+                <F label="Remis le" type="date" value={b.date_remise || ''} set={v => majBadgeInst(b.id, { date_remise: v })} disabled={!peutEcrire} />
+                <F label="Valable jusqu’au / retour" type="date" value={b.date_fin || ''} set={v => majBadgeInst(b.id, { date_fin: v })} disabled={!peutEcrire} />
+                <F label="Notes" value={b.notes || ''} set={v => majBadgeInst(b.id, { notes: v })} disabled={!peutEcrire} />
+              </div>
+              {peutEcrire && (
+                <Btn kind="danger" style={{ padding: '4px 10px', marginTop: 6 }} onClick={() => majDotation({ badges_institution: dotation.badges_institution.filter(x => x.id !== b.id) })}>
+                  Retirer
+                </Btn>
+              )}
+            </div>
+          ))}
+        </div>
+      </Card>
+    </div>
   )
 }
 

@@ -6,6 +6,7 @@ import { Page, Card, Btn, Pill, Modal, Empty, Loading } from '@/components/ui'
 import FicheVolontaire from '@/modules/fiche/FicheVolontaire'
 import { QUALIFS, lblRoleCompte, libelleRoleAsblPropre, libellesRolesAsblPropres, mentionChauffeur, personneEstMedicale, qualsImplicites, rolesAsblSpecifiques } from '@/modules/fiche/ficheSchema'
 import { lignesCompetence, compterCompetences } from '@/modules/fiche/bilanFiche'
+import { anneeCivile, estMembreEffectif } from '@/modules/fiche/adhesionFiche'
 import { CodeBox, FormInvit, Msg, genCode, BtnCopierLien, BtnEnvoyerInvitation } from '@/modules/admin/inviteUi'
 
 const TYPES_INVIT = [
@@ -47,6 +48,7 @@ const TRIS_RH = [
   { v: 'nom', l: 'Nom' },
   { v: 'email', l: 'E-mail' },
   { v: 'type', l: 'Type (médical / non médical)' },
+  { v: 'cotisation', l: 'Cotisation (effectif d’abord)' },
   { v: 'actif', l: 'Actifs d’abord' },
   { v: 'alerte', l: 'Alertes d’abord' },
 ]
@@ -70,6 +72,11 @@ function triVolontaires(a, b, cle) {
     const ta = typeBenevoleTxt(a)
     const tb = typeBenevoleTxt(b)
     return cmpTxt(ta, tb) || triPrenom(a, b)
+  }
+  if (cle === 'cotisation') {
+    const aa = estMembreEffectif(a.fiche) ? 0 : 1
+    const bb = estMembreEffectif(b.fiche) ? 0 : 1
+    return aa - bb || triPrenom(a, b)
   }
   if (cle === 'actif') {
     const aa = a.actif === false ? 1 : 0
@@ -284,6 +291,8 @@ function GrillesVolontaires({ membres, onOpenFiche, onConfigurer, onToggle }) {
     if (filtreVal === 'configurer' && !compteAConfigurer(u)) return false
     if (filtreVal === 'expiree' && alerteValidite(u) !== 'expiree') return false
     if (filtreVal === 'bientot' && alerteValidite(u) !== 'bientot') return false
+    if (filtreVal === 'effectif' && !estMembreEffectif(u.fiche)) return false
+    if (filtreVal === 'cotisation_manquante' && estMembreEffectif(u.fiche)) return false
     if (filtreVal === 'alerte') {
       const a = alerteValidite(u)
       if (a !== 'expiree' && a !== 'bientot' && !compteAConfigurer(u)) return false
@@ -334,6 +343,8 @@ function GrillesVolontaires({ membres, onOpenFiche, onConfigurer, onToggle }) {
             <option value="expiree">Validités expirées</option>
             <option value="bientot">Bientôt expirées</option>
             <option value="configurer">Compte à configurer</option>
+            <option value="effectif">Membres effectifs {anneeCivile()}</option>
+            <option value="cotisation_manquante">Cotisation {anneeCivile()} manquante</option>
           </select>
           <div className="ha-cal-vues" role="tablist" aria-label="Affichage des volontaires">
             <button type="button" className={'ha-tab-like' + (vue === 'liste' ? ' is-on' : '')} onClick={() => choisirVue('liste')}>Liste</button>
@@ -371,7 +382,11 @@ function ListeVolontaires({ items, onOpenFiche, onConfigurer, onToggle }) {
             <AvatarVolontaire url={u.fiche?.photo_url} prenom={u.prenom} nom={u.nom} petit />
             <span className="ha-vol-ligne-nom">
               <strong>{u.prenom} {u.nom}</strong>
-              <span>{aConfigurer ? 'Compte à configurer' : (u.email || '—')}{alerte === 'expiree' ? ' · validité expirée' : alerte === 'bientot' ? ' · bientôt expirée' : ''}</span>
+              <span>
+                {aConfigurer ? 'Compte à configurer' : (u.email || '—')}
+                {alerte === 'expiree' ? ' · validité expirée' : alerte === 'bientot' ? ' · bientôt expirée' : ''}
+                {estMembreEffectif(u.fiche) ? ` · effectif ${anneeCivile()}` : ` · cotisation ${anneeCivile()} ?`}
+              </span>
             </span>
             <span className="ha-vol-ligne-meta">
               {u.fiche?.telephone || '—'}
