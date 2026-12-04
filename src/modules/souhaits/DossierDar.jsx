@@ -7,6 +7,7 @@ import {
   sujetRapportMedical, ALERTE_CONFIDENTIALITE_MAIL,
   administrationsDepuisMed,
 } from './rapportMedicalExport.js'
+import { genererPdfRapportMedical } from './rapportMedicalPdf.js'
 import { envoyerRapportMedical } from '@/lib/envoyerInvitation'
 import { injectionsDetresse } from './missionSchema'
 import { stupefiantsMission } from './stupefiantsSchema'
@@ -326,6 +327,14 @@ export default function DossierDar({
     const dest = prep.form
     const opts = payloadRapport(dest)
     const pieces = []
+    try {
+      const pdf = await genererPdfRapportMedical(opts)
+      pieces.push({ nom_fichier: pdf.nom_fichier, pdf_base64: bytesToBase64(pdf.bytes) })
+    } catch (e) {
+      setBusy(false)
+      setErr(`PDF rapport médical : ${e.message || e}`)
+      return
+    }
     if (stups.lignes.length) {
       try {
         const bytes = await genererPdfStupefiantsInstitutions({ souhait, stups })
@@ -336,14 +345,15 @@ export default function DossierDar({
         return
       }
     }
+    const mailOpts = { ...opts, nPieces: pieces.length }
     const res = await envoyerRapportMedical({
       souhaitId,
       email: dest.email,
       destinatairePrenom: dest.prenom,
       destinataireNom: dest.nom,
       sujet,
-      html: htmlEmailRapportMedical(opts),
-      texte: texteEmailRapportMedical(opts),
+      html: htmlEmailRapportMedical(mailOpts),
+      texte: texteEmailRapportMedical(mailOpts),
       pieces,
     })
     setBusy(false)
@@ -373,7 +383,7 @@ export default function DossierDar({
             <div style={{ marginTop: 16 }}>
               <Btn onClick={() => setPopupDar(true)}>Nouveau tableau DAR</Btn>
               <p style={{ fontSize: 12.5, color: 'var(--text-muted)', margin: '8px 0 0' }}>
-                Ouverture d’une fenêtre : 14 besoins de Virginia Henderson, recherche rapide, et traçabilité de l’encodeur.
+                Fenêtre : listes des 14 besoins Henderson et sous-catégories, ou recherche rapide. Encodeur et heure enregistrés.
               </p>
             </div>
           )}

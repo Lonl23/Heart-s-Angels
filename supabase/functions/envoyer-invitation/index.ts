@@ -1,7 +1,7 @@
 // © 2026 Heart's Angels ASBL & Laurent Noulin — Tous droits réservés.
-// Envoie via le compte Gmail laurent@heartsangels.be.
+// Envoie via le compte Gmail app@heartsangels.be.
 // Expéditeur visible : app@heartsangels.be (alias).
-// Réponses → app@heartsangels.be. Copie cachée vers laurent@heartsangels.be,
+// Réponses → app@heartsangels.be. Copie cachée vers app@heartsangels.be,
 // sauf le code de connexion en deux étapes et le rapport médical,
 // qui ne sont envoyés qu’au destinataire.
 // Les liens ouvrent https://app.heartsangels.be.
@@ -32,7 +32,8 @@ function urlPublique(): string {
   return URL_APP_PROD
 }
 const ACCENT = '#1BB0CE'
-const CCI = 'laurent@heartsangels.be'
+/** Copie cachée / mailbox IT : secret Edge HA_MAIL_CCI ou SMTP_USER. */
+const CCI = (Deno.env.get('HA_MAIL_CCI') || Deno.env.get('SMTP_USER') || 'app@heartsangels.be').trim()
 const DEPUIS = `Heart's Angels <app@heartsangels.be>`
 const REPONSE = 'app@heartsangels.be'
 
@@ -495,7 +496,7 @@ Deno.serve(async (req) => {
       if (!destinatairePrenom || !destinataireNom) {
         return json({ error: 'Indiquez le prénom et le nom du destinataire.' }, 400)
       }
-      if (!htmlBrut) return json({ error: 'Rapport vide.' }, 400)
+      if (!htmlBrut) return json({ error: 'Message vide.' }, 400)
       const { data: autorise, error: authz } = await admin.rpc('autoriser_envoi_rapport', {
         p_souhait: souhaitId,
         p_user: user.id,
@@ -583,6 +584,9 @@ Deno.serve(async (req) => {
           /* ignore pièce invalide */
         }
       }
+      if (!attachments.length) {
+        return json({ error: 'Le rapport PDF est obligatoire en pièce jointe.' }, 400)
+      }
       await envoyer({ smtp, to: dest, sujet, texte, html, bcc: false, attachments })
       const { error: traceErr } = await admin.from('envois_rapport_medical').insert({
         souhait_id: souhaitId,
@@ -592,7 +596,84 @@ Deno.serve(async (req) => {
         destinataire_nom: destinataireNom,
       })
       if (traceErr) return json({ error: 'Le message est parti, la trace n’a pas pu être enregistrée.' }, 500)
-      return json({ ok: true, action: 'rapport_medical', pieces: attachments.length })
+
+      // Alerte staff (sans le rapport) : notifications + e-mails coord. médicale / informatique
+      const { data: expProf } = await admin
+        .from('profiles')
+        .select('prenom, nom, email')
+        .eq('id', user.id)
+        .maybeSingle()
+      const expNom = [expProf?.prenom, expProf?.nom].filter(Boolean).join(' ').trim() || 'Un compte'
+      const destNom = [destinatairePrenom, destinataireNom].filter(Boolean).join(' ').trim()
+      const souhaitLabel = `${nomBenef} (${dateLib})`
+      const lienDossier = `${urlPublique()}/app/souhaits/${souhaitId}`
+      try {
+        await admin.rpc('notifier_rapport_medical_envoye', {
+          p_souhait: souhaitId,
+          p_expediteur: user.id,
+          p_destinataire_prenom: destinatairePrenom,
+          p_destinataire_nom: destinataireNom,
+          p_destinataire_email: dest,
+        })
+      } catch {
+        /* notif best-effort */
+      }
+      const rolesAlerte = [
+        'coord_medical', 'coord_medical_adjoint', 'coordinateur_medical',
+        'resp_informatique', 'resp_informatique_adjoint',
+      ]
+      const { data: staffRows } = await admin
+        .from('profiles')
+        .select('id, email, prenom, nom, role, fiche')
+        .neq('role', 'partenaire')
+        .eq('actif', true)
+      const staffMails = new Set<string>()
+      for (const p of staffRows || []) {
+        if (!p || p.id === user.id) continue
+        const roles = rolesAsbl(p.fiche)
+        const ok = p.role === 'admin' || rolesAlerte.some((r) => roles.includes(r))
+        const em = String(p.email || '').trim().toLowerCase()
+        if (!ok || !em.includes('@') || em === dest.toLowerCase()) continue
+        staffMails.add(em)
+      }
+      const sujetStaff = `Alerte : rapport médical envoyé — ${souhaitLabel}`
+      const texteStaff =
+        `Notification Heart’s Angels — envoi d’un rapport médical\n\n` +
+        `Expéditeur : ${expNom}\n` +
+        `Destinataire : ${destNom} <${dest}>\n` +
+        `Souhait : ${souhaitLabel}\n` +
+        `Dossier : ${lienDossier}\n\n` +
+        `Ce message ne contient pas le rapport médical.`
+      const htmlStaff =
+        `<!doctype html><html lang="fr"><head><meta charset="utf-8"></head><body style="font-family:Arial,Helvetica,sans-serif;font-size:14px;color:#222;padding:16px">` +
+        `<p><strong>Notification Heart’s Angels — envoi d’un rapport médical</strong></p>` +
+        `<p>Expéditeur : ${expNom.replace(/</g, '&lt;')}</p>` +
+        `<p>Destinataire : ${destNom.replace(/</g, '&lt;')} &lt;${dest.replace(/</g, '&lt;')}&gt;</p>` +
+        `<p>Souhait : ${souhaitLabel.replace(/</g, '&lt;')}</p>` +
+        `<p>Dossier : <a href="${lienDossier}">${lienDossier}</a></p>` +
+        `<p style="margin-top:14px;color:#555">Ce message ne contient pas le rapport médical.</p>` +
+        `</body></html>`
+      for (const em of staffMails) {
+        try {
+          await envoyer({
+            smtp,
+            to: em,
+            sujet: sujetStaff,
+            texte: texteStaff,
+            html: htmlStaff,
+            bcc: false,
+          })
+        } catch {
+          /* alerte mail best-effort */
+        }
+      }
+
+      return json({
+        ok: true,
+        action: 'rapport_medical',
+        pieces: attachments.length,
+        alertes_staff: staffMails.size,
+      })
     }
 
     // Consentement / droit à l’image — PDF en pièce jointe (souvent sans signature).

@@ -5,6 +5,7 @@ import {
   htmlEmailRapportMedical, texteEmailRapportMedical,
   sujetRapportMedical, ALERTE_CONFIDENTIALITE_MAIL,
 } from './rapportMedicalExport.js'
+import { genererPdfRapportMedical } from './rapportMedicalPdf.js'
 import { envoyerRapportMedical } from '@/lib/envoyerInvitation'
 import { injectionsDetresse } from './missionSchema'
 import { stupefiantsMission } from './stupefiantsSchema'
@@ -73,13 +74,13 @@ export default function EnvoiRapportMedical({ souhaitId, souhait, meds = [], peu
 
   useEffect(() => { charger() }, [souhaitId, peutExporter])
 
-  function payloadMail(dest) {
+  function payloadOpts(dest) {
     const dar = (notes || []).map(r => ({
       ...r,
       auteur_prenom: r.profiles?.prenom,
       auteur_nom: r.profiles?.nom,
     }))
-    const opts = {
+    return {
       souhait,
       dar,
       cibles: cibles || [],
@@ -87,10 +88,6 @@ export default function EnvoiRapportMedical({ souhaitId, souhait, meds = [], peu
       injections: injectionsDetresse(souhait?.mission),
       destinatairePrenom: dest.prenom,
       destinataireNom: dest.nom,
-    }
-    return {
-      html: htmlEmailRapportMedical(opts),
-      texte: texteEmailRapportMedical(opts),
     }
   }
 
@@ -103,8 +100,16 @@ export default function EnvoiRapportMedical({ souhaitId, souhait, meds = [], peu
     const prep = await preparerDestinataireAvantEnvoi(form)
     if (!prep.ok) { setBusy(false); setErr(prep.error); return }
     const dest = prep.form
-    const { html, texte } = payloadMail(dest)
+    const opts = payloadOpts(dest)
     const pieces = []
+    try {
+      const pdf = await genererPdfRapportMedical(opts)
+      pieces.push({ nom_fichier: pdf.nom_fichier, pdf_base64: bytesToBase64(pdf.bytes) })
+    } catch (e) {
+      setBusy(false)
+      setErr(`PDF rapport médical : ${e.message || e}`)
+      return
+    }
     const stups = stupefiantsMission(souhait?.mission)
     if (stups.lignes.length) {
       try {
@@ -116,14 +121,15 @@ export default function EnvoiRapportMedical({ souhaitId, souhait, meds = [], peu
         return
       }
     }
+    const mailOpts = { ...opts, nPieces: pieces.length }
     const res = await envoyerRapportMedical({
       souhaitId,
       email: dest.email,
       destinatairePrenom: dest.prenom,
       destinataireNom: dest.nom,
       sujet,
-      html,
-      texte,
+      html: htmlEmailRapportMedical(mailOpts),
+      texte: texteEmailRapportMedical(mailOpts),
       pieces,
     })
     setBusy(false)
@@ -141,7 +147,9 @@ export default function EnvoiRapportMedical({ souhaitId, souhait, meds = [], peu
       {onBack && <Btn kind="soft" onClick={onBack}>← Menu de la mission</Btn>}
       <h1 style={{ fontSize: '1.45rem', color: 'var(--heading)', margin: '12px 0 4px' }}>Envoyer le rapport médical</h1>
       <p style={{ color: 'var(--text-muted)', marginTop: 0 }}>
-        L’e-mail part de <strong>app@heartsangels.be</strong>. Chaque envoi est tracé (qui a envoyé, destinataire, adresse).
+        L’e-mail part de <strong>app@heartsangels.be</strong> avec le rapport en <strong>PDF joint</strong>
+        (le contenu n’est pas dans le corps du message). Chaque envoi est tracé ; la coordination médicale et l’informatique
+        reçoivent une alerte (sans le rapport).
       </p>
       <div style={{
         background: '#FCEBEB', border: '1.5px solid #A32D2D', borderRadius: 14,

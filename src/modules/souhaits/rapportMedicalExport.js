@@ -434,49 +434,75 @@ export function htmlPiedConfidentialiteMail() {
 </div>`
 }
 
-/** HTML léger pour l’e-mail (pas de papier A4 / images base64). */
-export function htmlEmailRapportMedical({ souhait, dar, cibles, meds, injections, destinatairePrenom, destinataireNom }) {
+/**
+ * Corps d’e-mail court : le rapport part en PDF joint, pas dans le message.
+ * (L’edge injecte aussi alerte + pied de confidentialité si absents.)
+ */
+export function htmlEmailRapportMedical({ destinatairePrenom, destinataireNom, souhait, nPieces = 1 } = {}) {
   const qui = [destinatairePrenom, destinataireNom].filter(Boolean).join(' ').trim()
-  const inner = htmlRapportMedical({ souhait, dar, cibles, meds, injections })
+  const sujet = sujetRapportMedical(souhait)
   const alerte = `<div style="background:#FCEBEB;border:2px solid #A32D2D;padding:14px 16px;margin:0 0 18px;color:#7A1F1F;font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.45">
   <strong>DOCUMENT MÉDICAL STRICTEMENT CONFIDENTIEL</strong><br/>
   Ce message est exclusivement adressé au(x) destinataire(s) indiqué(s)${qui ? ` (${escHtml(qui)})` : ''}
   et peut contenir des informations confidentielles, protégées par le secret professionnel.
 </div>`
   const salut = qui
-    ? `<p style="font-family:Arial,Helvetica,sans-serif;font-size:14px;color:#222">Bonjour ${escHtml(qui)},</p>`
+    ? `<p style="font-family:Arial,Helvetica,sans-serif;font-size:14px;color:#222;margin:0 0 10px">Bonjour ${escHtml(qui)},</p>`
     : ''
+  const pieces = nPieces > 1
+    ? `${nPieces} pièces jointes PDF`
+    : 'une pièce jointe PDF'
   return `<!doctype html><html lang="fr"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Rapport médical</title>
-<style>
-  body{margin:0;padding:16px;background:#fff;color:#222;font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.45}
-  h1{font-size:18px;color:#0E4A5A;margin:16px 0 8px}
-  h2,h3{font-size:14px;color:#0E4A5A;margin:14px 0 6px}
-  .secret{color:#A32D2D;font-weight:800}
-  table{width:100%;border-collapse:collapse;margin:8px 0}
-  td,th{border:1px solid #e5e5e5;text-align:left;padding:6px;font-size:13px;vertical-align:top}
-  th{width:2rem;text-align:center;background:#f7f7f7}
-  ul{margin:6px 0 12px 18px;padding:0}
-  p{margin:0 0 10px}
-</style></head><body>
+</head><body style="margin:0;padding:16px;background:#fff;color:#222;font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.45">
 ${alerte}
 ${salut}
-${inner}
+<p style="margin:0 0 10px">Veuillez trouver ci-joint le <strong>rapport médical</strong> au format PDF
+(${escHtml(sujet)}).</p>
+<p style="margin:0 0 10px">Le contenu clinique figure uniquement dans ${escHtml(pieces)} ;
+il n’est pas reproduit dans le corps de ce message.</p>
+<p style="margin:0 0 10px">Merci de conserver ce document sous secret professionnel.</p>
 ${htmlPiedConfidentialiteMail()}
 </body></html>`
 }
 
-export function texteEmailRapportMedical(opts) {
+export function texteEmailRapportMedical(opts = {}) {
   const qui = [opts?.destinatairePrenom, opts?.destinataireNom].filter(Boolean).join(' ').trim()
-  const corps = texteRapportMedical(htmlRapportMedical(opts))
+  const sujet = sujetRapportMedical(opts?.souhait)
+  const n = opts?.nPieces > 1 ? `${opts.nPieces} pièces jointes PDF` : 'une pièce jointe PDF'
   return [
     ALERTE_CONFIDENTIALITE_MAIL,
     '',
     qui ? `Bonjour ${qui},` : null,
     qui ? '' : null,
-    corps,
+    `Veuillez trouver ci-joint le rapport médical au format PDF (${sujet}).`,
+    `Le contenu clinique figure uniquement dans ${n} ; il n’est pas reproduit dans le corps de ce message.`,
+    'Merci de conserver ce document sous secret professionnel.',
     '',
     PIED_CONFIDENTIALITE_MAIL,
   ].filter(x => x != null).join('\n').replace(/\n{3,}/g, '\n\n').trim()
+}
+
+/** Alerte staff (coord. médicale + informatique) — sans le rapport. */
+export function texteAlerteEnvoiRapportStaff({
+  expediteurNom, destinataireNom, destinataireEmail, souhaitLabel, lien,
+} = {}) {
+  return [
+    'Notification Heart’s Angels — envoi d’un rapport médical',
+    '',
+    `Expéditeur : ${expediteurNom || 'Compte'}`,
+    `Destinataire : ${destinataireNom || '—'} <${destinataireEmail || ''}>`,
+    `Souhait : ${souhaitLabel || '—'}`,
+    lien ? `Dossier : ${lien}` : null,
+    '',
+    'Ce message ne contient pas le rapport médical.',
+  ].filter(x => x != null).join('\n')
+}
+
+export function htmlAlerteEnvoiRapportStaff(opts = {}) {
+  const t = texteAlerteEnvoiRapportStaff(opts)
+  const paras = t.split('\n').map(l => (l ? `<p style="margin:0 0 6px">${escHtml(l)}</p>` : '<br/>')).join('')
+  return `<!doctype html><html lang="fr"><head><meta charset="utf-8"></head>
+<body style="font-family:Arial,Helvetica,sans-serif;font-size:14px;color:#222;padding:16px">${paras}</body></html>`
 }
