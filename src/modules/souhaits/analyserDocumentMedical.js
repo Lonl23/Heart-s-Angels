@@ -384,7 +384,9 @@ export function medicamentsDepuisAnalyse(data) {
   const rows = Array.isArray(data?.medicaments) ? data.medicaments : []
   return rows
     .map(r => ({
-      medicament: String(r.medicament || '').trim(),
+      medicament: String(r.medicament || r.marque || r.dci || '').trim(),
+      marque: String(r.marque || '').trim() || null,
+      dci: String(r.dci || '').trim() || null,
       dosage: String(r.dosage || '').trim() || null,
       voie: String(r.voie || '').trim() || null,
       type_admin: r.type_admin === 'si_necessaire' ? 'si_necessaire' : 'programme',
@@ -392,6 +394,8 @@ export function medicamentsDepuisAnalyse(data) {
       posologie_max: r.posologie_max ? String(r.posologie_max) : null,
       notes: r.notes ? String(r.notes) : null,
       perfusion: {},
+      cbip_cnk: null,
+      posologie_cbip: null,
     }))
     .filter(r => r.medicament)
 }

@@ -19,9 +19,11 @@ function schemaPour(mode: Mode): string {
     return `{
   "medicaments": [
     {
-      "medicament": "string",
+      "medicament": "string (nom de marque ou libellé tel qu'écrit)",
+      "marque": "string|null (spécialité commerciale si identifiable)",
+      "dci": "string|null (dénomination commune internationale / principe actif)",
       "dosage": "string",
-      "voie": "string",
+      "voie": "string (PO|IV|IM|SC|SL|rectale|…)",
       "type_admin": "programme|si_necessaire",
       "horaires": ["08:00","20:00"],
       "posologie_max": "string|null",
@@ -146,6 +148,7 @@ Analyse le document joint (${body.nom || 'sans nom'}) et renvoie UNIQUEMENT un J
 ${schemaHint}
 Mode: ${mode}.
 Règles: français, dosages tels qu'écrits, n'invente rien. Si une info manque, utilise null ou [].
+Pour traitements: sépare marque et DCI quand c'est possible (ex. Dafalgan → marque Dafalgan, dci paracétamol). Ne force pas un match CBIP.
 Pour stupefiants: ne garde que les médicaments stupéfiants / psychotropes contrôlés (morphine, fentanyl, midazolam, kétamine, etc.). qte_remise = quantité visible ou 1 si non précisée.`
 
   // gemini-2.0-flash retiré ; 3.5-flash-lite = stable + multimodal (PDF/images).
