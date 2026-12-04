@@ -1,10 +1,15 @@
 // © 2026 Heart's Angels ASBL & Laurent Noulin — Tous droits réservés.
 // Logiciel propriétaire. Voir LICENSE. Mention à ne pas retirer.
-import { lazy, Suspense } from 'react'
-import { Route, Navigate } from 'react-router-dom'
+import { lazy, Suspense, useEffect, useState } from 'react'
+import { Route, Navigate, useLocation } from 'react-router-dom'
 import { RequireStaff, RequirePartenaire, RequireAcces } from '@/components/Protected'
 import Layout from '@/components/Layout'
 import { RoutesAvecFondu } from '@/components/Fondu'
+import { supabase } from '@/lib/supabase'
+import { useAuth } from '@/hooks/useAuth'
+import PageMaintenance from '@/components/PageMaintenance'
+import { estSiteOfficielProd, MESSAGE_SITE_PROD_DEFAUT } from '@/lib/siteHote'
+import { siteProdDeverrouilleLocalement } from '@/lib/pinSiteProd'
 
 const Login = lazy(() => import('@/pages/Login'))
 const MotDePasseOublie = lazy(() => import('@/pages/MotDePasseOublie'))
@@ -49,9 +54,56 @@ function EcranChargement() {
   )
 }
 
+/** Coupe toute l’appli sur app.heartsangels.be si l’IT a activé la maintenance (sauf login / PIN). */
+function GardeSiteProd({ children }) {
+  const auth = useAuth()
+  const loc = useLocation()
+  // Ouvert par défaut jusqu’à ce que le RPC dise false (évite flash maintenance / écran vide).
+  const [ouvert, setOuvert] = useState(true)
+  const [tick, setTick] = useState(0)
+
+  useEffect(() => {
+    if (!estSiteOfficielProd()) {
+      setOuvert(true)
+      return undefined
+    }
+    let alive = true
+    supabase.rpc('site_prod_ouvert').then(({ data, error }) => {
+      if (!alive) return
+      // Fail-open : en cas d’erreur RPC, le site reste accessible.
+      if (error) {
+        setOuvert(true)
+        return
+      }
+      setOuvert(data !== false)
+    })
+    return () => { alive = false }
+  }, [loc.pathname, auth.modulesMaintenance?.site_prod?.actif, tick])
+
+  if (!estSiteOfficielProd()) return children
+  if (ouvert) return children
+  if (siteProdDeverrouilleLocalement()) return children
+
+  const cheminLogin = loc.pathname.startsWith('/login')
+    || loc.pathname.startsWith('/mot-de-passe-oublie')
+    || loc.pathname.startsWith('/reinitialiser-mot-de-passe')
+  if (cheminLogin) return children
+
+  const msg = auth.messageMaintenance?.('site_prod') || MESSAGE_SITE_PROD_DEFAUT
+  return (
+    <PageMaintenance
+      titre="Site officiel"
+      message={msg}
+      accesPinSiteProd
+      onDeverrouille={() => setTick(n => n + 1)}
+    />
+  )
+}
+
 export default function App() {
   return (
     <Suspense fallback={<EcranChargement />}>
+      <GardeSiteProd>
       <RoutesAvecFondu>
         <Route path="/login" element={<Login />} />
         <Route path="/login/partenaire" element={<Login />} />
@@ -111,6 +163,7 @@ export default function App() {
 
         <Route path="*" element={<Navigate to="/app" replace />} />
       </RoutesAvecFondu>
+      </GardeSiteProd>
     </Suspense>
   )
 }
