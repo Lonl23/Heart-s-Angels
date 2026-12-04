@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useLocation } from 'react-router-dom'
 import { supabase } from '@/lib/supabase'
 import { useAuth } from '@/hooks/useAuth'
@@ -8,14 +8,18 @@ import { siteProdDeverrouilleLocalement, effacerDeverrouillageSiteProd } from '@
 
 /**
  * Coupe toute l’appli sur app.heartsangels.be dès que l’IT active HS.
- * Interrupt immédiat (Realtime + poll). Seul un PIN informatique valide passe.
+ * Chaque nouvel épisode HS annule un ancien PIN local — tout le monde s’arrête.
+ * Seul un PIN saisi pendant la coupure en cours repasse.
  */
 export default function GardeSiteProd({ children }) {
   const auth = useAuth()
   const loc = useLocation()
   const [ouvert, setOuvert] = useState(true)
-  const [pinOk, setPinOk] = useState(() => siteProdDeverrouilleLocalement())
+  // Ne pas faire confiance à un vieux PIN au premier rendu.
+  const [pinOk, setPinOk] = useState(false)
   const [tick, setTick] = useState(0)
+  const etaitOuvertRef = useRef(true)
+  const connuFermeRef = useRef(false)
 
   useEffect(() => {
     if (!estSiteOfficielProd()) {
@@ -30,10 +34,19 @@ export default function GardeSiteProd({ children }) {
         effacerDeverrouillageSiteProd()
         setPinOk(false)
         setOuvert(true)
+        etaitOuvertRef.current = true
+        connuFermeRef.current = false
         return
       }
-      // HS : coupe tout de suite ; PIN seulement s’il a été saisi pendant CETTE coupure.
-      setPinOk(siteProdDeverrouilleLocalement())
+      // Passage ouvert → HS (ou 1er chargement alors que déjà HS) : tout couper.
+      if (etaitOuvertRef.current) {
+        effacerDeverrouillageSiteProd()
+        setPinOk(false)
+      } else {
+        setPinOk(siteProdDeverrouilleLocalement())
+      }
+      etaitOuvertRef.current = false
+      connuFermeRef.current = true
       setOuvert(false)
       auth.reloadModulesMaintenance?.()
     }
@@ -42,7 +55,8 @@ export default function GardeSiteProd({ children }) {
       supabase.rpc('site_prod_ouvert').then(({ data, error }) => {
         if (!alive) return
         if (error) {
-          setOuvert(true)
+          // Fail-open seulement si on n’a pas encore confirmé un HS.
+          if (!connuFermeRef.current) setOuvert(true)
           return
         }
         appliquer(data !== false)
@@ -63,7 +77,6 @@ export default function GardeSiteProd({ children }) {
             lire()
             return
           }
-          // actif=true → ouvert ; actif=false → HS immédiat
           appliquer(row.actif !== false)
         },
       )
