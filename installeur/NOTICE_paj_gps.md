@@ -1,0 +1,30 @@
+# PAJ GPS — tracking véhicules
+
+L’onglet **Souhaits → Suivi terrain** affiche la position / vitesse des boîtiers PAJ liés aux plaques.
+
+## Secrets (Vault, jamais dans le front)
+
+```sql
+select vault.create_secret('<EMAIL_COMPTE_PAJ>', 'ha_paj_email', 'PAJ GPS account email');
+select vault.create_secret('<MOT_DE_PASSE_PAJ>', 'ha_paj_password', 'PAJ GPS account password');
+```
+
+Si les secrets existent déjà :
+
+```sql
+select vault.update_secret(id, '<EMAIL>', 'ha_paj_email', 'PAJ GPS account email')
+from vault.secrets where name = 'ha_paj_email';
+
+select vault.update_secret(id, '<MOT_DE_PASSE>', 'ha_paj_password', 'PAJ GPS account password')
+from vault.secrets where name = 'ha_paj_password';
+```
+
+Compte : celui de [finder-portal / PAJ Connect](https://v2.finder-portal.com) (API `connect.paj-gps.de`).
+
+## Liaison plaque ↔ boîtier
+
+Flotte → fiche véhicule → **Tracking PAJ GPS** → « Charger la liste PAJ » → choisir le boîtier → Enregistrer.
+
+## Edge Function
+
+`paj-tracking` (JWT requis) — actions `positions` et `devices`.
