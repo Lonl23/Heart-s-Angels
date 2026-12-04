@@ -16,6 +16,7 @@ import { personneEstMedicale, vecteurAEquipageMedical, lblRoleMission } from '@/
 import { fmtDatesSouhait } from './datesSouhait'
 import MedicamentsMAR from './MedicamentsMAR'
 import { COTES, CoinPhotos, PhotoAnnotator, PhotosCotesVue, TicketPhoto, uploadMissionPhoto, aDesPhotosCotes } from './TerrainPhotos'
+import CheckCarrosserie, { aSchemaCarrosserie, CarrosserieVue } from './CheckCarrosserie'
 import ScanConso from '@/modules/stock/ScanConso'
 import ScanEmport from '@/modules/stock/ScanEmport'
 import StupefiantsMission from './StupefiantsMission'
@@ -80,6 +81,7 @@ export default function MissionExecution({ souhaitId, onBack }) {
 
   useEffect(() => { load() }, [souhaitId, user?.id, profile?.role, profile?.fiche])
   useEffect(() => { window.scrollTo(0, 0) }, [etape])
+  const [kmPrefillDone, setKmPrefillDone] = useState(false)
 
   async function load() {
     if (!user?.id) return
@@ -199,6 +201,23 @@ export default function MissionExecution({ souhaitId, onBack }) {
     ? equipe.filter(e => e.vecteur_id === vecteurId)
     : (rpc?.equipage || [])
   const jouette = !!(sh?.fictif || rpc?.fictif || sh?.mission?.demo_cle || rpc?.demo_cle)
+  const hasSchemaCarros = aSchemaCarrosserie(vecteur?.plaque)
+
+  // Vrai souhait : préremplir KMs départ avec le dernier km connu de la plaque.
+  useEffect(() => {
+    if (loading || jouette || kmPrefillDone || !vecteurId || !vecteur?.plaque) return
+    const deja = vecteur.kms_depart
+    if (deja !== '' && deja != null) { setKmPrefillDone(true); return }
+    let cancel = false
+    ;(async () => {
+      const { data } = await supabase.rpc('dernier_km_vehicule', { p_plaque: vecteur.plaque })
+      if (cancel || data?.ok === false || data?.km == null) { setKmPrefillDone(true); return }
+      await saveKms({ kms_depart: String(data.km) })
+      setKmPrefillDone(true)
+    })()
+    return () => { cancel = true }
+  }, [loading, jouette, kmPrefillDone, vecteurId, vecteur?.plaque, vecteur?.kms_depart])
+
   const rolesVecteurMedicaux = (vecteur?.roles_requis || []).some(r =>
     r === 'ambulancier' || r === 'infirmier' || r === 'medecin'
   )
@@ -236,16 +255,23 @@ export default function MissionExecution({ souhaitId, onBack }) {
     const depuis = normaliserEtape(etape)
     const quitteBase = depuis === 'a_la_base' || depuis === 'depart_plein'
     if (!locked && !jouette && depuis === 'a_la_base' && n !== 'a_la_base' && !cotesOk) {
-      setErr('Photographiez les 4 côtés du véhicule avant de partir.')
+      setErr(hasSchemaCarros
+        ? 'Validez le check carrosserie avant de partir.'
+        : 'Photographiez les 4 côtés du véhicule avant de partir.')
       return
     }
     if (!locked && quitteBase && (n === 'depart_pec' || (depuis === 'a_la_base' && n !== 'a_la_base' && n !== 'depart_plein')) && !opts.apresTicket) {
       const essenceMaintenant = Number(String(vecteur?.essence_pct ?? '').replace(',', '.'))
       const besoinPlein = Number.isFinite(essenceMaintenant) && essenceMaintenant < 100
-      if (besoinPlein && !photos?.ticket_carburant_matin?.path) n = 'depart_plein'
+      // Formation : on montre la page plein, mais on ne reboucle pas dessus (pas de blocage ticket).
+      const rebouclePlein = besoinPlein && !photos?.ticket_carburant_matin?.path
+        && !(jouette && depuis === 'depart_plein')
+      if (rebouclePlein) n = 'depart_plein'
     }
     if (!locked && !jouette && depuis === 'depart_plein' && n !== 'a_la_base' && n !== 'depart_plein' && !cotesOk) {
-      setErr('Photographiez les 4 côtés du véhicule avant de partir.')
+      setErr(hasSchemaCarros
+        ? 'Validez le check carrosserie avant de partir.'
+        : 'Photographiez les 4 côtés du véhicule avant de partir.')
       return
     }
     if (!locked && jouette && estAvance(depuis, n) && !opts.apresFormation) {
@@ -381,19 +407,33 @@ export default function MissionExecution({ souhaitId, onBack }) {
 
   async function saveKms(patch) {
     if (!vecteurId) return
-    setRpc(x => x?.vecteur ? { ...x, vecteur: { ...x.vecteur, ...patch } } : x)
+    const next = { ...patch }
+    // Formation : interdire 100 % pour forcer le passage par l’écran « départ partiel ».
+    if (jouette && next.essence_pct != null && next.essence_pct !== '') {
+      const n = Number(String(next.essence_pct).replace(',', '.'))
+      if (Number.isFinite(n) && n >= 100) {
+        next.essence_pct = '99'
+        setErr('Formation : indiquez moins de 100 % pour voir l’écran plein (ticket ou photo pompe).')
+      }
+    }
+    setRpc(x => x?.vecteur ? { ...x, vecteur: { ...x.vecteur, ...next } } : x)
     if (complet) {
       setM(prev => ({
         ...(prev || {}),
-        vecteurs: (prev?.vecteurs || []).map(v => v.id === vecteurId ? { ...v, ...patch } : v),
+        vecteurs: (prev?.vecteurs || []).map(v => v.id === vecteurId ? { ...v, ...next } : v),
       }))
     }
-    const { error } = await supabase.rpc('maj_releves_vehicule', { p_souhait: souhaitId, p_patch: patch })
+    const { error } = await supabase.rpc('maj_releves_vehicule', { p_souhait: souhaitId, p_patch: next })
     if (error) setErr(error.message); else flash()
   }
 
+  async function sauverSnapshotCarrosserie(slot, snap) {
+    if (!vecteurId) return
+    await persistPhoto(slot, snap, 'set', slot === 'carrosserie_retour' ? 'carrosserie_retour' : 'carrosserie_depart')
+  }
+
   async function persistPhoto(slot, meta, action = 'set', groupe = 'coins') {
-    const rpcSlot = (groupe === 'ticket' || groupe === 'ticket_matin')
+    const rpcSlot = (groupe === 'ticket' || groupe === 'ticket_matin' || groupe === 'carrosserie_depart' || groupe === 'carrosserie_retour')
       ? slot
       : (groupe === 'coins_retour' ? ('r_' + slot) : slot)
     const { data, error } = await supabase.rpc('sauver_photo_terrain', {
@@ -403,8 +443,11 @@ export default function MissionExecution({ souhaitId, onBack }) {
     setRpc(x => {
       if (!x) return x
       const photos = { ...(x.photos || {}) }
-      if (groupe === 'ticket' || groupe === 'ticket_matin') photos[slot] = meta
-      else photos[groupe] = { ...(photos[groupe] || {}), [slot]: meta }
+      if (groupe === 'ticket' || groupe === 'ticket_matin' || groupe === 'carrosserie_depart' || groupe === 'carrosserie_retour') {
+        photos[slot] = meta
+      } else {
+        photos[groupe] = { ...(photos[groupe] || {}), [slot]: meta }
+      }
       return { ...x, photos }
     })
     if (complet && vecteurId) {
@@ -412,8 +455,11 @@ export default function MissionExecution({ souhaitId, onBack }) {
         const next = { ...(prev || {}) }
         const tp = { ...(next.terrain_photos || {}) }
         const cur = { ...(tp[vecteurId] || {}) }
-        if (groupe === 'ticket' || groupe === 'ticket_matin') cur[slot] = meta
-        else cur[groupe] = { ...(cur[groupe] || {}), [slot]: meta }
+        if (groupe === 'ticket' || groupe === 'ticket_matin' || groupe === 'carrosserie_depart' || groupe === 'carrosserie_retour') {
+          cur[slot] = meta
+        } else {
+          cur[groupe] = { ...(cur[groupe] || {}), [slot]: meta }
+        }
         tp[vecteurId] = cur
         next.terrain_photos = tp
         return next
@@ -525,7 +571,11 @@ export default function MissionExecution({ souhaitId, onBack }) {
     return true
   }
 
-  const cotesOk = COTES.every(c => photos?.coins?.[c.id]?.path)
+  const carrosDepartOk = !!(photos?.carrosserie_depart?.confirme)
+  const carrosRetourOk = !!(photos?.carrosserie_retour?.confirme)
+  const cotesOk = hasSchemaCarros
+    ? (carrosDepartOk || jouette)
+    : COTES.every(c => photos?.coins?.[c.id]?.path)
   async function terminer(opts = {}) {
     if (jouette && !opts.apresFormation) {
       setRappel({ kind: 'formation', suite: () => terminer({ apresFormation: true }) })
@@ -639,7 +689,9 @@ export default function MissionExecution({ souhaitId, onBack }) {
   const showRapportMedical = userMedical && vecteurMedical && complet && idxEtape(etape) >= idxEtape('depart_base')
   const showPecNotes = def.checklist === 'pec'
   const showDetresse = userMedical && complet && vecteur && etapeProtocoleDetresse(etape) && !locked
-  const photosDepartOk = aDesPhotosCotes(photos?.coins)
+  const photosDepartOk = hasSchemaCarros
+    ? !!(photos?.carrosserie_depart?.marks?.length || photos?.carrosserie_depart?.confirme)
+    : aDesPhotosCotes(photos?.coins)
   const med = medecinPluri(complet ? m : null)
   const medTel = telPluri(med) || rpc?.medecin_tel || appel?.medecin_tel || ''
   const medNom = nomPluri(med) || rpc?.medecin_nom || appel?.medecin_nom || ''
@@ -757,13 +809,31 @@ export default function MissionExecution({ souhaitId, onBack }) {
                 }} />
                 <Itineraire d={itin} only="base" sansGps />
               </Section>
-              <Section titre="Photos des 4 côtés">
-                <CoinPhotos coins={photos.coins || {}} onCapture={(slot, f)=>captureCoin(slot, f, 'coins')} onAnnotate={(slot, meta)=>setAnnot({ slot, meta, extra:false, groupe:'coins' })} onDelete={slot=>removeCoin(slot, 'coins')} disabled={locked || !vecteurId} />
-                {!cotesOk && (
+              <Section titre={hasSchemaCarros ? 'Check carrosserie' : 'Photos des 4 côtés'}>
+                {hasSchemaCarros ? (
+                  <CheckCarrosserie
+                    plaque={vecteur.plaque}
+                    souhaitId={souhaitId}
+                    vecteurId={vecteurId}
+                    snapshot={photos.carrosserie_depart}
+                    onSnapshot={snap => sauverSnapshotCarrosserie('carrosserie_depart', snap)}
+                    disabled={locked || !vecteurId}
+                    moment="depart"
+                    optionnel={jouette}
+                  />
+                ) : (
+                  <CoinPhotos coins={photos.coins || {}} onCapture={(slot, f)=>captureCoin(slot, f, 'coins')} onAnnotate={(slot, meta)=>setAnnot({ slot, meta, extra:false, groupe:'coins' })} onDelete={slot=>removeCoin(slot, 'coins')} disabled={locked || !vecteurId} />
+                )}
+                {!cotesOk && !hasSchemaCarros && (
                   <div style={{ fontSize:13, color: jouette ? 'var(--text-muted)' : '#BA7517', marginTop:8 }}>
                     {jouette
                       ? 'Sur un vrai souhait : photographier les 4 côtés avant de partir. Ici vous pouvez passer, mais il faudra le faire.'
                       : 'Les 4 côtés avant de partir.'}
+                  </div>
+                )}
+                {hasSchemaCarros && !carrosDepartOk && !jouette && (
+                  <div style={{ fontSize:13, color:'#BA7517', marginTop:8 }}>
+                    Validez le contrôle carrosserie (croix sur les dégâts, ou « aucun nouveau dégât ») avant de partir.
                   </div>
                 )}
                 <PhotosLibres photos={photos.photos_supp || []} onAdd={ajouterPhotoSupp} disabled={locked || !vecteurId} />
@@ -778,8 +848,18 @@ export default function MissionExecution({ souhaitId, onBack }) {
                 )}
                 <div style={{ display:'flex', gap:10, flexWrap:'wrap' }}>
                   <MiniNum l="KMs départ" v={vecteur.kms_depart} set={val=>saveKms({ kms_depart: val })} />
-                  <MiniNum l="Essence %" v={vecteur.essence_pct} set={val=>saveKms({ essence_pct: val })} />
+                  <MiniNum
+                    l="Essence %"
+                    v={vecteur.essence_pct}
+                    set={val=>saveKms({ essence_pct: val })}
+                    max={jouette ? 99 : undefined}
+                  />
                 </div>
+                {jouette && (
+                  <p style={{ fontSize:13.5, color:'var(--text-muted)', margin:'10px 0 0' }}>
+                    Formation : mettez un % &lt; 100 pour voir l’écran « départ partiel ». Photo du ticket ou de la pompe — vous n’êtes pas bloqués sur cette page.
+                  </p>
+                )}
                 <PleinMatin
                   essenceConnue={essenceConnue}
                   essenceN={essenceN}
@@ -787,7 +867,8 @@ export default function MissionExecution({ souhaitId, onBack }) {
                   meta={photos.ticket_carburant_matin}
                   onCapture={f => captureTicket(f, 'ticket_carburant_matin')}
                   disabled={locked || !vecteurId}
-                  optionnel={jouette}
+                  optionnel={false}
+                  formation={jouette}
                 />
               </Section>
               {docsSejour.length > 0 && (
@@ -818,7 +899,13 @@ export default function MissionExecution({ souhaitId, onBack }) {
             </Section>
           )}
 
-          {!aLaBase && !showCloture && photosDepartOk && (
+          {/* Rappel compact en mission (pas le plan 4 vues — réservé base / remise). */}
+          {!aLaBase && !showCloture && hasSchemaCarros && (photos.carrosserie_depart?.marks?.length > 0) && (
+            <div style={{ fontSize: 13, color: 'var(--text-muted)', margin: '8px 0 0', lineHeight: 1.45 }}>
+              Carrosserie départ : {photos.carrosserie_depart.marks.length} zone{photos.carrosserie_depart.marks.length > 1 ? 's' : ''} endommagée{photos.carrosserie_depart.marks.length > 1 ? 's' : ''} (détail à la remise).
+            </div>
+          )}
+          {!aLaBase && !showCloture && !hasSchemaCarros && photosDepartOk && (
             <Section titre="Photos véhicule — dégâts (départ)">
               <PhotosCotesVue coins={photos.coins || {}} />
               <div style={{ fontSize: 12.5, color: 'var(--text-muted)', marginTop: 6 }}>
@@ -830,15 +917,22 @@ export default function MissionExecution({ souhaitId, onBack }) {
           {etape === 'depart_plein' && (
             <Section titre="Départ partiel — aller faire le plein">
               <p style={{ fontSize: 15, fontWeight: 800, color: '#BA7517', marginTop: 0, lineHeight: 1.45 }}>
-                Le réservoir n’est pas à 100 %. Ce départ sert à aller faire le plein. Quand la photo du ticket de caisse est enregistrée, le trésorier et la présidence sont prévenus, et le statut passe au départ vers la prise en charge.
+                {jouette
+                  ? 'Formation : simulez un plein partiel. Photographiez le ticket ou directement la pompe si le ticket pose problème — vous pouvez aussi passer à l’étape suivante sans bloquer.'
+                  : 'Le réservoir n’est pas à 100 %. Ce départ sert à aller faire le plein. Photographiez le ticket de caisse (ou la pompe si le ticket est indisponible) : le trésorier et la présidence sont prévenus, puis le statut passe au départ vers la prise en charge.'}
               </p>
               <TicketPhoto
                 meta={photos.ticket_carburant_matin}
                 onCapture={f => captureTicket(f, 'ticket_carburant_matin')}
                 disabled={locked || !vecteurId}
-                hint="Ticket du plein du matin."
-                label="Ticket du matin"
+                hint="Ticket de caisse ou photo de la pompe (si problème de ticket)."
+                label="Ticket / pompe"
               />
+              {jouette && (
+                <p style={{ fontSize: 13.5, color: 'var(--text-muted)', marginTop: 12 }}>
+                  Vous n’êtes pas bloqués ici : utilisez « Suivant » pour continuer la formation.
+                </p>
+              )}
             </Section>
           )}
 
@@ -900,21 +994,36 @@ export default function MissionExecution({ souhaitId, onBack }) {
           {showCloture && (
             <>
               {photosDepartOk && (
-                <Section titre="Photos départ — dégâts à conserver">
-                  <PhotosCotesVue coins={photos.coins || {}} />
+                <Section titre={hasSchemaCarros ? 'Carrosserie départ — à conserver' : 'Photos départ — dégâts à conserver'}>
+                  {hasSchemaCarros
+                    ? <CarrosserieVue plaque={vecteur?.plaque} marks={photos.carrosserie_depart?.marks || []} />
+                    : <PhotosCotesVue coins={photos.coins || {}} />}
                 </Section>
               )}
-              <Section titre="Photos des 4 côtés — remise">
-                <CoinPhotos
-                  coins={photos.coins_retour || {}}
-                  hint={jouette
-                    ? 'Sur un vrai souhait : 4 côtés à la remise, avec les dégâts. Ici ce n’est pas obligatoire.'
-                    : 'Photographiez à nouveau les 4 côtés. Marquez tout dégât apparu pendant la mission.'}
-                  onCapture={(slot, f)=>captureCoin(slot, f, 'coins_retour')}
-                  onAnnotate={(slot, meta)=>setAnnot({ slot, meta, extra:false, groupe:'coins_retour' })}
-                  onDelete={slot=>removeCoin(slot, 'coins_retour')}
-                  disabled={locked || !vecteurId}
-                />
+              <Section titre={hasSchemaCarros ? 'Check carrosserie — remise' : 'Photos des 4 côtés — remise'}>
+                {hasSchemaCarros ? (
+                  <CheckCarrosserie
+                    plaque={vecteur?.plaque}
+                    souhaitId={souhaitId}
+                    vecteurId={vecteurId}
+                    snapshot={photos.carrosserie_retour}
+                    onSnapshot={snap => sauverSnapshotCarrosserie('carrosserie_retour', snap)}
+                    disabled={locked || !vecteurId}
+                    moment="retour"
+                    optionnel={jouette}
+                  />
+                ) : (
+                  <CoinPhotos
+                    coins={photos.coins_retour || {}}
+                    hint={jouette
+                      ? 'Sur un vrai souhait : 4 côtés à la remise, avec les dégâts. Ici ce n’est pas obligatoire.'
+                      : 'Photographiez à nouveau les 4 côtés. Marquez tout dégât apparu pendant la mission.'}
+                    onCapture={(slot, f)=>captureCoin(slot, f, 'coins_retour')}
+                    onAnnotate={(slot, meta)=>setAnnot({ slot, meta, extra:false, groupe:'coins_retour' })}
+                    onDelete={slot=>removeCoin(slot, 'coins_retour')}
+                    disabled={locked || !vecteurId}
+                  />
+                )}
                 <PhotosLibres photos={photos.photos_supp || []} onAdd={ajouterPhotoSupp} disabled={locked || !vecteurId} />
               </Section>
               <Section titre="Ticket de caisse — plein du retour">
@@ -923,9 +1032,9 @@ export default function MissionExecution({ souhaitId, onBack }) {
                   onCapture={f => captureTicket(f, 'ticket_carburant')}
                   disabled={locked || !vecteurId}
                   hint={jouette
-                    ? 'Sur un vrai souhait : ticket du plein du retour. Ici ce n’est pas obligatoire.'
-                    : 'Si vous faites le plein au retour, photographiez aussi ce ticket.'}
-                  label="Ticket du retour"
+                    ? 'Sur un vrai souhait : ticket ou photo pompe du plein du retour. Ici ce n’est pas obligatoire.'
+                    : 'Si vous faites le plein au retour, photographiez le ticket (ou la pompe si le ticket est indisponible).'}
+                  label="Ticket / pompe retour"
                 />
               </Section>
               <Section titre={itemsVis.retour_base.length ? 'Checklist retour base' : 'Kilomètres retour'}>
@@ -1320,18 +1429,26 @@ function Ligne({ k, v }) {
   if (!v || v === '—') return null
   return <div style={{ marginBottom:6 }}><div style={{ fontSize:12, color:'var(--text-muted)' }}>{k}</div><div style={{ fontSize:15, color:'var(--text)', lineHeight:1.4 }}>{v}</div></div>
 }
-function MiniNum({ l, v, set }) {
+function MiniNum({ l, v, set, max }) {
   return (
     <div>
       <label style={{ display:'block', fontSize:12, color:'var(--text-muted)', marginBottom:4 }}>{l}</label>
-      <input type="number" inputMode="decimal" value={v??''} onChange={e=>set(e.target.value)}
+      <input type="number" inputMode="decimal" value={v??''} max={max}
+        onChange={e=>{
+          let val = e.target.value
+          if (max != null && val !== '') {
+            const n = Number(String(val).replace(',', '.'))
+            if (Number.isFinite(n) && n > max) val = String(max)
+          }
+          set(val)
+        }}
         style={{ ...inp, width:120, minHeight:44, fontSize:16 }} />
     </div>
   )
 }
 
-function PleinMatin({ essenceConnue, essenceN, besoinPlein, meta, onCapture, disabled, optionnel }) {
-  if (optionnel) {
+function PleinMatin({ essenceConnue, essenceN, besoinPlein, meta, onCapture, disabled, optionnel, formation }) {
+  if (optionnel && !formation) {
     return (
       <p style={{ fontSize:13.5, color:'var(--text-muted)', margin:'12px 0 0' }}>
         Sur un vrai souhait : essence + ticket du plein du matin si le réservoir n’est pas à 100 %. Ici vous pouvez passer.
@@ -1341,7 +1458,9 @@ function PleinMatin({ essenceConnue, essenceN, besoinPlein, meta, onCapture, dis
   if (!essenceConnue && !meta?.path) {
     return (
       <p style={{ fontSize:13.5, color:'var(--text-muted)', margin:'12px 0 0' }}>
-        Indiquez le pourcentage d’essence. S’il n’est pas à 100 %, allez faire le plein et photographiez le ticket — il sera envoyé au prêteur du véhicule pour remboursement.
+        {formation
+          ? 'Indiquez un pourcentage d’essence inférieur à 100 % pour ouvrir l’écran plein (ticket ou pompe).'
+          : 'Indiquez le pourcentage d’essence. S’il n’est pas à 100 %, allez faire le plein et photographiez le ticket — ou la pompe si le ticket pose problème.'}
       </p>
     )
   }
@@ -1359,21 +1478,23 @@ function PleinMatin({ essenceConnue, essenceN, besoinPlein, meta, onCapture, dis
           <>
             <div style={{ fontSize:14, fontWeight:700, color:'#BA7517', marginBottom:6 }}>Plein du matin à faire</div>
             <p style={{ fontSize:13.5, color:'var(--text-2)', margin:'0 0 10px', lineHeight:1.45 }}>
-              Le véhicule n’est pas à 100 % ({essenceN} %). Allez faire le plein, photographiez le ticket de caisse, puis indiquez 100 % ci-dessus. Ce ticket servira au remboursement auprès de la société qui prête l’ambulance.
+              {formation
+                ? `Essence indiquée ${essenceN} % — l’écran suivant simule le plein. Photo ticket ou pompe, sans blocage.`
+                : `Le véhicule n’est pas à 100 % (${essenceN} %). Allez faire le plein, photographiez le ticket de caisse (ou la pompe), puis indiquez 100 % ci-dessus.`}
             </p>
           </>
         )
         : (
           <p style={{ fontSize:13.5, color:'#3B6D11', margin:'0 0 10px' }}>
-            Ticket du plein du matin enregistré{essenceConnue ? ` · essence indiquée ${essenceN} %` : ''}.
+            Ticket / pompe du matin enregistré{essenceConnue ? ` · essence indiquée ${essenceN} %` : ''}.
           </p>
         )}
       <TicketPhoto
         meta={meta}
         onCapture={onCapture}
         disabled={disabled}
-        hint="Ticket du plein du matin — à transmettre au prêteur."
-        label="Ticket du matin"
+        hint="Ticket de caisse ou photo de la pompe."
+        label="Ticket / pompe"
       />
     </div>
   )

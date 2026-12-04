@@ -10,7 +10,7 @@ import {
   biométrieDispo, enrolerBiometrie, verifierBiometrie, retirerBiometrie, nomAppareil,
 } from '@/lib/webauthn'
 import {
-  activiteFraiche, poserConfiance, doitDeverrouillerBio, estDeverrouilleMemoire,
+  activiteFraiche, poserConfiance, estDeverrouilleMemoire,
   marquerDeverrouilleMemoire,
 } from '@/lib/sessionApp'
 
@@ -50,16 +50,9 @@ export function PorteDeuxFacteurs({ children }) {
     setFacteurs(f)
     if (!f.totp || !f.emailActif) { setEtat('configurer'); return }
 
-    const bioDispo = biométrieDispo()
     const confiance = activiteFraiche(user?.id)
 
-    // Reprise < 48 h + biométrie sur cet appareil → déverrouiller (pas de mot de passe).
-    if (confiance && doitDeverrouillerBio({ webauthnActif: f.webauthnActif, bioDispo })) {
-      setEtat('deverrouiller')
-      return
-    }
-
-    // Reprise < 48 h sans biométrie (ou déjà déverrouillé) → entrer directement.
+    // Moins de 30 min depuis la dernière utilisation → entrer sans bio ni code.
     if (confiance) {
       entrer()
       return
@@ -99,7 +92,7 @@ export function PorteDeuxFacteurs({ children }) {
         {etat === 'configurer' ? (
           <>
             <p style={{ textAlign:'center', color:'var(--text-muted)', fontSize:13.5, margin:'0 0 14px' }}>
-              Activez l’application d’authentification et le code par e-mail. Ensuite, pendant 48 h, la biométrie suffit pour rouvrir l’app (sinon la session reste ouverte). Après 48 h sans utilisation : mot de passe + code.
+              Activez l’application d’authentification et le code par e-mail. Ensuite, pendant 30 minutes après la dernière utilisation, vous rouvrez l’app sans bio ni code. Au-delà : mot de passe + code.
             </p>
             <ReglageDeuxFacteurs obligatoire onMaj={f => { if (f?.totp && f?.emailActif) evaluer() }} />
           </>
@@ -141,7 +134,7 @@ function DeverrouillageBio({ onOk, onSecours }) {
   return (
     <div>
       <p style={{ textAlign:'center', color:'var(--text-muted)', fontSize:13.5, margin:'12px 0' }}>
-        Moins de 48 h depuis la dernière utilisation — confirmez avec Face ID, l’empreinte ou Windows Hello.
+        Session expirée ou appareil verrouillé — confirmez avec Face ID, l’empreinte ou Windows Hello.
       </p>
       <Btn onClick={lancer} disabled={busy} style={{ width:'100%' }}>
         {busy ? 'Vérification…' : 'Déverrouiller'}
@@ -428,7 +421,7 @@ export function ReglageDeuxFacteurs({ obligatoire, onMaj }) {
               on={bioOn}
             >
               <p style={{ fontSize:12.5, color:'var(--text-muted)', margin:'0 0 8px' }}>
-                Sur cet appareil, la biométrie remplace le code à chaque connexion. L’application et l’e-mail restent disponibles en secours.
+                Sur cet appareil, la biométrie remplace le code après expiration de la session (30 min sans utilisation). L’application et l’e-mail restent disponibles en secours.
               </p>
               {!bioDispo ? (
                 <div style={{ fontSize:12.5, color:'var(--text-muted)' }}>Ce navigateur ne propose pas d’authentification biométrique.</div>

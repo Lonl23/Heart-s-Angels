@@ -53,7 +53,7 @@ export function AuthProvider({ children }) {
   useEffect(() => {
     supabase.auth.getSession().then(async ({ data }) => {
       const s = data.session
-      // Plus de 48 h sans utilisation → tout recommencer (mot de passe + 2FA).
+      // Plus de 30 min sans utilisation → tout recommencer (mot de passe + 2FA).
       if (s && !activiteFraiche(s.user.id)) {
         try { sessionStorage.setItem('ha_session_expiree', '1') } catch { /* */ }
         effacerConfiance()
@@ -101,7 +101,7 @@ export function AuthProvider({ children }) {
     return () => sub.subscription.unsubscribe()
   }, [])
 
-  // Prolongation de la fenêtre 48 h tant que l’app est utilisée.
+  // Prolongation de la fenêtre 30 min tant que l’app est utilisée.
   useEffect(() => {
     if (!session?.user?.id) return undefined
     const uidActuel = session.user.id
@@ -109,13 +109,17 @@ export function AuthProvider({ children }) {
       if (document.visibilityState === 'hidden') return
       if (activiteFraiche(uidActuel)) toucherActivite(uidActuel)
     }
-    const id = window.setInterval(prolonger, 5 * 60 * 1000)
+    const id = window.setInterval(prolonger, 60 * 1000)
     document.addEventListener('visibilitychange', prolonger)
     window.addEventListener('focus', prolonger)
+    window.addEventListener('pointerdown', prolonger, { passive: true })
+    window.addEventListener('keydown', prolonger)
     return () => {
       window.clearInterval(id)
       document.removeEventListener('visibilitychange', prolonger)
       window.removeEventListener('focus', prolonger)
+      window.removeEventListener('pointerdown', prolonger)
+      window.removeEventListener('keydown', prolonger)
     }
   }, [session?.user?.id])
 

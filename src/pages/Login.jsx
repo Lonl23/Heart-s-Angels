@@ -119,7 +119,7 @@ export default function Login() {
         )}
         {(sessionExpiree || loc.state?.sessionExpiree) && (
           <div className="ha-flash ha-flash-warn" style={{ marginBottom:14 }}>
-            Plus de 48 h sans utilisation — retapez votre mot de passe, puis le code de vérification.
+            Plus de 30 minutes sans utilisation — retapez votre mot de passe, puis le code de vérification.
           </div>
         )}
         {accesBloque && (
