@@ -5,6 +5,6 @@
   "description": "Mini-app autonome Mes souhaits pour soirée de présentation (hors app Heart's Angels)",
   "scripts": {
     "start": "python3 -m http.server 4177 --bind 127.0.0.1",
-    "build": "mkdir -p dist && cp index.html dist/ && mkdir -p dist/affiche && cp affiche/index.html dist/affiche/"
+    "build": "rm -rf public && mkdir -p public/affiche && cp index.html public/ && cp affiche/index.html public/affiche/"
   }
 }
