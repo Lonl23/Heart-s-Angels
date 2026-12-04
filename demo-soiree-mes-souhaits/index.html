@@ -236,7 +236,7 @@
           <div class="affiche">
             <div style="font-size:13px;letter-spacing:.08em;text-transform:uppercase;opacity:.85;margin-bottom:8px">Heart's Angels — soirée présentation</div>
             <h1 style="margin:0 0 8px;font-size:clamp(1.6rem,5vw,2.4rem);font-weight:800;color:#fff">Essayez « Mes souhaits »</h1>
-            <p style="margin:0 0 8px;max-width:420px;opacity:.92;color:#fff">Scannez le QR — aucun compte. Mini-appli indépendante, hors app.heartsangels.be.</p>
+            <p style="margin:0 0 8px;max-width:420px;opacity:.92;color:#fff">Scannez le QR — aucun compte. Chaque téléphone a son propre espace ; rien n’est communiqué entre les participants.</p>
             <div class="qr-frame"><div id="qrAffiche"></div></div>
             <div style="font-size:13px;opacity:.85;word-break:break-all;max-width:480px">${urlAccueil()}</div>
             <a href="./">Ouvrir la démo</a>
@@ -255,7 +255,7 @@
         root.innerHTML = `
           <div class="wrap">
             ${brand()}
-            <div class="banner">Démo soirée — hors application réelle. Rien n’est enregistré sur les serveurs.</div>
+            <div class="banner">Chaque téléphone est indépendant : ta progression ne se partage avec personne. Prends ton temps.</div>
             <button class="btn btn-soft" style="width:auto;margin-bottom:12px" data-go="liste">← Mes souhaits</button>
             <div class="card">
               <strong style="color:var(--heading)">${SOUHAIT.prenom}</strong>
@@ -296,7 +296,7 @@
         root.innerHTML = `
           <div class="wrap">
             ${brand()}
-            <div class="banner">Démo soirée — hors application réelle. Rien n’est enregistré sur les serveurs.</div>
+            <div class="banner">Chaque téléphone est indépendant : ta progression ne se partage avec personne. Prends ton temps.</div>
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
               <h2>Mes souhaits</h2>
               <span class="pill pill-warn">Démo</span>
@@ -325,11 +325,11 @@
       root.innerHTML = `
         <div class="wrap">
           ${brand()}
-          <div class="banner">Démo soirée — hors app.heartsangels.be et hors bêta. Aucun compte.</div>
+          <div class="banner">Aucun compte · rien n’est partagé entre les téléphones · chacun avance à son rythme sur son appareil.</div>
           <div class="card">
             <h1>Démo — Mes souhaits</h1>
-            <p>Petit parcours autonome pour la soirée de présentation. Vous explorez le module « Mes souhaits » avec un souhait fictif (Camille), sans connexion à l’application.</p>
-            <span class="pill pill-demo">Mode démo · données fictives · hors ligne serveur</span>
+            <p>Petit parcours autonome pour la soirée. Tu explores « Mes souhaits » avec un souhait fictif (Camille). Aucun lien avec l’app officielle : ta progression reste uniquement sur <strong>ce</strong> téléphone.</p>
+            <span class="pill pill-demo">Espace personnel · pas de sync · données fictives</span>
           </div>
           <div class="card" style="text-align:center">
             <div style="font-weight:700;color:var(--heading);margin-bottom:8px">Scanner pour démarrer</div>
