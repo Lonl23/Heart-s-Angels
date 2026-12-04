@@ -113,7 +113,7 @@ export async function htmlNoteFrais({ note, profil, logoDataUrl }) {
   const tot = Number.isFinite(Number(note.total)) ? Number(note.total) : Math.round((totF + totK) * 100) / 100
   const periode = titrePeriode(note.periode_mois, note.periode_annee)
   const iban = note.iban || '—'
-  const ogm = note.communication || '— (attribuée à la soumission)'
+  const ogm = note.communication || '— (attribuée à la validation)'
   const etapes = etapesCircuit(note)
 
   const logo = logoDataUrl
@@ -197,7 +197,7 @@ export async function htmlNoteFrais({ note, profil, logoDataUrl }) {
     </div>
 
     <div class="ogm-box">
-      <div class="lbl">COMMUNICATION STRUCTURÉE (virement / comptabilité)</div>
+      <div class="lbl">COMMUNICATION DU VIREMENT</div>
       <div class="num">${escHtml(ogm)}</div>
     </div>
     <p class="legal-sig">Valider dans l’application vaut signature. Chaque étape est nominative et horodatée. Aucune signature manuscrite n’est requise.</p>

@@ -7,7 +7,7 @@ import {
   FORFAIT_JOUR, PLAFOND_AN, TAUX_KM, MAX_KM, MOTIFS_KM, stNote, fmtEuro, titrePeriode,
   normaliserIban, ibanValide, ligneVide, ligneKmVide, fusionnerJours, totalForfait,
   totalKm, totalKmParcourus, normaliserLignesKm, montantKm, activiteKmDefaut, joursDuMois,
-  etapesCircuit, fmtDateHeure, ogmChiffres, periodeFuture, peutValiderEnsemble, optionsMoisAnnee,
+  etapesCircuit, fmtDateHeure, periodeFuture, peutValiderEnsemble, optionsMoisAnnee,
 } from './constantes'
 import { htmlNoteFrais, nomFichierNote, chargerLogoNote } from './noteFraisHtml'
 
@@ -88,8 +88,8 @@ export default function Defraiements() {
     const q = recherche.trim().toLowerCase()
     if (!q) return true
     const p = profils[n.user_id]
-    const hay = [n.communication, ogmChiffres(n.communication), nomProfil(p), titrePeriode(n.periode_mois, n.periode_annee)].join(' ').toLowerCase()
-    return hay.includes(q) || ogmChiffres(n.communication).includes(ogmChiffres(q))
+    const hay = [n.communication, nomProfil(p), titrePeriode(n.periode_mois, n.periode_annee)].join(' ').toLowerCase()
+    return hay.includes(q)
   })
 
   if (edition) {
@@ -132,7 +132,7 @@ export default function Defraiements() {
           <input
             value={recherche}
             onChange={e => setRecherche(e.target.value)}
-            placeholder="N° de communication ou nom…"
+            placeholder="Communication ou nom…"
             style={inp}
           />
         </div>
@@ -446,21 +446,21 @@ function EditeurNote({ initiale, tresorier, peutSupprimer, moi, onClose }) {
       <div style={{ marginBottom: 12 }}><Pill color={st.c} bg={st.bg}>{st.l}</Pill></div>
 
       <Card style={{ marginBottom: 14, background: 'var(--bg-alt)' }}>
-        <div style={{ fontWeight: 700, color: 'var(--heading)', marginBottom: 6 }}>Communication structurée</div>
+        <div style={{ fontWeight: 700, color: 'var(--heading)', marginBottom: 6 }}>Communication du virement</div>
         {note?.communication ? (
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-            <div style={{ fontFamily: 'ui-monospace, Consolas, monospace', fontSize: 20, fontWeight: 700, letterSpacing: 0.6, color: 'var(--heading)' }}>
+            <div style={{ fontSize: 16, fontWeight: 700, color: 'var(--heading)' }}>
               {note.communication}
             </div>
             <Btn kind="soft" onClick={copierOgm}>Copier</Btn>
           </div>
         ) : (
           <div style={{ fontSize: 13.5, color: 'var(--text-muted)' }}>
-            Attribuée automatiquement quand le volontaire valide sa demande.
+            Attribuée à la validation : « défraiements NOM Prénom - mois année ».
           </div>
         )}
         <div style={{ fontSize: 12.5, color: 'var(--text-muted)', marginTop: 6 }}>
-          À coller comme communication du virement (format belge +++XXX/XXXX/XXXXX+++).
+          À coller comme communication du virement bancaire.
         </div>
       </Card>
 
