@@ -2,9 +2,7 @@
 export function estSiteOfficielProd(hostname = typeof location !== 'undefined' ? location.hostname : '') {
   const h = String(hostname || '').toLowerCase().trim()
   if (!h || h === 'localhost' || h === '127.0.0.1' || h.endsWith('.local')) return false
-  if (h.includes('appbetaapp')) return false
-  // Canaux Firebase « beta »
-  if (h.includes('--beta') || /(^|\.)beta[.-]/.test(h)) return false
+  if (estSiteBeta(h)) return false
   return (
     h === 'app.heartsangels.be'
     || h === 'www.app.heartsangels.be'
@@ -13,7 +11,25 @@ export function estSiteOfficielProd(hostname = typeof location !== 'undefined' ?
   )
 }
 
+/** Bêta cPanel / canal Firebase beta (hors localhost). */
+export function estSiteBeta(hostname = typeof location !== 'undefined' ? location.hostname : '') {
+  const h = String(hostname || '').toLowerCase().trim()
+  if (!h) return false
+  if (h.includes('appbetaapp')) return true
+  if (h.includes('heart-s-angels--beta')) return true
+  if (/(^|\.)beta[.-]/.test(h) && h.includes('heartsangels')) return true
+  return false
+}
+
+export function estHoteLocal(hostname = typeof location !== 'undefined' ? location.hostname : '') {
+  const h = String(hostname || '').toLowerCase().trim()
+  return !h || h === 'localhost' || h === '127.0.0.1' || h.endsWith('.local')
+}
+
 export const CLE_MAINTENANCE_SITE_PROD = 'site_prod'
 
 export const MESSAGE_SITE_PROD_DEFAUT =
   'Le site officiel Heart’s Angels est en maintenance. Merci de réessayer plus tard.'
+
+export const MESSAGE_BETA_REFUS =
+  'Vous n’avez pas accès à la version bêta. Demandez l’autorisation à l’équipe informatique, ou utilisez le site officiel.'
