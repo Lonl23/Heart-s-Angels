@@ -15,6 +15,7 @@ import {
   ajouterMois,
 } from './flotteHelpers'
 import CompteurAnneau, { RangCompteurs } from './CompteurAnneau'
+import { pajDevices } from '@/modules/souhaits/pajTracking'
 
 const BUCKET = 'flotte-docs'
 const MIME_OK = ['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif', 'application/pdf']
@@ -69,7 +70,7 @@ function statutDoc(meta, besoinValidite) {
   return { t: `Valide jusqu’au ${fmtDate(meta.date_validite)}`, c: '#3B6D11', bg: '#EAF3DE' }
 }
 
-const SELECT_VEH = 'id,plaque,libelle,actif,notes,marque,modele,schema_carrosserie,dernier_km,carrosserie,documents,created_at,transporte_patients,entretien_tous_les_mois,entretien_tous_les_km,entretien_dernier_le,entretien_dernier_km'
+const SELECT_VEH = 'id,plaque,libelle,actif,notes,marque,modele,schema_carrosserie,dernier_km,carrosserie,documents,created_at,transporte_patients,entretien_tous_les_mois,entretien_tous_les_km,entretien_dernier_le,entretien_dernier_km,paj_device_id,paj_device_name,paj_last_lat,paj_last_lng,paj_last_speed,paj_last_at'
 
 export default function Flotte() {
   const auth = useAuth()
@@ -317,6 +318,10 @@ function FicheVehicule({ vehicule, lieu, peutEcrire, totalListe, parTypeListe, o
   const [entDernierLe, setEntDernierLe] = useState(vehicule.entretien_dernier_le || '')
   const [entDernierKm, setEntDernierKm] = useState(vehicule.entretien_dernier_km != null ? String(vehicule.entretien_dernier_km) : '')
   const [docs, setDocs] = useState(vehicule.documents || {})
+  const [pajDeviceId, setPajDeviceId] = useState(vehicule.paj_device_id != null ? String(vehicule.paj_device_id) : '')
+  const [pajDeviceName, setPajDeviceName] = useState(vehicule.paj_device_name || '')
+  const [pajDevicesList, setPajDevicesList] = useState([])
+  const [pajBusy, setPajBusy] = useState(false)
   const [hist, setHist] = useState(null)
   const [depenses, setDepenses] = useState(null)
   const [busy, setBusy] = useState(false)
@@ -351,6 +356,8 @@ function FicheVehicule({ vehicule, lieu, peutEcrire, totalListe, parTypeListe, o
     setEntDernierLe(vehicule.entretien_dernier_le || '')
     setEntDernierKm(vehicule.entretien_dernier_km != null ? String(vehicule.entretien_dernier_km) : '')
     setDocs(vehicule.documents || {})
+    setPajDeviceId(vehicule.paj_device_id != null ? String(vehicule.paj_device_id) : '')
+    setPajDeviceName(vehicule.paj_device_name || '')
   }, [vehicule])
 
   const chargerDepenses = useCallback(async () => {
@@ -395,6 +402,11 @@ function FicheVehicule({ vehicule, lieu, peutEcrire, totalListe, parTypeListe, o
       entretien_dernier_le: entDernierLe || null,
       entretien_dernier_km: entDernierKm.trim() === '' ? null : Number(String(entDernierKm).replace(',', '.')),
       documents: docs,
+      paj_device_id: pajDeviceId.trim() === '' ? null : Number(pajDeviceId),
+      paj_device_name: pajDeviceName.trim() || null,
+    }
+    if (patch.paj_device_id != null && !Number.isFinite(patch.paj_device_id)) {
+      setBusy(false); onErr?.('ID boîtier PAJ invalide.'); return
     }
     if (patch.dernier_km != null && !Number.isFinite(patch.dernier_km)) {
       setBusy(false); onErr?.('Kilométrage invalide.'); return
@@ -551,6 +563,69 @@ function FicheVehicule({ vehicule, lieu, peutEcrire, totalListe, parTypeListe, o
         <TA label="Notes" value={notes} set={setNotes} rows={2} disabled={!peutEcrire} placeholder="Observations flotte…" />
         {peutEcrire && (
           <Btn onClick={sauverIdentite} disabled={busy}>{busy ? 'Enregistrement…' : 'Enregistrer la fiche'}</Btn>
+        )}
+      </Card>
+
+      <Card style={{ marginBottom: 14 }}>
+        <SectionTitre>Tracking PAJ GPS</SectionTitre>
+        <p style={{ fontSize: 13, color: 'var(--text-muted)', margin: '0 0 12px', lineHeight: 1.45 }}>
+          Liez le boîtier installé dans ce véhicule. La position apparaît ensuite dans Souhaits → Suivi terrain.
+        </p>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 10 }}>
+          <Sel
+            label="Boîtier PAJ"
+            value={pajDeviceId}
+            set={v => {
+              setPajDeviceId(v)
+              const hit = pajDevicesList.find(d => String(d.id) === String(v))
+              if (hit?.name) setPajDeviceName(hit.name)
+            }}
+            disabled={!peutEcrire}
+            options={[
+              { v: '', l: '— Aucun —' },
+              ...pajDevicesList.map(d => ({
+                v: String(d.id),
+                l: [d.name || `Boîtier ${d.id}`, d.imei && `IMEI ${d.imei}`].filter(Boolean).join(' · '),
+              })),
+              ...(pajDeviceId && !pajDevicesList.some(d => String(d.id) === String(pajDeviceId))
+                ? [{ v: pajDeviceId, l: pajDeviceName ? `${pajDeviceName} (#${pajDeviceId})` : `#${pajDeviceId}` }]
+                : []),
+            ]}
+          />
+          <F label="Nom boîtier (libre)" value={pajDeviceName} set={setPajDeviceName} disabled={!peutEcrire} placeholder="Ambulance 1" />
+        </div>
+        {vehicule.paj_last_at && (
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted)', marginTop: 8 }}>
+            Dernière position connue :
+            {vehicule.paj_last_lat != null && vehicule.paj_last_lng != null
+              ? ` ${Number(vehicule.paj_last_lat).toFixed(5)}, ${Number(vehicule.paj_last_lng).toFixed(5)}`
+              : ' —'}
+            {vehicule.paj_last_speed != null ? ` · ${vehicule.paj_last_speed} km/h` : ''}
+            {` · ${new Date(vehicule.paj_last_at).toLocaleString('fr-BE')}`}
+          </div>
+        )}
+        {peutEcrire && (
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 10 }}>
+            <Btn
+              kind="soft"
+              disabled={pajBusy}
+              onClick={async () => {
+                setPajBusy(true)
+                try {
+                  const data = await pajDevices()
+                  setPajDevicesList(data.devices || [])
+                  onSaved?.(`${(data.devices || []).length} boîtier(s) PAJ chargés.`)
+                } catch (e) {
+                  onErr?.(e.message || 'Impossible de lister les boîtiers PAJ.')
+                } finally {
+                  setPajBusy(false)
+                }
+              }}
+            >
+              {pajBusy ? '…' : 'Charger la liste PAJ'}
+            </Btn>
+            <Btn onClick={sauverIdentite} disabled={busy}>{busy ? '…' : 'Enregistrer le lien'}</Btn>
+          </div>
         )}
       </Card>
 

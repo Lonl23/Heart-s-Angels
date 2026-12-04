@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { supabase } from '@/lib/supabase'
 import { Card, Btn, Loading, Flash, Pill } from '@/components/ui'
 import { STATUTS, stInfo } from './statuts'
+import { pajPositions } from './pajTracking'
 
 const STATUTS_SUIVI = ['pret', 'en_cours', 'terminee_terrain']
 
@@ -18,28 +19,51 @@ function fmtEssence(v) {
   return Number.isFinite(n) ? `${n} %` : String(v)
 }
 
-function TrackerBloc({ v }) {
-  const t = v?.tracker || {}
-  const id = t.id || v?.tracker_id || ''
-  const vitesse = t.vitesse_kmh ?? v?.tracker_vitesse
+function TrackerBloc({ v, live, pajErr }) {
+  const t = live || v?.tracker || {}
+  const id = t.device_id || t.id || v?.tracker_id || v?.paj_device_id || ''
+  const vitesse = t.speed ?? t.vitesse_kmh ?? v?.tracker_vitesse
   const lat = t.lat ?? v?.tracker_lat
   const lng = t.lng ?? v?.tracker_lng
-  const maj = t.maj_at || v?.tracker_maj_at
+  const maj = t.at || t.maj_at || v?.tracker_maj_at
+  const batterie = t.battery
+  const maps = t.maps || ((lat != null && lng != null) ? `https://www.google.com/maps?q=${lat},${lng}` : null)
+
+  if (pajErr?.code === 'no_paj_config') {
+    return (
+      <div style={{ fontSize: 12.5, color: '#BA7517', marginTop: 6 }}>
+        Tracking PAJ : compte non configuré (Vault ha_paj_email / ha_paj_password).
+      </div>
+    )
+  }
   if (!id && vitesse == null && lat == null) {
     return (
       <div style={{ fontSize: 12.5, color: 'var(--text-muted)', marginTop: 6 }}>
-        Tracker ambulance : en attente de branchement (vitesse / position dès que le boîtier est relié).
+        Tracker PAJ : liez le boîtier à la plaque dans Flotte pour afficher vitesse et position.
       </div>
     )
   }
   return (
     <div style={{ fontSize: 13, color: 'var(--text-2)', marginTop: 6 }}>
-      <div><strong>Tracker</strong>{id ? ` · ${id}` : ''}</div>
+      <div>
+        <strong>PAJ GPS</strong>
+        {t.name ? ` · ${t.name}` : ''}
+        {id ? ` · #${id}` : ''}
+      </div>
       <div>
         Vitesse : {vitesse == null || vitesse === '' ? '—' : `${vitesse} km/h`}
+        {batterie != null ? ` · Batterie ${batterie} %` : ''}
         {(lat != null && lng != null) ? ` · ${Number(lat).toFixed(5)}, ${Number(lng).toFixed(5)}` : ''}
       </div>
       {maj && <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>Maj : {new Date(maj).toLocaleString('fr-BE')}</div>}
+      {maps && (
+        <a href={maps} target="_blank" rel="noopener noreferrer" className="ha-gps-btn" style={{ marginTop: 6, display: 'inline-flex' }}>
+          Voir sur la carte
+        </a>
+      )}
+      {pajErr && pajErr.code !== 'no_paj_config' && (
+        <div style={{ fontSize: 12, color: '#A32D2D', marginTop: 4 }}>{pajErr.message}</div>
+      )}
     </div>
   )
 }
@@ -48,6 +72,34 @@ export default function SuiviTerrain() {
   const nav = useNavigate()
   const [rows, setRows] = useState(null)
   const [err, setErr] = useState(null)
+  const [trackByPlaque, setTrackByPlaque] = useState({})
+  const [pajErr, setPajErr] = useState(null)
+  const [pajBusy, setPajBusy] = useState(false)
+
+  async function loadTracking(souhaits) {
+    const plaques = []
+    for (const s of souhaits || []) {
+      for (const v of (s.mission?.vecteurs || [])) {
+        if (v.plaque) plaques.push(v.plaque)
+      }
+    }
+    if (!plaques.length) { setTrackByPlaque({}); return }
+    setPajBusy(true)
+    setPajErr(null)
+    try {
+      const data = await pajPositions([...new Set(plaques)])
+      const map = {}
+      for (const t of data.trackers || []) {
+        if (t.plaque) map[String(t.plaque).toUpperCase()] = t
+      }
+      setTrackByPlaque(map)
+    } catch (e) {
+      setPajErr({ code: e.code, message: e.message || 'Tracking PAJ indisponible.' })
+      setTrackByPlaque({})
+    } finally {
+      setPajBusy(false)
+    }
+  }
 
   async function load() {
     setErr(null)
@@ -56,7 +108,9 @@ export default function SuiviTerrain() {
       .in('statut', STATUTS_SUIVI)
       .order('date_souhaitee', { ascending: true })
     if (error) { setErr(error.message); setRows([]); return }
-    setRows((data || []).filter(s => !s.fictif && !s.mission?.demo_cle))
+    const list = (data || []).filter(s => !s.fictif && !s.mission?.demo_cle)
+    setRows(list)
+    loadTracking(list)
   }
 
   useEffect(() => {
@@ -70,9 +124,16 @@ export default function SuiviTerrain() {
 
   return (
     <div className="ha-page-scroll" style={{ padding: '8px 0 40px' }}>
-      <p style={{ margin: '0 0 12px', fontSize: 13.5, color: 'var(--text-muted)' }}>
-        Souhaits prêts ou en cours : kilométrages, carburant au départ, statut, et emplacement pour le tracker ambulance.
-      </p>
+      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap', alignItems: 'center', marginBottom: 12 }}>
+        <p style={{ margin: 0, fontSize: 13.5, color: 'var(--text-muted)', flex: 1 }}>
+          Souhaits prêts ou en cours : kilométrages, carburant, et tracking PAJ GPS du véhicule.
+          {pajBusy ? ' · Actualisation tracker…' : ''}
+        </p>
+        <Btn kind="soft" onClick={load} disabled={pajBusy}>Actualiser</Btn>
+      </div>
+      {pajErr?.code === 'no_paj_config' && (
+        <Flash kind="warn">Compte PAJ GPS à configurer (Vault ha_paj_email + ha_paj_password), puis lier chaque boîtier à une plaque dans Flotte.</Flash>
+      )}
       {rows.length === 0 && (
         <Card>
           <div style={{ fontSize: 14, color: 'var(--text-muted)' }}>Aucun souhait en cours pour le moment.</div>
@@ -111,7 +172,11 @@ export default function SuiviTerrain() {
                     <div><span style={{ color: 'var(--text-muted)' }}>KM fin</span><div style={{ fontWeight: 700 }}>{fmtKm(v.kms_retour)}</div></div>
                     <div><span style={{ color: 'var(--text-muted)' }}>Carburant départ</span><div style={{ fontWeight: 700 }}>{fmtEssence(v.essence_pct)}</div></div>
                   </div>
-                  <TrackerBloc v={v} />
+                  <TrackerBloc
+                    v={v}
+                    live={v.plaque ? trackByPlaque[String(v.plaque).toUpperCase()] : null}
+                    pajErr={pajErr}
+                  />
                 </div>
               ))}
               <div style={{ marginTop: 12 }}>
