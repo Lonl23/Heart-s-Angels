@@ -14,17 +14,57 @@ import { TYPES_NOTIF, prefsDepuisFiche } from '@/lib/notifications'
 import { FormPinFiche } from '@/components/PinArchive'
 import { FormPinSiteProdFiche } from '@/components/PinSiteProd'
 import { ReglageDeuxFacteurs } from '@/components/DeuxFacteurs'
+import {
+  anneeCivile, cotisationsNormalisees, estMembreEffectif, upsertCotisation,
+  dotationVide, dotationNormalisee, vetementVide, badgeInstitutionVide,
+  TYPES_VETEMENT, lblTypeVetement,
+  SERVICES_ADHESION, servicesAdhesionVides, servicesAdhesionNormalises,
+  adresseDetailVide, adresseDetailNormalisee, adresseLigne,
+} from './adhesionFiche'
 
 const vide = {
-  date_naissance:'', lieu_naissance:'', adresse:'', date_engagement:'', civilite:'',
-  telephone:'', iban:'', type_benevole:'',
+  date_naissance:'', lieu_naissance:'', adresse:'', adresse_detail: adresseDetailVide(),
+  date_engagement:'', civilite:'', registre_national:'', email_perso:'',
+  telephone:'', iban:'', type_benevole:'', notes_rh:'',
+  administrateur: false, fonction_administrative: '',
+  services: servicesAdhesionVides(),
+  autorisation_photos: false, autorisation_diffusion_interne: false,
   qualifications:[], roles_asbl:[],
   permis:{ B:false, C:false, E:false, selection_medicale:false, selection_validite:'' },
   ambulancier:{ visa_atnup:'', badge_112:'', atnup_validite:'', badge_112_validite:'' },
   infirmier:{ visa:'', visa_validite:'', specialisations:[] },
   medecin:{ urgentiste:false },
   contacts_urgence:[],
+  cotisations: [],
+  dotation: dotationVide(),
   notif_prefs: prefsDepuisFiche(null),
+}
+
+function ficheDepuisProfil(dataFiche) {
+  const src = dataFiche || {}
+  const permisCharge = { ...vide.permis, ...(src.permis || {}) }
+  const adresse_detail = adresseDetailNormalisee(src.adresse_detail, src.adresse)
+  return {
+    ...vide,
+    ...src,
+    permis: permisCharge,
+    ambulancier: { ...vide.ambulancier, ...(src.ambulancier || {}) },
+    infirmier: { ...vide.infirmier, ...(src.infirmier || {}) },
+    medecin: { ...vide.medecin, ...(src.medecin || {}) },
+    documents: Array.isArray(src.documents) ? src.documents : [],
+    qualifications: qualificationsAvecSelection(src.qualifications || [], permisCharge),
+    roles_asbl: src.roles_asbl || [],
+    contacts_urgence: src.contacts_urgence || [],
+    cotisations: cotisationsNormalisees(src.cotisations),
+    dotation: dotationNormalisee(src.dotation),
+    adresse_detail,
+    adresse: adresseLigne(adresse_detail) || src.adresse || '',
+    services: servicesAdhesionNormalises(src.services),
+    administrateur: !!src.administrateur,
+    autorisation_photos: !!src.autorisation_photos,
+    autorisation_diffusion_interne: !!src.autorisation_diffusion_interne,
+    notif_prefs: prefsDepuisFiche(src),
+  }
 }
 
 export default function FicheVolontaire({ userId, onBack }) {
@@ -85,20 +125,10 @@ export default function FicheVolontaire({ userId, onBack }) {
   useEffect(() => { (async () => {
     const { data } = await supabase.from('profiles').select('id,prenom,nom,email,role,fiche,acces_beta').eq('id', uid).single()
     setProf(data)
-    const permisCharge = { ...vide.permis, ...((data?.fiche||{}).permis||{}) }
-    setF({ ...vide, ...(data?.fiche || {}),
-      permis: permisCharge,
-      ambulancier:{ ...vide.ambulancier, ...((data?.fiche||{}).ambulancier||{}) },
-      infirmier:{ ...vide.infirmier, ...((data?.fiche||{}).infirmier||{}) },
-      medecin:{ ...vide.medecin, ...((data?.fiche||{}).medecin||{}) },
-      documents: Array.isArray(data?.fiche?.documents) ? data.fiche.documents : [],
-      qualifications: qualificationsAvecSelection((data?.fiche||{}).qualifications||[], permisCharge),
-      roles_asbl:(data?.fiche||{}).roles_asbl||[],
-      contacts_urgence:(data?.fiche||{}).contacts_urgence||[],
-      notif_prefs: prefsDepuisFiche(data?.fiche),
-    })
-    setRoleParticulier(aRoleAsblParticulier((data?.fiche||{}).roles_asbl))
-    setEquipeOuverte(equipeAsblOuverteParDefaut((data?.fiche||{}).roles_asbl))
+    const ficheChargee = ficheDepuisProfil(data?.fiche)
+    setF(ficheChargee)
+    setRoleParticulier(aRoleAsblParticulier(ficheChargee.roles_asbl))
+    setEquipeOuverte(equipeAsblOuverteParDefaut(ficheChargee.roles_asbl))
     if (uid === user?.id) {
       const { data: pin } = await supabase.rpc('mon_pin_archive_defini')
       setAPin(!!pin)
@@ -212,7 +242,6 @@ export default function FicheVolontaire({ userId, onBack }) {
 
   async function save() {
     if (!prof?.prenom || !prof?.nom) { setMsg({ t:'Prénom et nom requis.', ok:false }); return }
-    if (!seulementCoordonnees && estAmbu && !f.ambulancier.visa_atnup.trim() && !f.compte_a_configurer) { setMsg({ t:'Le visa ATNUP est obligatoire pour un ambulancier(ère).', ok:false }); return }
     let rolesAsbl = f.roles_asbl
     if (gestionRoles) {
       rolesAsbl = rolesAsblPourEnregistrement(roleParticulier, f.roles_asbl)
@@ -226,7 +255,20 @@ export default function FicheVolontaire({ userId, onBack }) {
       qualificationsCompatibles(f.type_benevole, f.qualifications),
       f.permis,
     )
-    const fiche = { ...f, qualifications, roles_asbl: rolesAsbl }
+    const adresse_detail = adresseDetailNormalisee(f.adresse_detail)
+    const fiche = {
+      ...f,
+      qualifications,
+      roles_asbl: rolesAsbl,
+      adresse_detail,
+      adresse: adresseLigne(adresse_detail) || f.adresse || '',
+      services: servicesAdhesionNormalises(f.services),
+      cotisations: cotisationsNormalisees(f.cotisations),
+      dotation: dotationNormalisee(f.dotation),
+      administrateur: !!f.administrateur,
+      autorisation_photos: !!f.autorisation_photos,
+      autorisation_diffusion_interne: !!f.autorisation_diffusion_interne,
+    }
     const patch = { prenom:prof.prenom, nom:prof.nom, fiche }
     // Aligne le rôle de compte sur le type médical / non médical (coordinateurs inclus).
     let roleSauve = prof.role
@@ -255,18 +297,9 @@ export default function FicheVolontaire({ userId, onBack }) {
     if (error) { setMsg({ t:'Erreur : ' + error.message, ok:false }); return }
     if (!data || data.length === 0) { setMsg({ t:"Rien n'a été enregistré (droits ou champ « fiche » manquant — appliquez 07_fiche_volontaire.sql).", ok:false }); return }
     setProf(data[0])
-    setF({ ...vide, ...(data[0].fiche || {}),
-      permis:{ ...vide.permis, ...((data[0].fiche||{}).permis||{}) },
-      ambulancier:{ ...vide.ambulancier, ...((data[0].fiche||{}).ambulancier||{}) },
-      infirmier:{ ...vide.infirmier, ...((data[0].fiche||{}).infirmier||{}) },
-      medecin:{ ...vide.medecin, ...((data[0].fiche||{}).medecin||{}) },
-      documents: Array.isArray(data[0].fiche?.documents) ? data[0].fiche.documents : [],
-      qualifications: qualificationsAvecSelection((data[0].fiche||{}).qualifications||[], (data[0].fiche||{}).permis || {}),
-      roles_asbl:(data[0].fiche||{}).roles_asbl||[],
-      contacts_urgence:(data[0].fiche||{}).contacts_urgence||[],
-      notif_prefs: prefsDepuisFiche(data[0].fiche),
-    })
-    setRoleParticulier(aRoleAsblParticulier((data[0].fiche||{}).roles_asbl))
+    const ficheSauvee = ficheDepuisProfil(data[0].fiche)
+    setF(ficheSauvee)
+    setRoleParticulier(aRoleAsblParticulier(ficheSauvee.roles_asbl))
     setMsg({ t:'Fiche enregistrée.', ok:true }); setTimeout(()=>setMsg(null), 3000)
     if (!userId) reload()
   }
@@ -325,8 +358,12 @@ export default function FicheVolontaire({ userId, onBack }) {
 
   if (!prof) return <Page title="Fiche volontaire"><p style={{ color:'var(--text-muted)' }}>Chargement…</p></Page>
 
+  const anneeCotis = anneeCivile()
+  const membreEffectif = estMembreEffectif(f, anneeCotis)
   const onglets = [
     { v: 'info', l: 'Information' },
+    { v: 'adhesion', l: 'Adhésion' },
+    { v: 'dotation', l: 'Dotation' },
     { v: 'activite', l: 'Activité' },
     { v: 'competence', l: 'Compétence' },
     { v: 'document', l: 'Document' },
@@ -400,6 +437,9 @@ export default function FicheVolontaire({ userId, onBack }) {
               </span>
               {f.type_benevole === 'medical' && <span className="ha-fiche-pill">Médical</span>}
               {f.type_benevole === 'non_medical' && <span className="ha-fiche-pill">Non médical</span>}
+              <span className={'ha-fiche-pill' + (membreEffectif ? ' is-ok' : ' is-attente')}>
+                {membreEffectif ? `Membre effectif ${anneeCotis}` : `Cotisation ${anneeCotis} à jour ?`}
+              </span>
               {rolePill && <span className="ha-fiche-pill is-muted">{rolePill}</span>}
             </div>
             <button type="button" className="ha-fiche-complet" onClick={() => { setOnglet('info'); setVoirManques(v => !v) }}>
@@ -436,27 +476,62 @@ export default function FicheVolontaire({ userId, onBack }) {
           <button type="button" className={panneau === 'profil' ? 'is-on' : ''} onClick={() => setPanneau('profil')}>Profil</button>
           <button type="button" className={panneau === 'prevenir' ? 'is-on' : ''} onClick={() => setPanneau('prevenir')}>Personne à prévenir</button>
         </aside>
+        <div className="ha-fiche-panneau">
         {panneau === 'profil' && (
-      <Card style={{ marginBottom:0 }}>
-        <Sec>Profil</Sec>
-        <div style={{ display:'grid', gridTemplateColumns:'repeat(auto-fit,minmax(200px,1fr))', gap:'0 20px' }}>
-          <Sel label="Civilité" value={f.civilite || ''} set={v => set('civilite', v)} options={[{ v:'', l:'—' }, { v:'madame', l:'Madame' }, { v:'monsieur', l:'Monsieur' }]} />
+      <>
+      <Card className="ha-fiche-carte" style={{ marginBottom:14 }}>
+        <Sec>Informations de l’adhérent</Sec>
+        <div className="ha-fiche-grille">
+          <Sel label="Titre / civilité" value={f.civilite || ''} set={v => set('civilite', v)} options={[{ v:'', l:'Sélectionner' }, { v:'madame', l:'Madame' }, { v:'monsieur', l:'Monsieur' }]} />
           <F label="Prénom" value={prof.prenom||''} set={v=>setProf(p=>({...p,prenom:v}))} required />
           <F label="Nom" value={prof.nom||''} set={v=>setProf(p=>({...p,nom:v}))} required />
           <F label="Date de naissance" type="date" value={f.date_naissance} set={v=>set('date_naissance',v)} />
           <F label="Lieu de naissance" value={f.lieu_naissance || ''} set={v=>set('lieu_naissance', v)} />
-          <F label="Date d’engagement" type="date" value={f.date_engagement || ''} set={v=>set('date_engagement', v)} />
-          <PhoneF label="Téléphone" value={f.telephone} set={v=>set('telephone',v)} />
-          <F label="IBAN (défraiements)" value={f.iban||''} set={v=>set('iban', v.toUpperCase())} placeholder="BE00 0000 0000 0000" />
-          <F label="Adresse" value={f.adresse || ''} set={v=>set('adresse', v)} placeholder="Rue, code postal, ville" />
-        </div>
-        <div style={{ fontSize:12, color:'var(--text-muted)', marginTop:4 }}>
-          E-mail (connexion) : {(prof.email || '').trim() || 'pas encore de compte'} — l’IBAN sert aux notes de frais forfaitaires.
+          <F label="Registre national" value={f.registre_national || ''} set={v=>set('registre_national', v)} placeholder="XX.XX.XX-XXX.XX" />
         </div>
       </Card>
+      <Card className="ha-fiche-carte" style={{ marginBottom:0 }}>
+        <Sec>Coordonnées</Sec>
+        <div className="ha-fiche-grille">
+          <F label="E-mail (connexion)" value={prof.email || ''} set={() => {}} readOnly placeholder="défini à la création du compte" />
+          <F label="E-mail perso" value={f.email_perso || ''} set={v=>set('email_perso', v)} placeholder="optionnel" />
+          <PhoneF label="Téléphone" value={f.telephone} set={v=>set('telephone',v)} />
+          <F label="IBAN (défraiements)" value={f.iban||''} set={v=>set('iban', v.toUpperCase())} placeholder="BE00 0000 0000 0000" />
+          <F
+            label="Adresse (rue / n°)"
+            value={f.adresse_detail?.rue || ''}
+            set={v => set('adresse_detail', { ...adresseDetailNormalisee(f.adresse_detail), rue: v })}
+            placeholder="Rue et numéro"
+          />
+          <F
+            label="Code postal"
+            value={f.adresse_detail?.cp || ''}
+            set={v => set('adresse_detail', { ...adresseDetailNormalisee(f.adresse_detail), cp: v })}
+          />
+          <F
+            label="Ville"
+            value={f.adresse_detail?.localite || ''}
+            set={v => set('adresse_detail', { ...adresseDetailNormalisee(f.adresse_detail), localite: v })}
+          />
+          <Sel
+            label="Pays"
+            value={f.adresse_detail?.pays || 'Belgique'}
+            set={v => set('adresse_detail', { ...adresseDetailNormalisee(f.adresse_detail), pays: v })}
+            options={[
+              { v: 'Belgique', l: 'Belgique' },
+              { v: 'France', l: 'France' },
+              { v: 'Luxembourg', l: 'Luxembourg' },
+              { v: 'Allemagne', l: 'Allemagne' },
+              { v: 'Pays-Bas', l: 'Pays-Bas' },
+              { v: 'Autre', l: 'Autre' },
+            ]}
+          />
+        </div>
+      </Card>
+      </>
       )}
         {panneau === 'prevenir' && (
-      <Card style={{ marginBottom:0 }}>
+      <Card className="ha-fiche-carte" style={{ marginBottom:0 }}>
         <div style={{ display:'flex', justifyContent:'space-between', alignItems:'center', marginBottom:10 }}>
           <Sec noMargin>Personne à prévenir</Sec>
           <Btn kind="soft" onClick={()=>set('contacts_urgence',[...f.contacts_urgence,{ prenom:'', nom:'', affiliation:'', telephone:'' }])}>+ Ajouter</Btn>
@@ -464,8 +539,8 @@ export default function FicheVolontaire({ userId, onBack }) {
         {f.contacts_urgence.length===0 && <div style={{ fontSize:13, color:'var(--text-muted)' }}>Aucun contact.</div>}
         <div style={{ display:'flex', flexDirection:'column', gap:10 }}>
           {f.contacts_urgence.map((c,i)=>(
-            <div key={i} style={{ border:'1px solid var(--border)', borderRadius:10, padding:'10px 12px' }}>
-              <div style={{ display:'grid', gridTemplateColumns:'repeat(auto-fit,minmax(160px,1fr))', gap:'0 12px' }}>
+            <div key={i} style={{ border:'1px solid var(--border)', borderRadius:10, padding:'10px 12px', background:'var(--bg-alt)' }}>
+              <div className="ha-fiche-grille" style={{ gridTemplateColumns:'repeat(auto-fit,minmax(160px,1fr))' }}>
                 <F label="Prénom" value={c.prenom} set={v=>set('contacts_urgence',f.contacts_urgence.map((x,j)=>j===i?{...x,prenom:v}:x))} />
                 <F label="Nom" value={c.nom} set={v=>set('contacts_urgence',f.contacts_urgence.map((x,j)=>j===i?{...x,nom:v}:x))} />
                 <F label="Affiliation (lien)" value={c.affiliation} set={v=>set('contacts_urgence',f.contacts_urgence.map((x,j)=>j===i?{...x,affiliation:v}:x))} />
@@ -477,7 +552,26 @@ export default function FicheVolontaire({ userId, onBack }) {
         </div>
       </Card>
         )}
+        </div>
       </div>
+      )}
+
+      {onglet === 'adhesion' && (
+        <AdhesionRh
+          f={f}
+          set={set}
+          peutEcrire={gestionQualif}
+          annee={anneeCotis}
+          membreEffectif={membreEffectif}
+        />
+      )}
+
+      {onglet === 'dotation' && (
+        <DotationRh
+          f={f}
+          set={set}
+          peutEcrire={gestionQualif}
+        />
       )}
 
       {onglet === 'activite' && (
@@ -621,7 +715,7 @@ export default function FicheVolontaire({ userId, onBack }) {
         <Card style={{ marginBottom:14 }}>
           <Sec>Ambulancier(ère)</Sec>
           <div style={{ display:'grid', gridTemplateColumns:'repeat(auto-fit,minmax(200px,1fr))', gap:'0 20px' }}>
-            <F label="N° visa ATNUP (obligatoire)" value={f.ambulancier.visa_atnup} set={v=>setIn('ambulancier','visa_atnup',v)} required />
+            <F label="N° visa ATNUP (optionnel)" value={f.ambulancier.visa_atnup} set={v=>setIn('ambulancier','visa_atnup',v)} />
             <F label="ATNUP — valide jusqu’au" type="date" value={f.ambulancier.atnup_validite || ''} set={v=>setIn('ambulancier','atnup_validite',v)} />
             <F label="N° badge 112 (optionnel)" value={f.ambulancier.badge_112} set={v=>setIn('ambulancier','badge_112',v)} />
             <F label="Badge 112 — valide jusqu’au" type="date" value={f.ambulancier.badge_112_validite || ''} set={v=>setIn('ambulancier','badge_112_validite',v)} />
@@ -756,10 +850,294 @@ export default function FicheVolontaire({ userId, onBack }) {
       )}
 
       </div>
-      {(onglet === 'info' || onglet === 'compte' || (onglet === 'competence' && gestionQualif)) && (
-        <Btn onClick={save} disabled={saving} style={{ width:'100%', marginTop:14 }}>{saving?'Enregistrement…':(seulementCoordonnees ? '✓ Enregistrer mes coordonnées' : '✓ Enregistrer la fiche')}</Btn>
+      {(onglet === 'info' || onglet === 'adhesion' || onglet === 'dotation' || onglet === 'compte' || (onglet === 'competence' && gestionQualif)) && (
+        <Btn
+          onClick={save}
+          disabled={saving || ((onglet === 'adhesion' || onglet === 'dotation') && !gestionQualif)}
+          style={{ width: '100%', marginTop: 14 }}
+        >
+          {saving ? 'Enregistrement…' : (seulementCoordonnees && onglet !== 'adhesion' && onglet !== 'dotation' ? '✓ Enregistrer mes coordonnées' : '✓ Enregistrer la fiche')}
+        </Btn>
       )}
     </Page>
+  )
+}
+
+function AdhesionRh({ f, set, peutEcrire, annee, membreEffectif }) {
+  const cotisations = cotisationsNormalisees(f.cotisations)
+  const courante = cotisations.find(c => c.annee === annee) || {
+    annee, en_ordre: false, date_paiement: '', montant: '', notes: '',
+  }
+  const services = servicesAdhesionNormalises(f.services)
+  const anneesListe = [...new Set([annee, annee - 1, annee - 2, ...cotisations.map(c => c.annee)])]
+    .filter((y, i, a) => a.indexOf(y) === i)
+    .sort((a, b) => b - a)
+
+  function majCotis(patch) {
+    set('cotisations', upsertCotisation(f.cotisations, { ...courante, ...patch, annee }))
+  }
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+      <Card style={{ marginBottom: 0 }}>
+        <Sec>Adhésion</Sec>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(200px,1fr))', gap: '0 16px' }}>
+          <F
+            label="Date d’adhésion"
+            type="date"
+            value={f.date_engagement || ''}
+            set={v => set('date_engagement', v)}
+            disabled={!peutEcrire}
+          />
+          <F
+            label="Fonction administrative"
+            value={f.fonction_administrative || ''}
+            set={v => set('fonction_administrative', v)}
+            disabled={!peutEcrire}
+            placeholder="ex. Secrétariat, trésorerie…"
+          />
+        </div>
+        <div style={{ marginTop: 8 }}>
+          <Toggle
+            label="Administrateur"
+            on={!!f.administrateur}
+            onClick={() => peutEcrire && set('administrateur', !f.administrateur)}
+          />
+        </div>
+        <div style={{ marginTop: 14 }}>
+          <div style={{ fontSize: 12.5, fontWeight: 650, color: 'var(--text-muted)', marginBottom: 8 }}>Services</div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(160px,1fr))', gap: 8 }}>
+            {SERVICES_ADHESION.map(s => (
+              <Toggle
+                key={s.v}
+                label={s.l}
+                on={!!services[s.v]}
+                onClick={() => peutEcrire && set('services', { ...services, [s.v]: !services[s.v] })}
+              />
+            ))}
+          </div>
+        </div>
+      </Card>
+
+      <Card style={{ marginBottom: 0 }}>
+        <Sec>Cotisation — année civile {annee}</Sec>
+        <p style={{ margin: '0 0 12px', fontSize: 13, color: 'var(--text-muted)', lineHeight: 1.45 }}>
+          Un volontaire est <strong>membre effectif</strong> lorsqu’il est en ordre de cotisation pour l’année civile en cours.
+          {membreEffectif
+            ? ` Statut actuel : membre effectif ${annee}.`
+            : ` Statut actuel : pas encore en ordre pour ${annee}.`}
+        </p>
+        <Toggle
+          label={`En ordre de cotisation ${annee}`}
+          on={!!courante.en_ordre}
+          onClick={() => peutEcrire && majCotis({ en_ordre: !courante.en_ordre })}
+        />
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(180px,1fr))', gap: '0 16px', marginTop: 10 }}>
+          <F
+            label="Date de paiement"
+            type="date"
+            value={courante.date_paiement || ''}
+            set={v => majCotis({ date_paiement: v })}
+            disabled={!peutEcrire}
+          />
+          <F
+            label="Montant (€)"
+            value={courante.montant || ''}
+            set={v => majCotis({ montant: v })}
+            disabled={!peutEcrire}
+            placeholder="ex. 20"
+          />
+          <F
+            label="Notes"
+            value={courante.notes || ''}
+            set={v => majCotis({ notes: v })}
+            disabled={!peutEcrire}
+            placeholder="Référence, mode de paiement…"
+          />
+        </div>
+        {anneesListe.length > 1 && (
+          <div style={{ marginTop: 14 }}>
+            <div style={{ fontSize: 12.5, fontWeight: 650, color: 'var(--text-muted)', marginBottom: 6 }}>Historique</div>
+            <ul style={{ listStyle: 'none', margin: 0, padding: 0 }}>
+              {anneesListe.map(y => {
+                const row = cotisations.find(c => c.annee === y)
+                const ok = !!row?.en_ordre
+                return (
+                  <li key={y} style={{
+                    display: 'flex', justifyContent: 'space-between', gap: 10,
+                    padding: '6px 0', borderBottom: '1px solid var(--border)', fontSize: 13.5,
+                  }}>
+                    <span>{y}{y === annee ? ' (en cours)' : ''}</span>
+                    <span style={{ color: ok ? '#3B6D11' : '#A32D2D', fontWeight: 650 }}>
+                      {ok ? 'En ordre' : 'Non en ordre'}
+                    </span>
+                  </li>
+                )
+              })}
+            </ul>
+            {peutEcrire && (
+              <div style={{ marginTop: 10, display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                {[annee - 1, annee - 2].filter(y => !cotisations.some(c => c.annee === y)).map(y => (
+                  <Btn
+                    key={y}
+                    kind="soft"
+                    onClick={() => set('cotisations', upsertCotisation(f.cotisations, { annee: y, en_ordre: true, date_paiement: `${y}-01-01` }))}
+                  >
+                    Marquer {y} en ordre
+                  </Btn>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+        {!peutEcrire && (
+          <p style={{ fontSize: 12.5, color: 'var(--text-muted)', margin: '10px 0 0' }}>
+            Consultation seule — la RH encode les cotisations.
+          </p>
+        )}
+      </Card>
+
+      <Card style={{ marginBottom: 0 }}>
+        <Sec>Autorisations</Sec>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+          <Toggle
+            label="Autorisation photos"
+            on={!!f.autorisation_photos}
+            onClick={() => peutEcrire && set('autorisation_photos', !f.autorisation_photos)}
+          />
+          <Toggle
+            label="Autorisation diffusion des coordonnées en interne"
+            on={!!f.autorisation_diffusion_interne}
+            onClick={() => peutEcrire && set('autorisation_diffusion_interne', !f.autorisation_diffusion_interne)}
+          />
+        </div>
+        <div style={{ marginTop: 12 }}>
+          <F
+            label="Notes RH"
+            value={f.notes_rh || ''}
+            set={v => set('notes_rh', v)}
+            disabled={!peutEcrire}
+            placeholder="Notes internes sur l’adhérent…"
+          />
+        </div>
+      </Card>
+    </div>
+  )
+}
+
+function DotationRh({ f, set, peutEcrire }) {
+  const dotation = dotationNormalisee(f.dotation)
+
+  function majDotation(patch) {
+    set('dotation', { ...dotation, ...patch })
+  }
+
+  function majVetement(id, patch) {
+    majDotation({
+      vetements: dotation.vetements.map(v => (v.id === id ? { ...v, ...patch } : v)),
+    })
+  }
+
+  function majBadgeInst(id, patch) {
+    majDotation({
+      badges_institution: dotation.badges_institution.map(b => (b.id === id ? { ...b, ...patch } : b)),
+    })
+  }
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+      <Card style={{ marginBottom: 0 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+          <Sec noMargin>Vêtements</Sec>
+          {peutEcrire && (
+            <Btn kind="soft" onClick={() => majDotation({ vetements: [...dotation.vetements, vetementVide()] })}>
+              + Vêtement
+            </Btn>
+          )}
+        </div>
+        <p style={{ margin: '8px 0 10px', fontSize: 13, color: 'var(--text-muted)' }}>
+          Tenues remises au volontaire (polo, veste, etc.).
+        </p>
+        {dotation.vetements.length === 0 && (
+          <div style={{ fontSize: 13.5, color: 'var(--text-muted)' }}>Aucun vêtement encodé.</div>
+        )}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+          {dotation.vetements.map(v => (
+            <div key={v.id} style={{ border: '1px solid var(--border)', borderRadius: 10, padding: '10px 12px' }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(150px,1fr))', gap: '0 12px' }}>
+                <Sel
+                  label="Type"
+                  value={v.type || 'autre'}
+                  set={val => majVetement(v.id, { type: val })}
+                  options={TYPES_VETEMENT}
+                  disabled={!peutEcrire}
+                />
+                <F label="Précision" value={v.libelle || ''} set={val => majVetement(v.id, { libelle: val })} disabled={!peutEcrire} placeholder={lblTypeVetement(v.type)} />
+                <F label="Taille" value={v.taille || ''} set={val => majVetement(v.id, { taille: val })} disabled={!peutEcrire} placeholder="M / 42…" />
+                <F label="Date de remise" type="date" value={v.date_remise || ''} set={val => majVetement(v.id, { date_remise: val })} disabled={!peutEcrire} />
+                <F label="Notes" value={v.notes || ''} set={val => majVetement(v.id, { notes: val })} disabled={!peutEcrire} />
+              </div>
+              {peutEcrire && (
+                <Btn kind="danger" style={{ padding: '4px 10px', marginTop: 6 }} onClick={() => majDotation({ vetements: dotation.vetements.filter(x => x.id !== v.id) })}>
+                  Retirer
+                </Btn>
+              )}
+            </div>
+          ))}
+        </div>
+      </Card>
+
+      <Card style={{ marginBottom: 0 }}>
+        <Sec>Badge nominatif ASBL</Sec>
+        <Toggle
+          label={dotation.badge_nominatif.recu ? 'Reçu' : 'Pas encore reçu'}
+          on={!!dotation.badge_nominatif.recu}
+          onClick={() => peutEcrire && majDotation({
+            badge_nominatif: { recu: !dotation.badge_nominatif.recu },
+          })}
+        />
+      </Card>
+
+      <Card style={{ marginBottom: 0 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+          <Sec noMargin>Badges d’accès institution</Sec>
+          {peutEcrire && (
+            <Btn kind="soft" onClick={() => majDotation({ badges_institution: [...dotation.badges_institution, badgeInstitutionVide()] })}>
+              + Badge institution
+            </Btn>
+          )}
+        </div>
+        <p style={{ margin: '8px 0 10px', fontSize: 13, color: 'var(--text-muted)' }}>
+          Badges d’accès remis pour une institution (hôpital, parking, etc.).
+        </p>
+        {dotation.badges_institution.length === 0 && (
+          <div style={{ fontSize: 13.5, color: 'var(--text-muted)' }}>Aucun badge institution.</div>
+        )}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+          {dotation.badges_institution.map(b => (
+            <div key={b.id} style={{ border: '1px solid var(--border)', borderRadius: 10, padding: '10px 12px' }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(150px,1fr))', gap: '0 12px' }}>
+                <F label="Institution" value={b.institution || ''} set={v => majBadgeInst(b.id, { institution: v })} disabled={!peutEcrire} />
+                <F label="N° badge" value={b.numero || ''} set={v => majBadgeInst(b.id, { numero: v })} disabled={!peutEcrire} />
+                <F label="Remis le" type="date" value={b.date_remise || ''} set={v => majBadgeInst(b.id, { date_remise: v })} disabled={!peutEcrire} />
+                <F label="Valable jusqu’au / retour" type="date" value={b.date_fin || ''} set={v => majBadgeInst(b.id, { date_fin: v })} disabled={!peutEcrire} />
+                <F label="Notes" value={b.notes || ''} set={v => majBadgeInst(b.id, { notes: v })} disabled={!peutEcrire} />
+              </div>
+              {peutEcrire && (
+                <Btn kind="danger" style={{ padding: '4px 10px', marginTop: 6 }} onClick={() => majDotation({ badges_institution: dotation.badges_institution.filter(x => x.id !== b.id) })}>
+                  Retirer
+                </Btn>
+              )}
+            </div>
+          ))}
+        </div>
+      </Card>
+      {!peutEcrire && (
+        <p style={{ fontSize: 12.5, color: 'var(--text-muted)', margin: 0 }}>
+          Consultation seule — la RH encode les dotations.
+        </p>
+      )}
+    </div>
   )
 }
 
@@ -790,7 +1168,11 @@ function LivretCarte({ maFiche, onRecuperer, onImprimer }) {
 }
 
 const DOCS_RH = [
+  { v: 'fiche_adhesion', l: 'Fiche adhésion' },
+  { v: 'convention_benevolat', l: 'Convention bénévolat' },
   { v: 'carte_identite', l: 'Carte d’identité' },
+  { v: 'casier_judiciaire', l: 'Casier judiciaire' },
+  { v: 'autorisation_photos', l: 'Autorisation photos' },
   { v: 'permis', l: 'Permis de conduire' },
   { v: 'visa_atnup', l: 'Visa ATNUP' },
   { v: 'visa_infirmier', l: 'Visa infirmier' },
@@ -851,7 +1233,7 @@ function DocumentsRh({ uid, fiche, peutEcrire, onFiche, onMsg }) {
     <Card style={{ marginBottom: 14 }}>
       <Sec>Documents du volontaire</Sec>
       <p style={{ margin: '0 0 14px', fontSize: 13, color: 'var(--text-muted)', lineHeight: 1.45 }}>
-        Carte d’identité, permis, visas, et tout autre document. PDF ou photo, 15 Mo maximum. Ces pièces sont encodées par la gestion des fiches.
+        Fiche d’adhésion, convention de bénévolat, carte d’identité, casier, autorisation photos, visas… PDF ou photo, 15 Mo max.
       </p>
       {!peutEcrire && <p style={{ fontSize: 13, color: 'var(--text-muted)' }}>Consultation seule.</p>}
       <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
@@ -1009,7 +1391,7 @@ function Stat({ label, valeur }) {
 }
 
 const CSS_FICHE = `
-.ha-fiche-head, .ha-fiche-bloc, .ha-fiche-nav {
+.ha-fiche-head, .ha-fiche-bloc, .ha-fiche-nav, .ha-fiche-carte {
   background: var(--card);
   border: 1px solid var(--border);
   border-radius: 16px;
@@ -1050,11 +1432,35 @@ const CSS_FICHE = `
 .ha-fiche-onglets { display: flex; gap: 4px; overflow: auto; border-bottom: 1px solid var(--border); margin-bottom: 12px; }
 .ha-fiche-onglets button { border: none; background: transparent; color: var(--text-muted); font: inherit; font-weight: 700; font-size: 14px; padding: 8px 12px 10px; border-bottom: 2px solid transparent; cursor: pointer; white-space: nowrap; }
 .ha-fiche-onglets button.is-on { color: var(--accent-blue); border-bottom-color: var(--accent); }
-.ha-fiche-info { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 12px; align-items: start; }
-.ha-fiche-nav { padding: 14px; display: flex; flex-direction: column; gap: 6px; }
+.ha-fiche-info { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 12px; align-items: start; position: relative; z-index: 1; }
+.ha-fiche-panneau { min-width: 0; display: flex; flex-direction: column; gap: 0; }
+.ha-fiche-grille { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 4px 20px; }
+.ha-main-fond .ha-fiche-head,
+.ha-main-fond .ha-fiche-bloc,
+.ha-main-fond .ha-fiche-nav,
+.ha-main-fond .ha-fiche-carte.ha-carte {
+  background: var(--card);
+  box-shadow: 0 8px 28px rgba(15, 23, 42, .10);
+}
+.ha-fiche-nav { padding: 14px; display: flex; flex-direction: column; gap: 6px; position: sticky; top: 8px; }
 .ha-fiche-nav button, .ha-fiche-photo { border: none; background: transparent; text-align: left; font: inherit; font-size: 13.5px; font-weight: 650; color: var(--text-2); padding: 8px 10px; border-radius: 8px; cursor: pointer; }
 .ha-fiche-nav button.is-on { background: #E6F1FB; color: #185FA5; }
 .ha-fiche-photo { text-align: center; color: var(--accent); margin-bottom: 6px; }
+.ha-fiche-panneau .ha-field label,
+.ha-fiche-panneau label,
+.ha-fiche-carte label {
+  color: var(--heading) !important;
+  font-weight: 650;
+  opacity: 1;
+}
+.ha-fiche-panneau input,
+.ha-fiche-panneau select,
+.ha-fiche-carte input,
+.ha-fiche-carte select {
+  background: var(--surface, #fff) !important;
+  color: var(--text) !important;
+  border-color: var(--border) !important;
+}
 .ha-fiche-bloc { padding: 14px; }
 .ha-fiche-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-bottom: 12px; }
 .ha-fiche-stat { background: var(--bg-alt); border-radius: 12px; padding: 12px 14px; }

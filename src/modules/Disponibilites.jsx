@@ -32,18 +32,23 @@ function activitesDe(mission, deja) {
   return depuis.length ? depuis : commeListe(deja)
 }
 
-function villeDe(mission, deja) {
-  const adresse = mission?.base_adresse
-  const loc = adresse && typeof adresse === 'object' ? String(adresse.localite || '').trim() : ''
-  return loc || String(deja || '').trim()
+/** Ville de la prise en charge (domicile / institution), pas la base de départ. */
+function villePecDe(mission, deja) {
+  const pec = mission?.pec_type === 'Domicile du patient'
+    ? mission?.patient_adresse
+    : mission?.pec_adresse
+  const loc = pec && typeof pec === 'object' ? String(pec.localite || '').trim() : ''
+  if (loc) return loc
+  return String(deja || '').trim()
 }
 
 function textesMission(m) {
   const acts = commeListe(m?.activites)
-  const ville = String(m?.ville_base || '').trim()
-  const gauche = acts.length ? acts.join(', ') : String(m?.lieu || m?.activite || '').trim()
-  if (gauche && ville) return `${gauche} – ${ville}`
-  return gauche || ville || 'Souhait'
+  const ville = String(m?.ville_pec || m?.ville_base || '').trim()
+  const activite = acts.length ? acts.join(', ') : String(m?.lieu || m?.activite || '').trim()
+  // Affichage demandé : ville PEC – activité
+  if (ville && activite) return `${ville} – ${activite}`
+  return ville || activite || 'Souhait'
 }
 
 function libelleMission(it) {
@@ -143,20 +148,31 @@ export default function Disponibilites() {
     const ids = rows.map(m => m.souhait_id).filter(Boolean)
     if (ids.length) {
       const [{ data: extra }, { data: pers }] = await Promise.all([
-        supabase.from('souhaits').select('id, mission').in('id', ids),
+        supabase.from('souhaits').select('id, mission, fictif').in('id', ids),
         supabase.from('souhait_personnel').select('souhait_id, user_id, vecteur_id, profiles(role,fiche)').in('souhait_id', ids),
       ])
+      const byMeta = Object.fromEntries((extra || []).map(s => [s.id, s]))
       const by = Object.fromEntries((extra || []).map(s => [s.id, s.mission || {}]))
       const persBy = {}
       for (const e of pers || []) (persBy[e.souhait_id] ||= []).push(e)
+      // Filet UI : exclure formations / fictifs si l’RPC n’a pas encore été mis à jour
+      rows = rows.filter(m => {
+        const s = byMeta[m.souhait_id]
+        if (!s) return true
+        if (s.fictif) return false
+        if (s.mission?.demo_cle) return false
+        return true
+      })
       const covByRow = allouerCouverturesCalendrier(rows, by, persBy, dispoRes.data || [])
       rows = rows.map(m => {
         const mission = by[m.souhait_id]
         const cov = covByRow.get(cleCouvertureCalendrier(m))
+        const villePec = villePecDe(mission, m.ville_pec || m.ville_base)
         const base = {
           ...m,
           activites: activitesDe(mission, m.activites),
-          ville_base: villeDe(mission, m.ville_base),
+          ville_pec: villePec,
+          ville_base: villePec,
           rdv_base: m.rdv_base || mission?.rdv_base || null,
         }
         if (!cov) return base

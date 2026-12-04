@@ -73,10 +73,15 @@ export function CodeBox({ code, email, prenom, partenaire, nomInstitution, typeB
           Le mail n’est pas parti : {mailErreur}
         </div>
       )}
+      {!mailEnvoye && !mailErreur && (
+        <div style={{ fontSize: 13, color: '#C26A12', fontWeight: 600, marginBottom: 8 }}>
+          Invitation prête — le mail n’a pas encore été envoyé.
+        </div>
+      )}
       <div style={{ fontSize: 12.5, color: 'var(--text-muted)', marginBottom: 6 }}>
         {partenaire
           ? 'Envoi depuis app@heartsangels.be : bouton « Activer l’accès » (valable 7 jours), vers app.heartsangels.be. Copier le lien reste possible.'
-          : 'Envoi depuis app@heartsangels.be : bouton « Crée ton compte » et lien « Télécharger le mode d’emploi », vers app.heartsangels.be. Valable 7 jours.'}
+          : 'Vous pouvez envoyer ce mail maintenant, ou plus tard en lot depuis « Invitations en attente ». Valable 7 jours après envoi / activation.'}
       </div>
       <div style={{
         width: '100%', padding: '9px 12px', border: '1px solid var(--border)', borderRadius: 9,
@@ -100,7 +105,7 @@ export function CodeBox({ code, email, prenom, partenaire, nomInstitution, typeB
   return <Card style={{ marginBottom: 14, background: '#E6F7FA', border: '1px solid rgba(27,176,206,.3)' }}>{inner}</Card>
 }
 
-export function FormInvit({ form, setForm, onSave, roles, roleLabel, orgs, titre, embedded, emailFacultatif }) {
+export function FormInvit({ form, setForm, onSave, roles, roleLabel, orgs, titre, embedded, emailFacultatif, sansEnvoiImmediat }) {
   const set = (k, v) => setForm(s => ({ ...s, [k]: v }))
   const [err, setErr] = useState(null)
   const [busy, setBusy] = useState(false)
@@ -114,6 +119,12 @@ export function FormInvit({ form, setForm, onSave, roles, roleLabel, orgs, titre
     if (orgs && !form.email) { setErr('E-mail professionnel de l’institution requis.'); return }
     setBusy(true); setErr(null); await onSave(form); setBusy(false)
   }
+  const libelleSubmit = (() => {
+    if (busy) return '…'
+    if (roles && emailFacultatif && !aUnEmail) return '✓ Ajouter sans compte'
+    if (roles && sansEnvoiImmediat) return aUnEmail ? '✓ Enregistrer (mail plus tard)' : '✓ Ajouter sans compte'
+    return '✓ Générer le lien d\'invitation'
+  })()
   const inner = (
     <>
       {!embedded && (
@@ -128,21 +139,25 @@ export function FormInvit({ form, setForm, onSave, roles, roleLabel, orgs, titre
           <F label="Nom" value={form.nom} set={v => set('nom', v)} required />
         </div>
       )}
-      {roles && emailFacultatif && (
-        <PhoneF label="Téléphone (optionnel)" value={form.telephone} set={v => set('telephone', v)} />
+      {roles && (
+        <PhoneF label="Téléphone (optionnel)" value={form.telephone || ''} set={v => set('telephone', v)} />
       )}
       <F
         label={roles
-          ? (emailFacultatif ? 'E-mail (optionnel — pour le lien d’invitation)' : 'E-mail')
+          ? (emailFacultatif || sansEnvoiImmediat
+            ? 'E-mail (optionnel — encodé maintenant, envoi plus tard)'
+            : 'E-mail')
           : 'E-mail professionnel (identifiant de connexion)'}
         type="email"
         value={form.email}
         set={v => set('email', v)}
-        required={!emailFacultatif}
+        required={!emailFacultatif && !sansEnvoiImmediat}
       />
-      {roles && emailFacultatif && (
+      {roles && (emailFacultatif || sansEnvoiImmediat) && (
         <div style={{ fontSize: 12.5, color: 'var(--text-muted)', margin: '-4px 0 12px', lineHeight: 1.45 }}>
-          Sans e-mail, la fiche est créée tout de suite (sans accès). Vous pourrez envoyer l’invitation plus tard via « Configurer le compte ».
+          {sansEnvoiImmediat
+            ? 'Avec un e-mail, l’invitation est préparée sans envoyer le mail. Vous pourrez tout envoyer d’un coup ensuite.'
+            : 'Sans e-mail, la fiche est créée tout de suite (sans accès). Vous pourrez envoyer l’invitation plus tard via « Configurer le compte ».'}
         </div>
       )}
       {roles && (
@@ -192,7 +207,7 @@ export function FormInvit({ form, setForm, onSave, roles, roleLabel, orgs, titre
       )}
       {err && <div style={{ color: '#C8435A', fontSize: 13, marginBottom: 8 }}>{err}</div>}
       <Btn onClick={go} disabled={busy} style={{ width: '100%' }}>
-        {busy ? '…' : (roles && emailFacultatif && !aUnEmail ? '✓ Ajouter sans compte' : '✓ Générer le lien d\'invitation')}
+        {libelleSubmit}
       </Btn>
     </>
   )

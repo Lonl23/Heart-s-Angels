@@ -142,7 +142,7 @@ export default function Flotte() {
   return (
     <Page
       title="Flotte"
-      subtitle="Entretien, contrôle technique, dépenses et carrosserie par véhicule."
+      subtitle="Entretien, contrôle technique, dépenses, carrosserie et tracking PAJ GPS par véhicule."
       action={(
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           {peutEcrire && <Btn onClick={() => setAjout(true)}>Ajouter un véhicule</Btn>}
@@ -152,6 +152,12 @@ export default function Flotte() {
     >
       {err && <Flash kind="err">{err}</Flash>}
       {okMsg && <Flash kind="ok">{okMsg}</Flash>}
+      {vehicules && vehicules.length > 0 && (
+        <Flash kind="ok">
+          Tracking PAJ : ouvrez une fiche véhicule → section <strong>Tracking PAJ GPS</strong> pour lier le boîtier.
+          La position live apparaît aussi dans Souhaits → Suivi terrain.
+        </Flash>
+      )}
 
       {vehicules === null ? <Loading /> : vehicules.length === 0 ? (
         <Empty
@@ -186,9 +192,18 @@ export default function Flotte() {
                       {lieu ? ` · stock : ${lieu.nom}` : ''}
                       {v.transporte_patients !== false ? ' · transport patients' : ''}
                       {' · '}{fmtKm(v.dernier_km)}
+                      {v.paj_device_id != null
+                        ? ` · PAJ ${v.paj_device_name || `#${v.paj_device_id}`}`
+                        : ' · sans tracker PAJ'}
                     </div>
                   </div>
                   <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+                    <Badge
+                      c={v.paj_device_id != null ? '#0E4A5A' : '#7A7470'}
+                      bg={v.paj_device_id != null ? 'rgba(27,176,206,.18)' : 'var(--bg-alt)'}
+                    >
+                      {v.paj_device_id != null ? 'PAJ GPS' : 'Sans PAJ'}
+                    </Badge>
                     <Badge
                       c={marks.length ? '#8B1A2B' : '#3B6D11'}
                       bg={marks.length ? '#fce7eb' : '#EAF3DE'}
@@ -566,33 +581,40 @@ function FicheVehicule({ vehicule, lieu, peutEcrire, totalListe, parTypeListe, o
         )}
       </Card>
 
-      <Card style={{ marginBottom: 14 }}>
+      <Card style={{ marginBottom: 14, borderColor: 'rgba(27,176,206,.45)' }}>
         <SectionTitre>Tracking PAJ GPS</SectionTitre>
         <p style={{ fontSize: 13, color: 'var(--text-muted)', margin: '0 0 12px', lineHeight: 1.45 }}>
-          Liez le boîtier installé dans ce véhicule. La position apparaît ensuite dans Souhaits → Suivi terrain.
+          Boîtier installé dans ce véhicule. Sans accès au portail PAJ, encodez l’ID à la main ;
+          avec le compte Vault, chargez la liste pour choisir. Position live : Souhaits → Suivi terrain.
         </p>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 10 }}>
-          <Sel
-            label="Boîtier PAJ"
+          <F
+            label="ID boîtier PAJ"
             value={pajDeviceId}
-            set={v => {
-              setPajDeviceId(v)
-              const hit = pajDevicesList.find(d => String(d.id) === String(v))
-              if (hit?.name) setPajDeviceName(hit.name)
-            }}
+            set={setPajDeviceId}
             disabled={!peutEcrire}
-            options={[
-              { v: '', l: '— Aucun —' },
-              ...pajDevicesList.map(d => ({
-                v: String(d.id),
-                l: [d.name || `Boîtier ${d.id}`, d.imei && `IMEI ${d.imei}`].filter(Boolean).join(' · '),
-              })),
-              ...(pajDeviceId && !pajDevicesList.some(d => String(d.id) === String(pajDeviceId))
-                ? [{ v: pajDeviceId, l: pajDeviceName ? `${pajDeviceName} (#${pajDeviceId})` : `#${pajDeviceId}` }]
-                : []),
-            ]}
+            placeholder="ex. 123456"
           />
-          <F label="Nom boîtier (libre)" value={pajDeviceName} set={setPajDeviceName} disabled={!peutEcrire} placeholder="Ambulance 1" />
+          <F label="Nom boîtier" value={pajDeviceName} set={setPajDeviceName} disabled={!peutEcrire} placeholder="Ambulance 1" />
+          {pajDevicesList.length > 0 && (
+            <Sel
+              label="Choisir dans la liste PAJ"
+              value={pajDeviceId}
+              set={v => {
+                setPajDeviceId(v)
+                const hit = pajDevicesList.find(d => String(d.id) === String(v))
+                if (hit?.name) setPajDeviceName(hit.name)
+              }}
+              disabled={!peutEcrire}
+              options={[
+                { v: '', l: '— Aucun —' },
+                ...pajDevicesList.map(d => ({
+                  v: String(d.id),
+                  l: [d.name || `Boîtier ${d.id}`, d.imei && `IMEI ${d.imei}`].filter(Boolean).join(' · '),
+                })),
+              ]}
+            />
+          )}
         </div>
         {vehicule.paj_last_at && (
           <div style={{ fontSize: 12.5, color: 'var(--text-muted)', marginTop: 8 }}>
@@ -616,7 +638,7 @@ function FicheVehicule({ vehicule, lieu, peutEcrire, totalListe, parTypeListe, o
                   setPajDevicesList(data.devices || [])
                   onSaved?.(`${(data.devices || []).length} boîtier(s) PAJ chargés.`)
                 } catch (e) {
-                  onErr?.(e.message || 'Impossible de lister les boîtiers PAJ.')
+                  onErr?.(e.message || 'Liste PAJ indisponible (compte Vault ou accès portail manquant). Vous pouvez encoder l’ID à la main.')
                 } finally {
                   setPajBusy(false)
                 }

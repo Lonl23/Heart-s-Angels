@@ -177,6 +177,12 @@ export function AuthProvider({ children }) {
   }
 
   const role = profile?.role || null
+  /** Coordinateur informatique (titulaire ou adjoint), hors présidence seule. */
+  function estInformatique() {
+    if (!role || role === 'partenaire') return false
+    if (role === 'admin') return true
+    return rolesAsbl().some(r => ['resp_informatique', 'resp_informatique_adjoint'].includes(r))
+  }
   function accesTotal() {
     if (ADMINS.includes(role)) return true
     const roles = profile?.fiche?.roles_asbl || []
@@ -213,7 +219,7 @@ export function AuthProvider({ children }) {
     if (t === 'medical') return true
     return role === 'volontaire_medical'
   }
-  function rolesAsbl() { return profile?.fiche?.roles_asbl || [] }
+  function rolesAsbl() { return Array.isArray(profile?.fiche?.roles_asbl) ? profile.fiche.roles_asbl : [] }
   function matriceAutorise(feature) {
     return rolesAsbl().some(r => matrix[`role:${r}:${feature}`] === true)
   }
@@ -321,12 +327,9 @@ export function AuthProvider({ children }) {
   function peutPersonnaliser() {
     return peutGererHelpdesk()
   }
-  /** File des tickets : responsable informatique et son adjoint. */
+  /** File des tickets / onglets / connectés : équipe informatique (+ admin technique). */
   function peutGererHelpdesk() {
-    if (!role || role === 'partenaire') return false
-    if (role === 'admin') return true
-    const roles = profile?.fiche?.roles_asbl || []
-    return roles.some(r => ['resp_informatique', 'resp_informatique_adjoint'].includes(r))
+    return estInformatique()
   }
   /** Onglet coupé pour les volontaires (l’IT continue de voir le contenu). */
   function moduleEnMaintenance(key) {
@@ -387,7 +390,7 @@ export function AuthProvider({ children }) {
 
   const value = useMemo(() => ({
     session, user: session?.user || null, profile, role, loading,
-    can, canAccess, accesTotal, peutGererApp, estMedical, peutGererSouhaits,
+    can, canAccess, accesTotal, estInformatique, peutGererApp, estMedical, peutGererSouhaits,
     estEquipePreparationSouhait, peutPreparerSouhait, peutBloquerAcces,
     peutProgrammerSouhait, peutEncoderPatientSouhait,
     peutGererFiches, peutVoirToutesDispos, peutGererDispos, peutEncoderDisposPourAutrui, peutPublierActualites, peutGererEvenementsInternes, peutVoirInscritsEvenements, peutGererStock, peutGererDefraiements, peutSupprimerNoteFrais, peutGererHelpdesk, peutPersonnaliser, peutOuvrirArchives, peutReglerNotifications, estVolontaireNonMedical, estRecolteurSouhait, peutVoirJournalAuditSouhait,

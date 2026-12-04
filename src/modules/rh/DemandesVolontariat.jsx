@@ -4,7 +4,6 @@ import { supabase } from '@/lib/supabase'
 import { useAuth } from '@/hooks/useAuth'
 import { Page, Card, Btn, Pill, Loading, Empty, Flash, Sel, TA } from '@/components/ui'
 import { CodeBox } from '@/modules/admin/inviteUi'
-import { envoyerInvitationEmail } from '@/lib/envoyerInvitation'
 
 const STATUTS = {
   nouvelle: { l: 'Nouvelle', c: '#185FA5', bg: '#E6F1FB' },
@@ -83,18 +82,16 @@ export default function DemandesVolontariat() {
       return
     }
     if (data.invitation_code) {
-      const envoi = await envoyerInvitationEmail(data.invitation_code)
+      // Mail différé : envoi en lot depuis Volontaires › Invitations en attente.
       setLastInvite({
         code: data.invitation_code,
         email: data.email || courant.email,
         prenom: courant.prenom,
         typeBenevole: role,
-        mailEnvoye: !!envoi.ok,
-        mailErreur: envoi.ok ? null : (envoi.error || 'Envoi impossible.'),
+        mailEnvoye: false,
+        mailErreur: null,
       })
-      setMsg(envoi.ok
-        ? `Fiche créée et invitation envoyée à ${data.email || courant.email}.`
-        : `Fiche créée. Le mail n’est pas parti : ${envoi.error || 'erreur'}.`)
+      setMsg(`Fiche créée et invitation préparée pour ${data.email || courant.email}. Le mail partira plus tard (lot ou envoi unitaire).`)
     } else {
       setMsg('Fiche volontaire créée (sans invitation — e-mail manquant ou invalide).')
     }

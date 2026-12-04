@@ -6,6 +6,7 @@ import { Page, Card, Btn, Pill, PillFictif, Tabs, Empty, Loading, Flash, TA } fr
 import FormSouhait from './FormSouhait'
 import DetailSouhait from './DetailSouhait'
 import SuiviTerrain from './SuiviTerrain'
+import SuiviEnCours from './SuiviEnCours'
 import { fmtDatesSouhait } from './datesSouhait'
 import { upsertBeneficiaire, upsertContactRattache } from '@/modules/annuaire/annuaireApi'
 import { formaterPrenom, formaterNom } from '@/lib/noms'
@@ -185,9 +186,13 @@ export default function Souhaits() {
       <Tabs value={tab} onChange={setTab} items={[
         { v:'souhaits', l:'Tableau des souhaits' },
         { v:'demandes', l:'Demandes reçues', badge: nbDemandes },
-        ...(gerer ? [{ v: 'suivi', l: 'Suivi terrain' }] : []),
+        ...(gerer ? [
+          { v: 'en_cours', l: 'En cours' },
+          { v: 'suivi', l: 'Suivi terrain / PAJ' },
+        ] : []),
       ]} />
       {tab === 'souhaits' ? <Kanban onOpen={ouvrirSouhait} userId={profile?.id} />
+        : tab === 'en_cours' && gerer ? <SuiviEnCours />
         : tab === 'suivi' && gerer ? <SuiviTerrain />
         : <div className="ha-page-scroll"><Demandes onOpen={sid => nav(`/app/souhaits/${sid}/preparer`)} /></div>}
     </Page>
