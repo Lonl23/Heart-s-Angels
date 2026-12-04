@@ -346,6 +346,16 @@ export function AuthProvider({ children }) {
     const roles = profile?.fiche?.roles_asbl || []
     return roles.includes('recolteur_souhait')
   }
+  /** Journal d’accès / modifications du dossier de préparation (onglet Informatique). */
+  function peutVoirJournalAuditSouhait() {
+    if (!role || role === 'partenaire') return false
+    if (accesTotal() || role === 'admin' || role === 'president') return true
+    return rolesAsbl().some(r => [
+      'president', 'vice_president',
+      'resp_informatique', 'resp_informatique_adjoint',
+      'recolteur_souhait',
+    ].includes(r))
+  }
   /** Chaque membre du staff choisit les alertes qu’il reçoit. */
   function peutReglerNotifications() {
     if (!role || role === 'partenaire') return false
@@ -371,7 +381,7 @@ export function AuthProvider({ children }) {
     can, canAccess, accesTotal, peutGererApp, estMedical, peutGererSouhaits,
     estEquipePreparationSouhait, peutPreparerSouhait, peutBloquerAcces,
     peutProgrammerSouhait, peutEncoderPatientSouhait,
-    peutGererFiches, peutVoirToutesDispos, peutGererDispos, peutEncoderDisposPourAutrui, peutPublierActualites, peutGererEvenementsInternes, peutVoirInscritsEvenements, peutGererStock, peutGererDefraiements, peutSupprimerNoteFrais, peutGererHelpdesk, peutPersonnaliser, peutOuvrirArchives, peutReglerNotifications, estVolontaireNonMedical, estRecolteurSouhait,
+    peutGererFiches, peutVoirToutesDispos, peutGererDispos, peutEncoderDisposPourAutrui, peutPublierActualites, peutGererEvenementsInternes, peutVoirInscritsEvenements, peutGererStock, peutGererDefraiements, peutSupprimerNoteFrais, peutGererHelpdesk, peutPersonnaliser, peutOuvrirArchives, peutReglerNotifications, estVolontaireNonMedical, estRecolteurSouhait, peutVoirJournalAuditSouhait,
     modulesMaintenance, moduleEnMaintenance, messageMaintenance,
     reloadMatrix: loadMatrix, reloadModulesMaintenance: loadModulesMaintenance,
     signOut, reload: () => session && loadProfile(session.user.id),

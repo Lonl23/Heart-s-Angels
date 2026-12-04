@@ -12,7 +12,7 @@ import DocsAdresse, { fusionnerDocs } from './DocsAdresse'
 import { ProtocoleDetresseForm } from './ProtocoleDetresse'
 import EquipePluriForm, { LignesPluri } from './EquipePluri'
 import { useAuth } from '@/hooks/useAuth'
-import JournalDossier from './JournalDossier'
+import OngletInformatique from './OngletInformatique'
 import InfosMedicales from './InfosMedicales'
 import { journaliser, clesModifiees } from './journal'
 
@@ -36,16 +36,22 @@ const TABS = [
 ]
 
 export default function MissionForm({ souhaitId, souhait: souhaitProp, onSouhait }) {
-  const { peutProgrammerSouhait, peutEncoderPatientSouhait, profile } = useAuth()
+  const { peutProgrammerSouhait, peutEncoderPatientSouhait, peutVoirJournalAuditSouhait, profile } = useAuth()
   const programme = peutProgrammerSouhait()
   const patient = peutEncoderPatientSouhait()
-  const tabs = TABS
+  const voirAudit = !!peutVoirJournalAuditSouhait?.()
+  const tabs = [
+    ...TABS,
+    ...(voirAudit ? [{ id: 'journal_acces', label: 'Journal d’accès', zone: 'audit' }] : []),
+  ]
   const [m, setM] = useState(null)
   const [souhait, setSouhait] = useState(souhaitProp || null)
   const [instDemandeuse, setInstDemandeuse] = useState(null)
   const [tab, setTab] = useState(() => {
     const saved = sessionStorage.getItem(`encodage-tab-${souhaitId}`)
     if (saved === 'administratif') return 'sejour'
+    if ((saved === 'informatique' || saved === 'journal_acces') && !voirAudit) return 'trajet'
+    if (saved === 'informatique') return 'journal_acces'
     return saved || 'trajet'
   })
   const [status, setStatus] = useState('')
@@ -55,7 +61,7 @@ export default function MissionForm({ souhaitId, souhait: souhaitProp, onSouhait
 
   useEffect(() => {
     if (tabs.length && !tabs.some(t => t.id === tab)) setTab(tabs[0].id)
-  }, [tab])
+  }, [tab, voirAudit])
 
   useEffect(() => { sessionStorage.setItem(`encodage-tab-${souhaitId}`, tab) }, [souhaitId, tab])
 
@@ -183,6 +189,9 @@ export default function MissionForm({ souhaitId, souhait: souhaitProp, onSouhait
       {cur.id === 'traitements' && <Traitements souhaitId={souhaitId} readOnly={lecturePatient} />}
       {cur.id === 'timing' && <OngletTiming m={m} set={set} lecture={lecture} souhait={souhait} />}
       {cur.id === 'suivi' && <Suivi souhaitId={souhaitId} />}
+      {cur.id === 'journal_acces' && voirAudit && (
+        <OngletInformatique souhaitId={souhaitId} souhait={souhait} />
+      )}
 
       {cur?.groupes && (
         <div style={{ display:'flex', flexDirection:'column', gap:16 }}>
@@ -241,7 +250,6 @@ export default function MissionForm({ souhaitId, souhait: souhaitProp, onSouhait
           </Card>
         ))}
       {cur.id === 'medical' && <ProtocoleDetresseForm souhaitId={souhaitId} m={m} setM={lecturePatient ? (() => {}) : setM} />}
-      <JournalDossier souhaitId={souhaitId} />
     </div>
   )
 }
