@@ -124,12 +124,10 @@ export function doitVoirMaintenance(key, auth) {
 
 /**
  * Site officiel (app.heartsangels.be) coupé depuis la bêta.
- * L’informatique garde l’accès sur la prod ; la bêta n’est jamais bloquée.
+ * La bêta n’est jamais bloquée. Sur la prod, déverrouillage via PIN informatique.
  */
 export function doitVoirMaintenanceSiteProd(auth) {
-  if (!auth?.moduleEnMaintenance?.('site_prod')) return false
-  if (auth.peutGererHelpdesk?.()) return false
-  return true
+  return !!auth?.moduleEnMaintenance?.('site_prod')
 }
 
 export function cheminDepartement(departement) {

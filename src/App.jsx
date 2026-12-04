@@ -9,6 +9,7 @@ import { supabase } from '@/lib/supabase'
 import { useAuth } from '@/hooks/useAuth'
 import PageMaintenance from '@/components/PageMaintenance'
 import { estSiteOfficielProd, MESSAGE_SITE_PROD_DEFAUT } from '@/lib/siteHote'
+import { siteProdDeverrouilleLocalement } from '@/lib/pinSiteProd'
 
 const Login = lazy(() => import('@/pages/Login'))
 const MotDePasseOublie = lazy(() => import('@/pages/MotDePasseOublie'))
@@ -53,11 +54,12 @@ function EcranChargement() {
   )
 }
 
-/** Coupe toute l’appli sur app.heartsangels.be si l’IT a activé la maintenance (sauf login IT). */
+/** Coupe toute l’appli sur app.heartsangels.be si l’IT a activé la maintenance (sauf login / PIN). */
 function GardeSiteProd({ children }) {
   const auth = useAuth()
   const loc = useLocation()
   const [ouvert, setOuvert] = useState(() => !estSiteOfficielProd())
+  const [tick, setTick] = useState(0)
 
   useEffect(() => {
     if (!estSiteOfficielProd()) {
@@ -74,11 +76,11 @@ function GardeSiteProd({ children }) {
       setOuvert(data !== false)
     })
     return () => { alive = false }
-  }, [loc.pathname, auth.modulesMaintenance?.site_prod?.actif])
+  }, [loc.pathname, auth.modulesMaintenance?.site_prod?.actif, tick])
 
   if (!estSiteOfficielProd()) return children
-  if (auth.peutGererHelpdesk?.()) return children
   if (ouvert) return children
+  if (siteProdDeverrouilleLocalement()) return children
 
   const cheminLogin = loc.pathname.startsWith('/login')
     || loc.pathname.startsWith('/mot-de-passe-oublie')
@@ -86,7 +88,14 @@ function GardeSiteProd({ children }) {
   if (cheminLogin) return children
 
   const msg = auth.messageMaintenance?.('site_prod') || MESSAGE_SITE_PROD_DEFAUT
-  return <PageMaintenance titre="Site officiel" message={msg} />
+  return (
+    <PageMaintenance
+      titre="Site officiel"
+      message={msg}
+      accesPinSiteProd
+      onDeverrouille={() => setTick(n => n + 1)}
+    />
+  )
 }
 
 export default function App() {

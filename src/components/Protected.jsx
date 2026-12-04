@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { Navigate, useLocation } from 'react-router-dom'
 import { useAuth } from '@/hooks/useAuth'
 import ChangePassword from '@/pages/ChangePassword'
@@ -5,14 +6,19 @@ import { moduleAutorise, doitVoirMaintenance, doitVoirMaintenanceSiteProd, cleMa
 import { PorteDeuxFacteurs } from '@/components/DeuxFacteurs'
 import PageMaintenance from '@/components/PageMaintenance'
 import { estSiteOfficielProd, MESSAGE_SITE_PROD_DEFAUT } from '@/lib/siteHote'
+import { siteProdDeverrouilleLocalement } from '@/lib/pinSiteProd'
 
 function EcranSiteProdFerme({ auth }) {
+  const [, tick] = useState(0)
   if (!estSiteOfficielProd()) return null
   if (!doitVoirMaintenanceSiteProd(auth)) return null
+  if (siteProdDeverrouilleLocalement()) return null
   return (
     <PageMaintenance
       titre="Site officiel"
       message={auth.messageMaintenance?.('site_prod') || MESSAGE_SITE_PROD_DEFAUT}
+      accesPinSiteProd
+      onDeverrouille={() => tick(n => n + 1)}
     />
   )
 }

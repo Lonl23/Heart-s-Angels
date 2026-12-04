@@ -104,7 +104,7 @@ export default function ModulesMenu() {
             </div>
             <p style={{ margin: '6px 0 0', fontSize: 13.5, color: 'var(--text-muted)', lineHeight: 1.45 }}>
               Depuis la bêta, mettez la production hors service : plus rien n’est utilisable sur le site officiel
-              (sauf l’informatique). La bêta n’est pas coupée.
+              sans le PIN informatique (7 chiffres, défini dans votre profil). La bêta n’est pas coupée.
               {surProd ? ' Vous êtes actuellement sur le site officiel.' : ' Vous êtes sur la bêta.'}
             </p>
             {!siteOuvert && (

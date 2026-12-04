@@ -12,6 +12,7 @@ import {
 } from './bilanFiche'
 import { TYPES_NOTIF, prefsDepuisFiche } from '@/lib/notifications'
 import { FormPinFiche } from '@/components/PinArchive'
+import { FormPinSiteProdFiche } from '@/components/PinSiteProd'
 import { ReglageDeuxFacteurs } from '@/components/DeuxFacteurs'
 
 const vide = {
@@ -27,7 +28,10 @@ const vide = {
 }
 
 export default function FicheVolontaire({ userId, onBack }) {
-  const { user, profile: moi, role: monRole, reload, peutGererFiches, peutOuvrirArchives, peutReglerNotifications } = useAuth()
+  const {
+    user, profile: moi, role: monRole, reload, peutGererFiches, peutOuvrirArchives,
+    peutReglerNotifications, peutGererHelpdesk,
+  } = useAuth()
   const peutAlignerTypeRole = peutGererFiches()
   const uid = userId || user?.id
   const gestionQualif = peutGererFiches()   // type + qualifications
@@ -37,6 +41,7 @@ export default function FicheVolontaire({ userId, onBack }) {
   // Sans accès aux autres fiches : seulement ses coordonnées. Le reste est au staff.
   const seulementCoordonnees = maFiche && !gestionQualif
   const pinEligible = maFiche && peutOuvrirArchives()
+  const pinSiteEligible = maFiche && peutGererHelpdesk?.()
   const prefsNotif = maFiche && peutReglerNotifications()
   const [prof, setProf] = useState(null)
   const [f, setF] = useState(vide)
@@ -45,6 +50,9 @@ export default function FicheVolontaire({ userId, onBack }) {
   const [aPin, setAPin] = useState(false)
   const [pinMsg, setPinMsg] = useState(null)
   const [savingPin, setSavingPin] = useState(false)
+  const [aPinSite, setAPinSite] = useState(false)
+  const [pinSiteMsg, setPinSiteMsg] = useState(null)
+  const [savingPinSite, setSavingPinSite] = useState(false)
   const [roleParticulier, setRoleParticulier] = useState(false)
   const [equipeOuverte, setEquipeOuverte] = useState(null)
   const [onglet, setOnglet] = useState('info')
@@ -92,6 +100,8 @@ export default function FicheVolontaire({ userId, onBack }) {
     if (uid === user?.id) {
       const { data: pin } = await supabase.rpc('mon_pin_archive_defini')
       setAPin(!!pin)
+      const { data: pinSite } = await supabase.rpc('mon_pin_site_prod_defini')
+      setAPinSite(!!pinSite)
     }
   })() }, [uid, user?.id])
 
@@ -268,6 +278,18 @@ export default function FicheVolontaire({ userId, onBack }) {
     if (data?.ok === false) { setPinMsg({ t: data.error || 'Impossible d’enregistrer le code.', ok: false }); return false }
     setAPin(true)
     setPinMsg({ t: 'Code enregistré. Il n’est pas affiché ensuite, seul vous le connaissez.', ok: true })
+    return true
+  }
+
+  async function sauverPinSite({ pin, ancien }) {
+    setSavingPinSite(true)
+    setPinSiteMsg(null)
+    const { data, error } = await supabase.rpc('definir_pin_site_prod', { p_pin: pin, p_ancien: ancien || null })
+    setSavingPinSite(false)
+    if (error) { setPinSiteMsg({ t: error.message, ok: false }); return false }
+    if (data?.ok === false) { setPinSiteMsg({ t: data.error || 'Impossible d’enregistrer le code.', ok: false }); return false }
+    setAPinSite(true)
+    setPinSiteMsg({ t: 'PIN informatique enregistré. Il déverrouille le site officiel en maintenance.', ok: true })
     return true
   }
 
@@ -617,6 +639,18 @@ export default function FicheVolontaire({ userId, onBack }) {
         <Card style={{ marginBottom:14 }}>
           <Sec>Code d’ouverture des dossiers verrouillés</Sec>
           <FormPinFiche aPin={aPin} onSauver={sauverPin} saving={savingPin} msg={pinMsg} />
+        </Card>
+      )}
+
+      {onglet === 'compte' && pinSiteEligible && (
+        <Card style={{ marginBottom:14 }}>
+          <Sec>PIN informatique — site officiel</Sec>
+          <FormPinSiteProdFiche
+            aPin={aPinSite}
+            onSauver={sauverPinSite}
+            saving={savingPinSite}
+            msg={pinSiteMsg}
+          />
         </Card>
       )}
 
