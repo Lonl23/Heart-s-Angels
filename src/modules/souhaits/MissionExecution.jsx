@@ -899,17 +899,17 @@ export default function MissionExecution({ souhaitId, onBack }) {
             </Section>
           )}
 
-          {!aLaBase && !showCloture && photosDepartOk && (
-            <Section titre={hasSchemaCarros ? 'Carrosserie — dégâts (départ)' : 'Photos véhicule — dégâts (départ)'}>
-              {hasSchemaCarros ? (
-                <CarrosserieVue plaque={vecteur?.plaque} marks={photos.carrosserie_depart?.marks || []} />
-              ) : (
-                <PhotosCotesVue coins={photos.coins || {}} />
-              )}
+          {/* Rappel compact en mission (pas le plan 4 vues — réservé base / remise). */}
+          {!aLaBase && !showCloture && hasSchemaCarros && (photos.carrosserie_depart?.marks?.length > 0) && (
+            <div style={{ fontSize: 13, color: 'var(--text-muted)', margin: '8px 0 0', lineHeight: 1.45 }}>
+              Carrosserie départ : {photos.carrosserie_depart.marks.length} zone{photos.carrosserie_depart.marks.length > 1 ? 's' : ''} endommagée{photos.carrosserie_depart.marks.length > 1 ? 's' : ''} (détail à la remise).
+            </div>
+          )}
+          {!aLaBase && !showCloture && !hasSchemaCarros && photosDepartOk && (
+            <Section titre="Photos véhicule — dégâts (départ)">
+              <PhotosCotesVue coins={photos.coins || {}} />
               <div style={{ fontSize: 12.5, color: 'var(--text-muted)', marginTop: 6 }}>
-                {hasSchemaCarros
-                  ? 'Les croix restent visibles à chaque étape et sur les prochains souhaits de ce véhicule.'
-                  : 'Les marques de dégâts restent sur la photo, à chaque étape et après la mission.'}
+                Les marques de dégâts restent sur la photo, à chaque étape et après la mission.
               </div>
             </Section>
           )}
