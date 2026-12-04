@@ -1,9 +1,21 @@
 import { Navigate, useLocation } from 'react-router-dom'
 import { useAuth } from '@/hooks/useAuth'
 import ChangePassword from '@/pages/ChangePassword'
-import { moduleAutorise, doitVoirMaintenance, cleMaintenance, DEPARTEMENTS } from '@/navigation'
+import { moduleAutorise, doitVoirMaintenance, doitVoirMaintenanceSiteProd, cleMaintenance, DEPARTEMENTS } from '@/navigation'
 import { PorteDeuxFacteurs } from '@/components/DeuxFacteurs'
 import PageMaintenance from '@/components/PageMaintenance'
+import { estSiteOfficielProd, MESSAGE_SITE_PROD_DEFAUT } from '@/lib/siteHote'
+
+function EcranSiteProdFerme({ auth }) {
+  if (!estSiteOfficielProd()) return null
+  if (!doitVoirMaintenanceSiteProd(auth)) return null
+  return (
+    <PageMaintenance
+      titre="Site officiel"
+      message={auth.messageMaintenance?.('site_prod') || MESSAGE_SITE_PROD_DEFAUT}
+    />
+  )
+}
 
 function Splash({ text }) {
   return <div className="ha-shell" style={{ display:'grid', placeItems:'center', color:'var(--text-muted)', fontFamily:'DM Sans,sans-serif' }}>{text}</div>
@@ -11,10 +23,13 @@ function Splash({ text }) {
 
 // Réservé au personnel interne
 export function RequireStaff({ children }) {
-  const { session, loading, can, profile } = useAuth()
+  const auth = useAuth()
+  const { session, loading, can, profile } = auth
   const loc = useLocation()
   // Déjà identifié : ne jamais démonter Layout (rafraîchissement de jeton / onglet).
   if (profile && session && can('staff')) {
+    const siteFerme = <EcranSiteProdFerme auth={auth} />
+    if (siteFerme) return siteFerme
     if (profile.doit_changer_mdp) return <ChangePassword />
     return <PorteDeuxFacteurs>{children}</PorteDeuxFacteurs>
   }
@@ -51,8 +66,13 @@ export function RequireAcces({ feature, children }) {
 
 // Réservé aux partenaires
 export function RequirePartenaire({ children }) {
-  const { session, loading, can, profile } = useAuth()
-  if (profile && session && can('partenaire')) return <PorteDeuxFacteurs>{children}</PorteDeuxFacteurs>
+  const auth = useAuth()
+  const { session, loading, can, profile } = auth
+  if (profile && session && can('partenaire')) {
+    const siteFerme = <EcranSiteProdFerme auth={auth} />
+    if (siteFerme) return siteFerme
+    return <PorteDeuxFacteurs>{children}</PorteDeuxFacteurs>
+  }
   if (loading || (session && !profile)) return <Splash text="Chargement…" />
   if (!session) return <Navigate to="/login/partenaire" replace />
   if (profile?.role === 'partenaire') return <Navigate to="/login/partenaire" replace />

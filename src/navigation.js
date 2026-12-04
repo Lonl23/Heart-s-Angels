@@ -122,6 +122,16 @@ export function doitVoirMaintenance(key, auth) {
   return true
 }
 
+/**
+ * Site officiel (app.heartsangels.be) coupé depuis la bêta.
+ * L’informatique garde l’accès sur la prod ; la bêta n’est jamais bloquée.
+ */
+export function doitVoirMaintenanceSiteProd(auth) {
+  if (!auth?.moduleEnMaintenance?.('site_prod')) return false
+  if (auth.peutGererHelpdesk?.()) return false
+  return true
+}
+
 export function cheminDepartement(departement) {
   return departement.to || `/app/departement/${departement.id}`
 }

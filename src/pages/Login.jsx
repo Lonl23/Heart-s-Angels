@@ -6,6 +6,7 @@ import { COPYRIGHT } from '@/copyright'
 import { lbl, inp, Logo } from '@/components/ui'
 import { FondEcran } from '@/hooks/useFondPage'
 import BadgeBeta from '@/components/BadgeBeta'
+import { estSiteOfficielProd, MESSAGE_SITE_PROD_DEFAUT } from '@/lib/siteHote'
 
 export default function Login() {
   const { session, can, loading, profile } = useAuth()
@@ -36,6 +37,16 @@ export default function Login() {
     return false
   })
   const pendingPartenaire = useRef(false)
+  const [prodFerme, setProdFerme] = useState(false)
+
+  useEffect(() => {
+    if (!estSiteOfficielProd()) return undefined
+    let alive = true
+    supabase.rpc('site_prod_ouvert').then(({ data }) => {
+      if (alive) setProdFerme(data === false)
+    })
+    return () => { alive = false }
+  }, [])
 
   useEffect(() => {
     import('@/pages/MotDePasseOublie')
@@ -114,6 +125,12 @@ export default function Login() {
           </p>
         )}
         {!partenaire && <div style={{ height:8 }} />}
+        {prodFerme && (
+          <div className="ha-flash ha-flash-warn" style={{ marginBottom:14 }}>
+            {MESSAGE_SITE_PROD_DEFAUT}
+            {' '}Connexion réservée à l’informatique pour rouvrir le site (ou utilisez la bêta).
+          </div>
+        )}
         {loc.state?.info && (
           <div className="ha-flash ha-flash-ok" style={{ marginBottom:14 }}>{loc.state.info}</div>
         )}

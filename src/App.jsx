@@ -1,10 +1,14 @@
 // © 2026 Heart's Angels ASBL & Laurent Noulin — Tous droits réservés.
 // Logiciel propriétaire. Voir LICENSE. Mention à ne pas retirer.
-import { lazy, Suspense } from 'react'
-import { Route, Navigate } from 'react-router-dom'
+import { lazy, Suspense, useEffect, useState } from 'react'
+import { Route, Navigate, useLocation } from 'react-router-dom'
 import { RequireStaff, RequirePartenaire, RequireAcces } from '@/components/Protected'
 import Layout from '@/components/Layout'
 import { RoutesAvecFondu } from '@/components/Fondu'
+import { supabase } from '@/lib/supabase'
+import { useAuth } from '@/hooks/useAuth'
+import PageMaintenance from '@/components/PageMaintenance'
+import { estSiteOfficielProd, MESSAGE_SITE_PROD_DEFAUT } from '@/lib/siteHote'
 
 const Login = lazy(() => import('@/pages/Login'))
 const MotDePasseOublie = lazy(() => import('@/pages/MotDePasseOublie'))
@@ -49,9 +53,46 @@ function EcranChargement() {
   )
 }
 
+/** Coupe toute l’appli sur app.heartsangels.be si l’IT a activé la maintenance (sauf login IT). */
+function GardeSiteProd({ children }) {
+  const auth = useAuth()
+  const loc = useLocation()
+  const [ouvert, setOuvert] = useState(() => !estSiteOfficielProd())
+
+  useEffect(() => {
+    if (!estSiteOfficielProd()) {
+      setOuvert(true)
+      return undefined
+    }
+    let alive = true
+    supabase.rpc('site_prod_ouvert').then(({ data, error }) => {
+      if (!alive) return
+      if (error) {
+        setOuvert(true)
+        return
+      }
+      setOuvert(data !== false)
+    })
+    return () => { alive = false }
+  }, [loc.pathname, auth.modulesMaintenance?.site_prod?.actif])
+
+  if (!estSiteOfficielProd()) return children
+  if (auth.peutGererHelpdesk?.()) return children
+  if (ouvert) return children
+
+  const cheminLogin = loc.pathname.startsWith('/login')
+    || loc.pathname.startsWith('/mot-de-passe-oublie')
+    || loc.pathname.startsWith('/reinitialiser-mot-de-passe')
+  if (cheminLogin) return children
+
+  const msg = auth.messageMaintenance?.('site_prod') || MESSAGE_SITE_PROD_DEFAUT
+  return <PageMaintenance titre="Site officiel" message={msg} />
+}
+
 export default function App() {
   return (
     <Suspense fallback={<EcranChargement />}>
+      <GardeSiteProd>
       <RoutesAvecFondu>
         <Route path="/login" element={<Login />} />
         <Route path="/login/partenaire" element={<Login />} />
@@ -111,6 +152,7 @@ export default function App() {
 
         <Route path="*" element={<Navigate to="/app" replace />} />
       </RoutesAvecFondu>
+      </GardeSiteProd>
     </Suspense>
   )
 }
