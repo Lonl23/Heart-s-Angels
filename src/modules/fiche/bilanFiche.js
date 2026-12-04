@@ -125,7 +125,7 @@ export function lignesCompetence(f) {
     rows.push({
       categorie: 'Secourisme',
       type: 'Badge 112',
-      description: String(f.ambulancier.badge_112),
+      description: `Badge 112 · ${String(f.ambulancier.badge_112)}`,
       expiration: exp ? fmtDate(exp) : 'Sans date',
       statut: etat === 'ok' ? 'principale' : etat,
     })

@@ -42,9 +42,50 @@ function estMedical(u) {
 function nomPrenom(u) {
   return `${u.prenom || ''} ${u.nom || ''}`.trim() || 'Sans nom'
 }
-function triAlpha(a, b) {
-  return String(a.nom || '').localeCompare(String(b.nom || ''), 'fr', { sensitivity: 'base' })
-    || String(a.prenom || '').localeCompare(String(b.prenom || ''), 'fr', { sensitivity: 'base' })
+const TRIS_RH = [
+  { v: 'prenom', l: 'Prénom' },
+  { v: 'nom', l: 'Nom' },
+  { v: 'email', l: 'E-mail' },
+  { v: 'type', l: 'Type (médical / non médical)' },
+  { v: 'actif', l: 'Actifs d’abord' },
+  { v: 'alerte', l: 'Alertes d’abord' },
+]
+
+function cmpTxt(a, b) {
+  return String(a || '').localeCompare(String(b || ''), 'fr', { sensitivity: 'base' })
+}
+
+function triPrenom(a, b) {
+  return cmpTxt(a.prenom, b.prenom) || cmpTxt(a.nom, b.nom)
+}
+
+function triNom(a, b) {
+  return cmpTxt(a.nom, b.nom) || cmpTxt(a.prenom, b.prenom)
+}
+
+function triVolontaires(a, b, cle) {
+  if (cle === 'nom') return triNom(a, b)
+  if (cle === 'email') return cmpTxt(a.email, b.email) || triPrenom(a, b)
+  if (cle === 'type') {
+    const ta = typeBenevoleTxt(a)
+    const tb = typeBenevoleTxt(b)
+    return cmpTxt(ta, tb) || triPrenom(a, b)
+  }
+  if (cle === 'actif') {
+    const aa = a.actif === false ? 1 : 0
+    const bb = b.actif === false ? 1 : 0
+    return aa - bb || triPrenom(a, b)
+  }
+  if (cle === 'alerte') {
+    const rang = { expiree: 0, bientot: 1, configurer: 2 }
+    const ra = compteAConfigurer(a) ? 'configurer' : (alerteValidite(a) || '')
+    const rb = compteAConfigurer(b) ? 'configurer' : (alerteValidite(b) || '')
+    const va = ra in rang ? rang[ra] : 9
+    const vb = rb in rang ? rang[rb] : 9
+    return va - vb || triPrenom(a, b)
+  }
+  // Défaut : prénom
+  return triPrenom(a, b)
 }
 function chauffeurDe(u) {
   return mentionChauffeur(qualsImplicites(u.role, u.fiche))
@@ -64,7 +105,7 @@ export default function Volontaires() {
   return (
     <Page
       title="Volontaires"
-      subtitle="Liste ou vignettes, par ordre alphabétique. La fiche ouvre les coordonnées, les qualifications, les rôles (IT) et les documents."
+      subtitle="Liste ou vignettes — tri par prénom par défaut. La fiche ouvre les coordonnées, les qualifications, les rôles (IT) et les documents."
     >
       <Membres onOpenFiche={setFiche} />
     </Page>
@@ -83,7 +124,7 @@ function Membres({ onOpenFiche }) {
   async function load() {
     setLoading(true)
     const [{ data: m }, { data: i }] = await Promise.all([
-      supabase.from('profiles').select('id,prenom,nom,email,role,actif,fiche').neq('role', 'partenaire').order('nom'),
+      supabase.from('profiles').select('id,prenom,nom,email,role,actif,fiche').neq('role', 'partenaire').order('prenom'),
       supabase.from('invitations').select('*').is('partenaire_id', null).eq('utilise', false).order('created_at', { ascending: false }),
     ])
     setMembres(m || []); setInvits(i || []); setLoading(false)
@@ -233,6 +274,10 @@ function Membres({ onOpenFiche }) {
 function GrillesVolontaires({ membres, onOpenFiche, onConfigurer, onToggle }) {
   const [q, setQ] = useState('')
   const [filtreVal, setFiltreVal] = useState('')
+  const [tri, setTri] = useState(() => {
+    const t = sessionStorage.getItem('rh-volontaires-tri')
+    return TRIS_RH.some(x => x.v === t) ? t : 'prenom'
+  })
   const [vue, setVue] = useState(() => sessionStorage.getItem('rh-volontaires-vue') === 'liste' ? 'liste' : 'vignettes')
   const needle = q.trim().toLowerCase()
   const filtrés = membres.filter(u => {
@@ -246,11 +291,16 @@ function GrillesVolontaires({ membres, onOpenFiche, onConfigurer, onToggle }) {
     if (!needle) return true
     const hay = [u.prenom, u.nom, u.email, typeBenevoleTxt(u), rolesAsblTxt(u), qualifsTxt(u), chauffeurDe(u)].join(' ').toLowerCase()
     return hay.includes(needle)
-  }).slice().sort(triAlpha)
+  }).slice().sort((a, b) => triVolontaires(a, b, tri))
 
   function choisirVue(v) {
     setVue(v)
     sessionStorage.setItem('rh-volontaires-vue', v)
+  }
+
+  function choisirTri(v) {
+    setTri(v)
+    sessionStorage.setItem('rh-volontaires-tri', v)
   }
 
   return (
@@ -263,6 +313,16 @@ function GrillesVolontaires({ membres, onOpenFiche, onConfigurer, onToggle }) {
             onChange={e => setQ(e.target.value)}
             placeholder="Rechercher un volontaire…"
           />
+          <select
+            aria-label="Trier les volontaires"
+            value={tri}
+            onChange={e => choisirTri(e.target.value)}
+            style={{ padding: '7px 10px', border: '1px solid var(--border)', borderRadius: 9, fontSize: 13, background: 'var(--surface)', color: 'var(--text)', fontFamily: 'inherit' }}
+          >
+            {TRIS_RH.map(t => (
+              <option key={t.v} value={t.v}>Trier : {t.l}</option>
+            ))}
+          </select>
           <select
             aria-label="Filtrer les validités"
             value={filtreVal}
@@ -310,7 +370,7 @@ function ListeVolontaires({ items, onOpenFiche, onConfigurer, onToggle }) {
           <div key={u.id} className="ha-vol-ligne" style={{ opacity: u.actif ? 1 : .55 }} onClick={() => onOpenFiche(u.id)} role="link" tabIndex={0} onKeyDown={e => { if (e.key === 'Enter') onOpenFiche(u.id) }}>
             <AvatarVolontaire url={u.fiche?.photo_url} prenom={u.prenom} nom={u.nom} petit />
             <span className="ha-vol-ligne-nom">
-              <strong>{u.nom} {u.prenom}</strong>
+              <strong>{u.prenom} {u.nom}</strong>
               <span>{aConfigurer ? 'Compte à configurer' : (u.email || '—')}{alerte === 'expiree' ? ' · validité expirée' : alerte === 'bientot' ? ' · bientôt expirée' : ''}</span>
             </span>
             <span className="ha-vol-ligne-meta">

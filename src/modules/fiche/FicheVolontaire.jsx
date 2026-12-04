@@ -212,7 +212,6 @@ export default function FicheVolontaire({ userId, onBack }) {
 
   async function save() {
     if (!prof?.prenom || !prof?.nom) { setMsg({ t:'Prénom et nom requis.', ok:false }); return }
-    if (!seulementCoordonnees && estAmbu && !f.ambulancier.visa_atnup.trim() && !f.compte_a_configurer) { setMsg({ t:'Le visa ATNUP est obligatoire pour un ambulancier(ère).', ok:false }); return }
     let rolesAsbl = f.roles_asbl
     if (gestionRoles) {
       rolesAsbl = rolesAsblPourEnregistrement(roleParticulier, f.roles_asbl)
@@ -621,7 +620,7 @@ export default function FicheVolontaire({ userId, onBack }) {
         <Card style={{ marginBottom:14 }}>
           <Sec>Ambulancier(ère)</Sec>
           <div style={{ display:'grid', gridTemplateColumns:'repeat(auto-fit,minmax(200px,1fr))', gap:'0 20px' }}>
-            <F label="N° visa ATNUP (obligatoire)" value={f.ambulancier.visa_atnup} set={v=>setIn('ambulancier','visa_atnup',v)} required />
+            <F label="N° visa ATNUP (optionnel)" value={f.ambulancier.visa_atnup} set={v=>setIn('ambulancier','visa_atnup',v)} />
             <F label="ATNUP — valide jusqu’au" type="date" value={f.ambulancier.atnup_validite || ''} set={v=>setIn('ambulancier','atnup_validite',v)} />
             <F label="N° badge 112 (optionnel)" value={f.ambulancier.badge_112} set={v=>setIn('ambulancier','badge_112',v)} />
             <F label="Badge 112 — valide jusqu’au" type="date" value={f.ambulancier.badge_112_validite || ''} set={v=>setIn('ambulancier','badge_112_validite',v)} />
