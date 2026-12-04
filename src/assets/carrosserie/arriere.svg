@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-1250 0 2500 2550" width="700" height="714"><style>
+.base{fill:#fff;stroke:#111;stroke-width:1.8;vector-effect:non-scaling-stroke}
+.zone{fill:#fff;stroke:#111;stroke-width:1.1;stroke-linejoin:round;vector-effect:non-scaling-stroke;cursor:pointer;transition:fill .15s}
+.vitre{fill:#f1f3f5}.pneu{fill:#d9d9d9}
+.jante,.moyeu,.deco{fill:#fff;stroke:#111;stroke-width:1;vector-effect:non-scaling-stroke;pointer-events:none}
+.batt{pointer-events:none}
+.batt-h{fill:url(#hachure);stroke:#111;stroke-width:1;vector-effect:non-scaling-stroke}
+.batt-o{fill:none;stroke:#111;stroke-width:1;vector-effect:non-scaling-stroke}
+.zone:hover{fill:#e5e7eb}.zone.selected{fill:#9ca3af}
+
+.batt-h3{fill:url(#hachure3);stroke:#111;stroke-width:1;vector-effect:non-scaling-stroke}
+.batt-h4{fill:url(#hachure4);stroke:#111;stroke-width:1;vector-effect:non-scaling-stroke}
+.batt-h2{fill:url(#hachure2);stroke:#111;stroke-width:1;vector-effect:non-scaling-stroke}
+.titre{font:600 170px system-ui,sans-serif;fill:#111}
+</style><defs><pattern id="hachure" patternUnits="userSpaceOnUse" width="60" height="60" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="60" stroke="#111" stroke-width="9"/></pattern>
+<clipPath id="clip-side"><path d="M20,2120 C0,2090 0,2000 5,1900 C15,1750 35,1620 60,1530 C80,1460 100,1420 140,1400 C300,1290 500,1215 680,1150 C1000,900 1300,680 1480,555 C1750,340 1950,190 2250,170 L4990,165 C5085,170 5135,280 5160,560 L5262,1700 C5300,1700 5335,1760 5340,1850 L5342,2120 C5342,2145 5330,2160 5305,2160 L4742,2185 A430,430 0 0 0 3882,2185 L1442,2185 A430,430 0 0 0 582,2185 L300,2150 C150,2140 40,2132 20,2120 Z"/></clipPath><pattern id="hachure2" patternUnits="userSpaceOnUse" width="60" height="60" patternTransform="rotate(-45)"><line x1="0" y1="0" x2="0" y2="60" stroke="#111" stroke-width="9"/></pattern>
+<pattern id="hachure3" patternUnits="userSpaceOnUse" width="17" height="17" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="17" stroke="#111" stroke-width="2.6"/></pattern>
+<pattern id="hachure4" patternUnits="userSpaceOnUse" width="17" height="17" patternTransform="rotate(-45)"><line x1="0" y1="0" x2="0" y2="17" stroke="#111" stroke-width="2.6"/></pattern>
+<clipPath id="rcl-g"><rect x="86" y="282" width="219" height="205"/></clipPath><clipPath id="rcl-d"><rect x="305" y="282" width="219" height="205"/></clipPath>
+<clipPath id="cl-g"><rect x="-779" y="1130" width="779" height="863"/></clipPath>
+<clipPath id="cl-d"><rect x="0" y="1130" width="779" height="863"/></clipPath></defs><rect x="-1250" y="0" width="2500" height="2550" fill="#fff"/><g id="vue-arriere" transform="translate(0,150) scale(3.797,3.611) translate(-305,-46)">
+<path id="arriere__roue-arriere-g" data-zone="roue-arriere-g" data-label="Roue arrière gauche" class="zone pneu" d="M60,612 H104 Q114,612 114,622 V674 Q114,684 104,684 H60 Q50,684 50,674 V622 Q50,612 60,612 Z"><title>Roue arrière gauche</title></path>
+<path id="arriere__roue-arriere-d" data-zone="roue-arriere-d" data-label="Roue arrière droite" class="zone pneu" d="M506,612 H550 Q560,612 560,622 V674 Q560,684 550,684 H506 Q496,684 496,674 V622 Q496,612 506,612 Z"><title>Roue arrière droite</title></path>
+<path class="base" d="M128,46 L482,46 C495,48 503,58 507,78 C514,120 520,165 528,200 C540,215 552,260 554,320 L554,452 L556,560 L566,560 C570,562 571,570 570,580 L566,606 C564,614 556,616 548,616 L62,616 C54,616 46,614 44,606 L40,580 C39,570 40,562 44,560 L54,560 L56,452 L56,320 C58,260 70,215 82,200 C90,165 96,120 103,78 C107,58 115,48 128,46 Z"/>
+<path id="arriere__porte-arriere-g" data-zone="porte-arriere-g" data-label="Porte arrière gauche" class="zone carro" d="M303,50 L303,560 L86,560 L86,215 C92,170 98,120 104,82 C108,60 116,50 130,50 Z"><title>Porte arrière gauche</title></path>
+<path id="arriere__porte-arriere-d" data-zone="porte-arriere-d" data-label="Porte arrière droite" class="zone carro" d="M 307,50 L 307,560 L 524,560 L 524,215 C 518,170 512,120 506,82 C 502,60 494,50 480,50 Z"><title>Porte arrière droite</title></path>
+<g class="batt">
+<path class="batt-h4" clip-path="url(#rcl-g)" d="M-300,487 L-242,487 L-37,282 L-95,282 Z"/>
+<path class="batt-h3" clip-path="url(#rcl-d)" d="M 910,487 L 852,487 L 647,282 L 705,282 Z"/>
+<path class="batt-h4" clip-path="url(#rcl-g)" d="M-184,487 L-126,487 L79,282 L21,282 Z"/>
+<path class="batt-h3" clip-path="url(#rcl-d)" d="M 794,487 L 736,487 L 531,282 L 589,282 Z"/>
+<path class="batt-h4" clip-path="url(#rcl-g)" d="M-68,487 L-10,487 L195,282 L137,282 Z"/>
+<path class="batt-h3" clip-path="url(#rcl-d)" d="M 678,487 L 620,487 L 415,282 L 473,282 Z"/>
+<path class="batt-h4" clip-path="url(#rcl-g)" d="M48,487 L106,487 L311,282 L253,282 Z"/>
+<path class="batt-h3" clip-path="url(#rcl-d)" d="M 562,487 L 504,487 L 299,282 L 357,282 Z"/>
+<path class="batt-h4" clip-path="url(#rcl-g)" d="M164,487 L222,487 L427,282 L369,282 Z"/>
+<path class="batt-h3" clip-path="url(#rcl-d)" d="M 446,487 L 388,487 L 183,282 L 241,282 Z"/>
+<path class="batt-h4" clip-path="url(#rcl-g)" d="M280,487 L338,487 L543,282 L485,282 Z"/>
+<path class="batt-h3" clip-path="url(#rcl-d)" d="M 330,487 L 272,487 L 67,282 L 125,282 Z"/>
+</g>
+<path class="deco" style="fill:none" d="M86,487 L524,487"/>
+<path id="arriere__vitre-arriere-g" data-zone="vitre-arriere-g" data-label="Vitre arrière gauche" class="zone vitre" d="M118,155 L301,155 L301,312 L200,312 C160,312 135,305 120,290 C108,278 104,262 104,245 L106,175 C107,163 110,155 118,155 Z"><title>Vitre arrière gauche</title></path>
+<path id="arriere__vitre-arriere-d" data-zone="vitre-arriere-d" data-label="Vitre arrière droite" class="zone vitre" d="M 492,155 L 309,155 L 309,312 L 410,312 C 450,312 475,305 490,290 C 502,278 506,262 506,245 L 504,175 C 503,163 500,155 492,155 Z"><title>Vitre arrière droite</title></path>
+<path id="arriere__feu-stop-central" data-zone="feu-stop-central" data-label="3e feu stop" class="zone feu" d="M232,48 L378,48 C374,54 370,57 362,57 L248,57 C240,57 236,54 232,48 Z"><title>3e feu stop</title></path>
+<path id="arriere__feu-arriere-g" data-zone="feu-arriere-g" data-label="Feu arrière gauche" class="zone feu" d="M72,200 C80,200 85,210 86,222 L86,445 C80,455 66,457 56,452 L56,320 C57,260 62,215 72,200 Z"><title>Feu arrière gauche</title></path>
+<path id="arriere__feu-arriere-d" data-zone="feu-arriere-d" data-label="Feu arrière droit" class="zone feu" d="M 538,200 C 530,200 525,210 524,222 L 524,445 C 530,455 544,457 554,452 L 554,320 C 553,260 548,215 538,200 Z"><title>Feu arrière droit</title></path>
+<path class="deco" d="M102,470 C102,462 108,457 116,457 L276,457 C284,457 290,462 290,470 L290,525 C290,532 284,536 276,536 L116,536 C108,536 102,532 102,525 Z"/>
+<path class="deco" style="fill:#d9d9d9" d="M114,460 L280,460 C285,465 288,471 287,477 L107,477 C106,471 109,465 114,460 Z"/>
+<path id="arriere__plaque-arriere" data-zone="plaque-arriere" data-label="Plaque arrière" class="zone carro" d="M125,494 H269 Q272,494 272,497 V529 Q272,532 269,532 H125 Q122,532 122,529 V497 Q122,494 125,494 Z"><title>Plaque arrière</title></path>
+<path class="deco" d="M360,353 H384 Q392,353 392,361 V373 Q392,381 384,381 H360 Q352,381 352,373 V361 Q352,353 360,353 Z"/><path class="deco" d="M340,362 H399 Q405,362 405,368 V369 Q405,375 399,375 H340 Q334,375 334,369 V368 Q334,362 340,362 Z"/>
+<ellipse class="deco" cx="482" cy="465" rx="20" ry="9"/>
+<path id="arriere__pare-chocs-arriere" data-zone="pare-chocs-arriere" data-label="Pare-chocs arrière" class="zone carro" d="M44,560 L566,560 C570,562 571,570 570,580 L566,606 C564,614 556,616 548,616 L62,616 C54,616 46,614 44,606 L40,580 C39,570 40,562 44,560 Z"><title>Pare-chocs arrière</title></path>
+<path class="deco" d="M113,571 H139 Q142,571 142,574 V578 Q142,581 139,581 H113 Q110,581 110,578 V574 Q110,571 113,571 Z"/><path class="deco" d="M471,571 H497 Q500,571 500,574 V578 Q500,581 497,581 H471 Q468,581 468,578 V574 Q468,571 471,571 Z"/>
+<path class="deco" d="M46,262 L80,256 L80,272 L46,282 Z"/><path class="deco" d="M 564,262 L 530,256 L 530,272 L 564,282 Z"/>
+<path id="arriere__retroviseur-g" data-zone="retroviseur-g" data-label="Rétroviseur gauche" class="zone carro" d="M10,250 C10,246 13,244 17,244 L40,244 C44,244 46,247 46,251 L46,320 C46,325 43,327 39,327 L17,327 C13,327 10,324 10,320 Z"><title>Rétroviseur gauche</title></path>
+<path id="arriere__retroviseur-d" data-zone="retroviseur-d" data-label="Rétroviseur droit" class="zone carro" d="M 600,250 C 600,246 597,244 593,244 L 570,244 C 566,244 564,247 564,251 L 564,320 C 564,325 567,327 571,327 L 593,327 C 597,327 600,324 600,320 Z"><title>Rétroviseur droit</title></path>
+<path id="arriere__rampe-gyrophares-arriere" data-zone="rampe-gyrophares-arriere" data-label="Rampe gyrophares arrière (toit)" class="zone gyro" d="M133,30 H482 Q488,30 488,36 V42 Q488,48 482,48 H133 Q127,48 127,42 V36 Q127,30 133,30 Z"><title>Rampe gyrophares arrière (toit)</title></path>
+</g></svg>

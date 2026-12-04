@@ -1,94 +1,91 @@
 /**
- * Check carrosserie — 4 vues du dessin Transit + zones cliquables (hachurées / panneaux).
+ * Check carrosserie — SVG Ford Transit Custom fournis (zones .zone / data-zone déjà dedans).
  */
-import imgGauche from '@/assets/carrosserie/vue-gauche.png'
-import imgDroit from '@/assets/carrosserie/vue-droit.png'
-import imgAvant from '@/assets/carrosserie/vue-avant.png'
-import imgArriere from '@/assets/carrosserie/vue-arriere.png'
-import { VUES_FORD_TRANSIT_L2H2, ORDRE_VUES, centreZone } from './fordTransitZones'
+import { useEffect, useRef } from 'react'
+import svgGauche from '@/assets/carrosserie/cote-gauche.svg?raw'
+import svgDroit from '@/assets/carrosserie/cote-droit.svg?raw'
+import svgAvant from '@/assets/carrosserie/avant.svg?raw'
+import svgArriere from '@/assets/carrosserie/arriere.svg?raw'
 
-const IMAGES = {
-  gauche: imgGauche,
-  droit: imgDroit,
-  avant: imgAvant,
-  arriere: imgArriere,
-}
+const VUES = [
+  { id: 'gauche', label: 'Côté gauche (conducteur)', raw: svgGauche },
+  { id: 'droit', label: 'Côté droit (passager)', raw: svgDroit },
+  { id: 'avant', label: 'Avant', raw: svgAvant },
+  { id: 'arriere', label: 'Arrière', raw: svgArriere },
+]
 
-function CroixSurZone({ zone, ancien }) {
-  const c = centreZone(zone)
-  const color = ancien ? '#8B1A2B' : '#C8435A'
-  return (
-    <span
-      aria-hidden
-      style={{
-        position: 'absolute',
-        left: `${c.x * 100}%`,
-        top: `${c.y * 100}%`,
-        width: 28,
-        height: 28,
-        marginLeft: -14,
-        marginTop: -14,
-        pointerEvents: 'none',
-        color,
-        fontSize: 28,
-        fontWeight: 900,
-        lineHeight: '28px',
-        textAlign: 'center',
-        textShadow: '0 0 3px #fff, 0 0 3px #fff',
-        userSelect: 'none',
-      }}
-    >
-      ×
-    </span>
-  )
-}
-
-function VueCarrosserie({
-  vueId,
-  marks,
-  onToggleZone,
-  disabled,
-}) {
-  const def = VUES_FORD_TRANSIT_L2H2[vueId]
-  const img = IMAGES[vueId]
-  const byZone = new Map()
-  for (const m of marks || []) {
-    if (m.vue === vueId && m.zoneId) byZone.set(m.zoneId, m)
+/** Préfixe les id / url(#…) pour éviter les collisions entre les 4 SVG sur la même page. */
+function namespaceSvg(raw, prefix) {
+  let s = String(raw)
+  const ids = [...s.matchAll(/\bid="([^"]+)"/g)].map(m => m[1])
+  ids.sort((a, b) => b.length - a.length)
+  for (const id of ids) {
+    const ns = `${prefix}__${id}`
+    s = s.split(`id="${id}"`).join(`id="${ns}"`)
+    s = s.split(`url(#${id})`).join(`url(#${ns})`)
   }
+  s = s.replace(
+    '</style>',
+    `.zone.selected{fill:#fecaca!important;stroke:#C8435A!important;stroke-width:2.2}`
+    + `.zone.selected.ancien{fill:#f3d0d6!important;stroke:#8B1A2B!important}`
+    + '</style>',
+  )
+  return s
+}
+
+function SvgVue({ vueId, label, raw, marks, onToggleZone, disabled }) {
+  const host = useRef(null)
+  const html = namespaceSvg(raw, `ha-${vueId}`)
+
+  useEffect(() => {
+    const root = host.current
+    if (!root) return
+    const selected = new Map()
+    for (const m of marks || []) {
+      if (m.vue !== vueId || !m.zoneId) continue
+      const key = String(m.zoneId).includes(':')
+        ? String(m.zoneId).split(':').pop()
+        : String(m.zoneId)
+      selected.set(key, m)
+    }
+    root.querySelectorAll('.zone').forEach(el => {
+      const z = el.getAttribute('data-zone')
+      const mk = z ? selected.get(z) : null
+      el.classList.toggle('selected', !!mk)
+      el.classList.toggle('ancien', !!(mk && mk.ancien))
+    })
+  }, [marks, vueId])
+
+  useEffect(() => {
+    const root = host.current
+    if (!root || disabled) return undefined
+    function onClick(e) {
+      const el = e.target.closest?.('.zone')
+      if (!el || !root.contains(el)) return
+      e.preventDefault()
+      const zoneId = el.getAttribute('data-zone')
+      if (!zoneId) return
+      const zoneLabel = el.getAttribute('data-label') || el.querySelector('title')?.textContent || zoneId
+      onToggleZone?.({
+        vue: vueId,
+        zoneId,
+        zoneLabel,
+        zone: { id: zoneId, label: zoneLabel },
+      })
+    }
+    root.addEventListener('click', onClick)
+    return () => root.removeEventListener('click', onClick)
+  }, [disabled, onToggleZone, vueId])
 
   return (
     <div className="ha-carros-vue">
-      <div className="ha-carros-vue-l">{def.label}</div>
-      <div className="ha-carros-hit" style={{ cursor: disabled ? 'default' : 'pointer' }}>
-        <img src={img} alt={def.label} draggable={false} />
-        {def.zones.map(z => {
-          const mk = byZone.get(z.id)
-          const on = !!mk
-          return (
-            <button
-              key={z.id}
-              type="button"
-              className={'ha-carros-zone' + (on ? ' is-on' : '')}
-              disabled={disabled}
-              title={z.label + (on ? ' — endommagé' : '')}
-              aria-pressed={on}
-              aria-label={`${z.label}${on ? ' endommagé' : ''}`}
-              style={{
-                left: `${z.x * 100}%`,
-                top: `${z.y * 100}%`,
-                width: `${z.w * 100}%`,
-                height: `${z.h * 100}%`,
-              }}
-              onClick={() => onToggleZone?.({ vue: vueId, zone: z, mark: mk })}
-            />
-          )
-        })}
-        {def.zones.map(z => {
-          const mk = byZone.get(z.id)
-          if (!mk) return null
-          return <CroixSurZone key={`x-${z.id}`} zone={z} ancien={!!mk.ancien} />
-        })}
-      </div>
+      <div className="ha-carros-vue-l">{label}</div>
+      <div
+        ref={host}
+        className="ha-carros-svg-host"
+        style={{ pointerEvents: disabled ? 'none' : 'auto' }}
+        dangerouslySetInnerHTML={{ __html: html }}
+      />
     </div>
   )
 }
@@ -96,10 +93,12 @@ function VueCarrosserie({
 export function FordTransitL2H2({ marks = [], onToggleZone, disabled }) {
   return (
     <div className="ha-carros-grid">
-      {ORDRE_VUES.map(id => (
-        <VueCarrosserie
-          key={id}
-          vueId={id}
+      {VUES.map(v => (
+        <SvgVue
+          key={v.id}
+          vueId={v.id}
+          label={v.label}
+          raw={v.raw}
           marks={marks}
           onToggleZone={onToggleZone}
           disabled={disabled}
@@ -126,42 +125,19 @@ export function FordTransitL2H2({ marks = [], onToggleZone, disabled }) {
           color: var(--heading, #0E4A5A);
           margin-bottom: 4px;
         }
-        .ha-carros-hit {
-          position: relative;
+        .ha-carros-svg-host {
           width: 100%;
+          line-height: 0;
           border-radius: 6px;
           overflow: hidden;
-          background: #fafafa;
+          background: #fff;
           touch-action: manipulation;
         }
-        .ha-carros-hit img {
+        .ha-carros-svg-host svg {
           width: 100%;
           height: auto;
           display: block;
-          user-select: none;
-          pointer-events: none;
-        }
-        .ha-carros-zone {
-          position: absolute;
-          margin: 0;
-          padding: 0;
-          border: 1.5px dashed transparent;
-          border-radius: 4px;
-          background: transparent;
-          cursor: pointer;
-          -webkit-tap-highlight-color: transparent;
-        }
-        .ha-carros-zone:not(:disabled):active,
-        .ha-carros-zone:not(:disabled):hover {
-          background: rgba(200, 67, 90, 0.12);
-          border-color: rgba(200, 67, 90, 0.45);
-        }
-        .ha-carros-zone.is-on {
-          background: rgba(200, 67, 90, 0.16);
-          border-color: rgba(200, 67, 90, 0.55);
-        }
-        .ha-carros-zone:disabled {
-          cursor: default;
+          max-height: 340px;
         }
       `}</style>
     </div>

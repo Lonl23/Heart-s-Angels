@@ -3,17 +3,23 @@ import { supabase } from '@/lib/supabase'
 import { Btn } from '@/components/ui'
 import { schemaPourPlaque, aSchemaCarrosserie } from './carrosserieSchemas'
 import { CarrosserieParSchema } from './CarrosserieSvg'
-import { zoneParId, centreZone } from './fordTransitZones'
 import { uploadMissionPhoto, PhotoThumb } from './TerrainPhotos'
 
 export { aSchemaCarrosserie, schemaPourPlaque }
+
+const VUE_LABEL = {
+  gauche: 'Côté gauche',
+  droit: 'Côté droit',
+  avant: 'Avant',
+  arriere: 'Arrière',
+}
 
 function uid() {
   return (crypto.randomUUID && crypto.randomUUID()) || `m${Date.now()}_${Math.random().toString(36).slice(2, 8)}`
 }
 
 /**
- * Check carrosserie : 4 vues, zones SVG → endommagé (croix), photo optionnelle.
+ * Check carrosserie : SVG fournis (zones .zone), photo optionnelle.
  */
 export default function CheckCarrosserie({
   plaque,
@@ -45,19 +51,17 @@ export default function CheckCarrosserie({
         const locaux = Array.isArray(snapshot?.marks)
           ? snapshot.marks.filter(m => !m.ancien)
           : []
-        const ids = new Set(locaux.map(m => m.id))
-        // Prefer zoneId keys: locaux override anciens same zone
         const byZone = new Map()
         for (const a of anciens) {
-          const key = a.zoneId || a.id
-          byZone.set(key, a)
+          if (!a.zoneId) continue
+          byZone.set(`${a.vue || ''}:${a.zoneId}`, a)
         }
         for (const l of locaux) {
-          const key = l.zoneId || l.id
-          byZone.set(key, { ...byZone.get(key), ...l, ancien: false })
+          if (!l.zoneId) continue
+          byZone.set(`${l.vue || ''}:${l.zoneId}`, { ...byZone.get(`${l.vue || ''}:${l.zoneId}`), ...l, ancien: false })
         }
         if (!cancel) {
-          setMarks([...byZone.values()].filter(m => m.zoneId || (m.x != null && m.y != null)))
+          setMarks([...byZone.values()])
           if (snapshot?.confirme) setConfirme(true)
         }
       } catch (e) {
@@ -99,37 +103,28 @@ export default function CheckCarrosserie({
     }
   }
 
-  function toggleZone({ vue, zone, mark }) {
-    if (disabled) return
-    if (mark && !mark.ancien) {
-      // Retirer un dégât posé pendant cette mission (les anciens restent tant qu’on ne les « lève » pas)
-      const next = marks.filter(m => m.id !== mark.id)
-      setMarks(next)
-      persist(next, confirme)
-      return
-    }
-    if (mark?.ancien) {
-      // Lever un ancien dégât : on le retire de la flotte
-      const next = marks.filter(m => m.zoneId !== zone.id)
+  function toggleZone({ vue, zoneId, zoneLabel }) {
+    if (disabled || !zoneId) return
+    const key = `${vue}:${zoneId}`
+    const exist = marks.find(m => `${m.vue}:${m.zoneId}` === key)
+    if (exist) {
+      const next = marks.filter(m => `${m.vue}:${m.zoneId}` !== key)
       setMarks(next)
       persist(next, true)
       return
     }
-    const c = centreZone(zone)
     const mk = {
       id: uid(),
       vue,
-      zoneId: zone.id,
-      zoneLabel: zone.label,
-      x: Math.round(c.x * 1000) / 1000,
-      y: Math.round(c.y * 1000) / 1000,
+      zoneId,
+      zoneLabel: zoneLabel || zoneId,
       endommage: true,
       at: new Date().toISOString(),
       moment,
       ancien: false,
       photo: null,
     }
-    const next = [...marks.filter(m => m.zoneId !== zone.id), mk]
+    const next = [...marks, mk]
     setMarks(next)
     persist(next, true)
   }
@@ -146,7 +141,7 @@ export default function CheckCarrosserie({
     }
     setPhotoBusy(mark.id); setErr(null)
     try {
-      const meta = await uploadMissionPhoto(souhaitId, vecteurId, `carrosserie/${mark.zoneId || mark.id}`, file)
+      const meta = await uploadMissionPhoto(souhaitId, vecteurId, `carrosserie/${mark.vue}_${mark.zoneId}`, file)
       const next = marks.map(m => m.id === mark.id ? { ...m, photo: meta, ancien: false } : m)
       setMarks(next)
       await persist(next, true)
@@ -163,15 +158,15 @@ export default function CheckCarrosserie({
     await persist(next, confirme)
   }
 
-  const endommages = marks.filter(m => m.zoneId || m.endommage)
+  const endommages = marks.filter(m => m.zoneId)
   const nbNouveaux = endommages.filter(m => !m.ancien).length
   const nbAnciens = endommages.filter(m => m.ancien).length
 
   return (
     <div>
       <div style={{ fontSize: 13.5, color: 'var(--text-muted)', marginBottom: 10, lineHeight: 1.45 }}>
-        Touchez une <strong>zone</strong> (panneaux hachurés, vitres, phares…) pour la marquer endommagée (croix).
-        Retouchez pour annuler. Photo optionnelle ci-dessous.
+        Touchez une zone du schéma SVG pour la marquer endommagée (elle se colore). Retouchez pour annuler.
+        Photo optionnelle ci-dessous.
         {' '}Schéma : <strong>{schema.label}</strong>
         {plaque ? <> · {plaque}</> : null}
         {optionnel ? ' (formation : facultatif).' : '.'}
@@ -194,12 +189,9 @@ export default function CheckCarrosserie({
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
             {endommages.map(m => {
-              const info = m.zoneId ? zoneParId(m.zoneId) : null
-              const titre = info
-                ? `${info.vueLabel} — ${info.zone.label}`
-                : (m.zoneLabel || 'Dégât')
+              const titre = `${VUE_LABEL[m.vue] || m.vue || '—'} — ${m.zoneLabel || m.zoneId}`
               return (
-                <div key={m.id} className="ha-carros-degat-row"
+                <div key={m.id}
                   style={{
                     display: 'flex', gap: 10, alignItems: 'flex-start', flexWrap: 'wrap',
                     padding: '10px 12px', border: '1px solid var(--border)', borderRadius: 10, background: '#fff',
@@ -210,7 +202,6 @@ export default function CheckCarrosserie({
                       {titre}
                       {m.ancien ? <span style={{ marginLeft: 6, fontSize: 12, color: '#8B1A2B' }}>déjà connu</span> : null}
                     </div>
-                    <div style={{ fontSize: 12.5, color: 'var(--text-muted)', marginTop: 2 }}>Croix posée · zone endommagée</div>
                   </div>
                   {m.photo?.path ? (
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 4, alignItems: 'flex-start' }}>
@@ -271,7 +262,6 @@ export default function CheckCarrosserie({
   )
 }
 
-/** Vue lecture seule. */
 export function CarrosserieVue({ plaque, schemaForce, marks }) {
   const schema = schemaPourPlaque(plaque, schemaForce || marks?.[0]?.schema)
   if (!schema) return null
