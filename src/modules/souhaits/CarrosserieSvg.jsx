@@ -1,5 +1,7 @@
 /**
  * Check carrosserie — SVG Transit (zones .zone) + croix au point cliqué.
+ * Les croix sont dessinées DANS le SVG (coords viewBox) pour éviter tout décalage
+ * selon la largeur de colonne (souhaits vs flotte).
  */
 import { useEffect, useRef } from 'react'
 import svgGauche from '@/assets/carrosserie/cote-gauche.svg?raw'
@@ -23,11 +25,13 @@ function namespaceSvg(raw, prefix) {
     s = s.split(`id="${id}"`).join(`id="${ns}"`)
     s = s.split(`url(#${id})`).join(`url(#${ns})`)
   }
-  // Zone touchée (a au moins une croix) : léger fond, sans remplacer la croix
   s = s.replace(
     '</style>',
     `.zone.has-mark{fill:#fee2e2!important}`
     + `.zone.has-mark.ancien{fill:#fce7eb!important}`
+    + '.ha-carros-croix-layer{pointer-events:none}'
+    + '.ha-carros-croix-layer text{font-family:system-ui,sans-serif;font-weight:900;'
+    + 'paint-order:stroke;stroke:#fff;stroke-width:0.12em;stroke-linejoin:round}'
     + '</style>',
   )
   return s
@@ -56,31 +60,45 @@ function pointDansSvg(svg, clientX, clientY) {
   }
 }
 
-function Croix({ x, y, ancien }) {
-  return (
-    <span
-      aria-hidden
-      className="ha-carros-croix"
-      style={{
-        left: `${x * 100}%`,
-        top: `${y * 100}%`,
-        color: ancien ? '#8B1A2B' : '#C8435A',
-      }}
-    >
-      ×
-    </span>
-  )
+function syncCroixSvg(svg, marks, vueId) {
+  if (!svg) return
+  const NS = 'http://www.w3.org/2000/svg'
+  let layer = svg.querySelector('g.ha-carros-croix-layer')
+  if (!layer) {
+    layer = document.createElementNS(NS, 'g')
+    layer.setAttribute('class', 'ha-carros-croix-layer')
+    svg.appendChild(layer)
+  }
+  while (layer.firstChild) layer.removeChild(layer.firstChild)
+
+  const vb = svg.viewBox?.baseVal
+  if (!vb?.width || !vb?.height) return
+  const taille = Math.min(vb.width, vb.height) * 0.055
+  const liste = (marks || []).filter(m => m.vue === vueId && m.x != null && m.y != null)
+
+  for (const m of liste) {
+    const cx = vb.x + Number(m.x) * vb.width
+    const cy = vb.y + Number(m.y) * vb.height
+    const t = document.createElementNS(NS, 'text')
+    t.setAttribute('x', String(cx))
+    t.setAttribute('y', String(cy))
+    t.setAttribute('text-anchor', 'middle')
+    t.setAttribute('dominant-baseline', 'middle')
+    t.setAttribute('font-size', String(taille))
+    t.setAttribute('fill', m.ancien ? '#8B1A2B' : '#C8435A')
+    t.textContent = '×'
+    layer.appendChild(t)
+  }
 }
 
 function SvgVue({ vueId, label, raw, marks, onAddMark, disabled }) {
   const host = useRef(null)
-  const wrap = useRef(null)
   const html = namespaceSvg(raw, `ha-${vueId}`)
-  const marksVue = (marks || []).filter(m => m.vue === vueId && m.x != null && m.y != null)
 
   useEffect(() => {
     const root = host.current
     if (!root) return
+    const svg = root.querySelector('svg')
     const zonesAvec = new Set()
     const zonesAnciennes = new Set()
     for (const m of marks || []) {
@@ -92,9 +110,14 @@ function SvgVue({ vueId, label, raw, marks, onAddMark, disabled }) {
       const z = el.getAttribute('data-zone')
       const on = z && zonesAvec.has(z)
       el.classList.toggle('has-mark', !!on)
-      el.classList.toggle('ancien', !!(on && zonesAnciennes.has(z) && ![...marks || []].some(m => m.vue === vueId && m.zoneId === z && !m.ancien)))
+      el.classList.toggle(
+        'ancien',
+        !!(on && zonesAnciennes.has(z)
+          && !(marks || []).some(m => m.vue === vueId && m.zoneId === z && !m.ancien)),
+      )
     })
-  }, [marks, vueId])
+    syncCroixSvg(svg, marks, vueId)
+  }, [marks, vueId, html])
 
   useEffect(() => {
     const root = host.current
@@ -124,23 +147,19 @@ function SvgVue({ vueId, label, raw, marks, onAddMark, disabled }) {
   return (
     <div className="ha-carros-vue">
       <div className="ha-carros-vue-l">{label}</div>
-      <div ref={wrap} className="ha-carros-wrap">
+      <div className="ha-carros-wrap">
         <div
           ref={host}
           className="ha-carros-svg-host"
           style={{ pointerEvents: disabled ? 'none' : 'auto' }}
           dangerouslySetInnerHTML={{ __html: html }}
         />
-        {marksVue.map(m => (
-          <Croix key={m.id} x={m.x} y={m.y} ancien={!!m.ancien} />
-        ))}
       </div>
     </div>
   )
 }
 
 export function FordTransitL2H2({ marks = [], onAddMark, onToggleZone, disabled }) {
-  // Compat : anciens appels onToggleZone
   const add = onAddMark || onToggleZone
   return (
     <div className="ha-carros-grid">
@@ -187,26 +206,17 @@ export function FordTransitL2H2({ marks = [], onAddMark, onToggleZone, disabled 
           width: 100%;
           line-height: 0;
           touch-action: manipulation;
+          display: flex;
+          justify-content: center;
+          align-items: center;
         }
+        /* Ratio préservé : évite le letterbox qui décalait les croix HTML */
         .ha-carros-svg-host svg {
-          width: 100%;
+          width: auto;
           height: auto;
-          display: block;
+          max-width: 100%;
           max-height: 340px;
-        }
-        .ha-carros-croix {
-          position: absolute;
-          width: 26px;
-          height: 26px;
-          margin-left: -13px;
-          margin-top: -13px;
-          pointer-events: none;
-          font-size: 26px;
-          font-weight: 900;
-          line-height: 26px;
-          text-align: center;
-          text-shadow: 0 0 3px #fff, 0 0 3px #fff;
-          user-select: none;
+          display: block;
         }
       `}</style>
     </div>

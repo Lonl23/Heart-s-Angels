@@ -250,9 +250,27 @@ export function CoinPhotos({ coins, onCapture, onAnnotate, onDelete, disabled, h
   )
 }
 
-export function TicketPhoto({ meta, onCapture, disabled, hint, label }) {
+export function TicketPhoto({ meta, onCapture, onMontant, disabled, hint, label }) {
   const [url, setUrl] = useState(null)
+  const [montant, setMontant] = useState(meta?.montant != null ? String(meta.montant) : '')
+  const [busyMontant, setBusyMontant] = useState(false)
   useEffect(() => { signedPhoto(meta?.path).then(setUrl) }, [meta?.path])
+  useEffect(() => {
+    setMontant(meta?.montant != null && meta?.montant !== '' ? String(meta.montant) : '')
+  }, [meta?.montant, meta?.path])
+
+  async function sauverMontant() {
+    if (!onMontant || disabled) return
+    const n = Number(String(montant).replace(',', '.'))
+    if (!Number.isFinite(n) || n < 0) return
+    setBusyMontant(true)
+    try {
+      await onMontant(n)
+    } finally {
+      setBusyMontant(false)
+    }
+  }
+
   return (
     <div>
       <div style={{ fontSize:13, color:'var(--text-muted)', marginBottom:10 }}>
@@ -260,14 +278,47 @@ export function TicketPhoto({ meta, onCapture, disabled, hint, label }) {
       </div>
       {meta?.path
         ? (
-          <div style={{ maxWidth: 280 }}>
+          <div style={{ maxWidth: 320 }}>
             <PhotoThumb meta={meta} onOpen={() => url && window.open(url, '_blank', 'noopener')} />
             {url && (
               <a href={url} target="_blank" rel="noreferrer" style={{ display:'block', fontSize:13, fontWeight:600, color:'var(--accent)', margin:'8px 0 4px', textDecoration:'none' }}>
                 Ouvrir / partager le ticket
               </a>
             )}
-            <label className="ha-coin-replace">
+            {onMontant && (
+              <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end', marginTop: 8, flexWrap: 'wrap' }}>
+                <div style={{ flex: '1 1 120px' }}>
+                  <label style={{ fontSize: 12.5, color: 'var(--text-muted)', display: 'block', marginBottom: 5 }}>
+                    Montant (€)
+                  </label>
+                  <input
+                    type="text"
+                    inputMode="decimal"
+                    value={montant}
+                    disabled={disabled || busyMontant}
+                    onChange={e => setMontant(e.target.value)}
+                    placeholder="ex. 82,50"
+                    style={{
+                      width: '100%', padding: '8px 10px', border: '1px solid var(--border)',
+                      borderRadius: 8, fontSize: 13.5, boxSizing: 'border-box', fontFamily: 'inherit',
+                    }}
+                  />
+                </div>
+                <button
+                  type="button"
+                  disabled={disabled || busyMontant || !String(montant).trim()}
+                  onClick={sauverMontant}
+                  style={{
+                    padding: '8px 12px', borderRadius: 8, fontSize: 13, fontWeight: 600,
+                    border: 'none', background: 'var(--accent)', color: '#fff',
+                    opacity: disabled || busyMontant ? 0.6 : 1, marginBottom: 1,
+                  }}
+                >
+                  {busyMontant ? '…' : 'OK'}
+                </button>
+              </div>
+            )}
+            <label className="ha-coin-replace" style={{ marginTop: 8, display: 'inline-block' }}>
               <input type="file" accept="image/*" capture="environment" disabled={disabled}
                 onChange={e => { const f = e.target.files?.[0]; e.target.value=''; if (f) onCapture(f) }} />
               Reprendre
