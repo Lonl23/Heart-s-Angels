@@ -42,6 +42,7 @@ const Statistiques = lazy(() => import('@/modules/it/Statistiques'))
 const Helpdesk = lazy(() => import('@/modules/it/Helpdesk'))
 const Personnalisation = lazy(() => import('@/modules/it/Personnalisation'))
 const ModulesMenu = lazy(() => import('@/modules/it/ModulesMenu'))
+const Connectes = lazy(() => import('@/modules/it/Connectes'))
 const ActivitesSecours = lazy(() => import('@/modules/secours/ActivitesSecours'))
 const FicheActivite = lazy(() => import('@/modules/secours/FicheActivite'))
 const ConventionsDps = lazy(() => import('@/modules/secours/ConventionsDps'))
@@ -58,7 +59,8 @@ function EcranChargement() {
 function GardeSiteProd({ children }) {
   const auth = useAuth()
   const loc = useLocation()
-  const [ouvert, setOuvert] = useState(() => !estSiteOfficielProd())
+  // Ouvert par défaut jusqu’à ce que le RPC dise false (évite flash / écran vide).
+  const [ouvert, setOuvert] = useState(true)
   const [tick, setTick] = useState(0)
 
   useEffect(() => {
@@ -69,6 +71,7 @@ function GardeSiteProd({ children }) {
     let alive = true
     supabase.rpc('site_prod_ouvert').then(({ data, error }) => {
       if (!alive) return
+      // Fail-open : erreur RPC → site accessible.
       if (error) {
         setOuvert(true)
         return
@@ -132,6 +135,7 @@ export default function App() {
           <Route path="it/helpdesk" element={<RequireAcces feature="helpdesk"><Helpdesk /></RequireAcces>} />
           <Route path="it/personnalisation" element={<RequireAcces feature="personnalisation"><Personnalisation /></RequireAcces>} />
           <Route path="it/onglets" element={<RequireAcces feature="modules_menu"><ModulesMenu /></RequireAcces>} />
+          <Route path="it/connectes" element={<RequireAcces feature="connectes"><Connectes /></RequireAcces>} />
           <Route path="it/statistiques" element={<RequireAcces feature="statistiques"><Statistiques /></RequireAcces>} />
           <Route path="statistiques" element={<Navigate to="/app/it/statistiques" replace />} />
           <Route path="evenements/nouveau" element={<RequireAcces feature="evenements"><EvenementsInternes /></RequireAcces>} />

@@ -5,6 +5,7 @@ import { poserPreuve } from '@/lib/deuxFacteurs'
 import { poserPreuveWebauthn } from '@/lib/webauthn'
 import { activiteFraiche, toucherActivite, effacerConfiance } from '@/lib/sessionApp'
 import { cleAppareil } from '@/lib/appareil'
+import { demarrerPresence } from '@/lib/presence'
 
 const AuthContext = createContext(null)
 
@@ -122,6 +123,14 @@ export function AuthProvider({ children }) {
       window.removeEventListener('keydown', prolonger)
     }
   }, [session?.user?.id])
+
+  // Signal de présence pour la vue IT « Connectés » (bêta + prod).
+  useEffect(() => {
+    if (!session?.user?.id || !profile) return undefined
+    return demarrerPresence(() => {
+      try { return location.pathname || '/app' } catch { return '/app' }
+    })
+  }, [session?.user?.id, profile?.id])
 
   async function loadMatrix() {
     const { data } = await supabase.from('acces_config').select('*')
