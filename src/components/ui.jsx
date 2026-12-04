@@ -197,7 +197,7 @@ export function PhoneF({ label, value, set, required, placeholder = '+32 xxx.xx.
  * Sans footer : la croix reste (ex. listes de choix).
  * closeOnScrim / showClose forcent le comportement si besoin.
  */
-export function Modal({ title, onClose, children, footer, wide, closeOnScrim = false, showClose }) {
+export function Modal({ title, onClose, children, footer, wide, xl, closeOnScrim = false, showClose }) {
   const croix = showClose != null ? !!showClose : !footer
   useEffect(() => {
     const prev = document.body.style.overflow
@@ -219,7 +219,7 @@ export function Modal({ title, onClose, children, footer, wide, closeOnScrim = f
       onClick={closeOnScrim ? onClose : undefined}
       role="presentation"
     >
-      <div className={'ha-modal' + (wide ? ' is-wide' : '')} onClick={e => e.stopPropagation()} role="dialog" aria-modal="true">
+      <div className={'ha-modal' + (xl ? ' is-xl' : wide ? ' is-wide' : '')} onClick={e => e.stopPropagation()} role="dialog" aria-modal="true">
         <div className="ha-modal-head">
           <div className="ha-modal-title">{title}</div>
           {croix && (

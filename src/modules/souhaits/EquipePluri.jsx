@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react'
 import { Card, Btn, F, Sel, PhoneF, TA, Modal, digitsPhoneBE, phoneValide } from '@/components/ui'
 import { useAuth } from '@/hooks/useAuth'
+import { supabase } from '@/lib/supabase'
 import {
   ROLES_PLURI, lblRolePluri, equipePluri, personnePluriRemplie, nomPluri, telephonesPluri,
+  telGardePluri,
 } from './missionSchema'
 import { TYPES_MEDECIN, libelleMedecin } from './listesCliniques'
 import {
@@ -18,8 +20,37 @@ function vide(role) {
   return {
     id: nid(), role: role || 'medecin', prenom: '', nom: '', tel: '', tel2: '', tel3: '',
     tel_priorite: 1, tel2_priorite: 2, tel3_priorite: 3,
-    type_medecin: '', specialite: '', organisme: '', notes: '', annuaire_id: null,
+    tel_garde: 'tel',
+    type_medecin: '', specialite: '', organisme: '', notes: '', email: '',
+    annuaire_id: null, institution_id: null,
+    admin_privilegie: false, de_garde: false,
   }
+}
+
+function ToggleLigne({ label, on, onClick, hint }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      style={{
+        display: 'flex', alignItems: 'flex-start', gap: 10, width: '100%', textAlign: 'left',
+        padding: '10px 12px', marginBottom: 8, borderRadius: 10,
+        border: `1px solid ${on ? 'var(--accent)' : 'var(--border)'}`,
+        background: on ? 'color-mix(in srgb, var(--accent) 12%, var(--card))' : 'var(--surface)',
+        cursor: 'pointer', font: 'inherit', color: 'var(--text)',
+      }}
+    >
+      <span aria-hidden style={{
+        width: 18, height: 18, marginTop: 1, borderRadius: 4, flex: '0 0 auto',
+        border: `2px solid ${on ? 'var(--accent)' : 'var(--border)'}`,
+        background: on ? 'var(--accent)' : 'transparent',
+      }} />
+      <span>
+        <span style={{ fontWeight: 650, display: 'block' }}>{label}</span>
+        {hint ? <span style={{ fontSize: 12.5, color: 'var(--text-muted)', lineHeight: 1.4 }}>{hint}</span> : null}
+      </span>
+    </button>
+  )
 }
 
 function nomNorm(prenom, nom) {
@@ -48,6 +79,22 @@ export default function EquipePluriForm({ m, setM }) {
   const [popup, setPopup] = useState(null)
   const [edit, setEdit] = useState(null)
   const [err, setErr] = useState('')
+  const [institutions, setInstitutions] = useState([])
+
+  useEffect(() => {
+    let stop = false
+    supabase.from('annuaire')
+      .select('id,nom')
+      .in('categorie', ['institution', 'externe_souhait'])
+      .order('nom')
+      .then(({ data }) => { if (!stop) setInstitutions(data || []) })
+    return () => { stop = true }
+  }, [])
+
+  function nomInstitution(id) {
+    if (!id) return ''
+    return institutions.find(i => i.id === id)?.nom || ''
+  }
 
   function poser(rows) {
     setM(o => ({
@@ -57,7 +104,20 @@ export default function EquipePluriForm({ m, setM }) {
     setErr('')
   }
   function maj(id, patch) {
-    poser(lignes.map(r => (r.id === id ? { ...r, ...patch } : r)))
+    let next = lignes.map(r => (r.id === id ? { ...r, ...patch } : r))
+    if (patch.de_garde === true) {
+      next = next.map(r => (r.id === id
+        ? {
+          ...r,
+          de_garde: true,
+          type_medecin: r.role === 'medecin' ? (r.type_medecin || 'garde') : r.type_medecin,
+        }
+        : { ...r, de_garde: false }))
+    }
+    if (patch.admin_privilegie === true) {
+      next = next.map(r => ({ ...r, admin_privilegie: r.id === id }))
+    }
+    poser(next)
   }
   function retirer(id) {
     poser(lignes.filter(r => r.id !== id))
@@ -105,9 +165,14 @@ export default function EquipePluriForm({ m, setM }) {
         prenom: g.prenom,
         nom: g.nom,
         tel: g.tel,
+        tel2: g.tel2,
+        tel3: g.tel3,
+        email: g.email,
         organisme: g.organisme,
+        institution_id: g.institution_id || null,
         role: g.role,
       }, { created_by: profile?.id })
+      const deGarde = !!g.de_garde
       const row = {
         id: lignes.some(r => r.id === g.id) ? g.id : nid(),
         annuaire_id: annuaireId,
@@ -120,15 +185,26 @@ export default function EquipePluriForm({ m, setM }) {
         tel_priorite: Number(g.tel_priorite) || 1,
         tel2_priorite: Number(g.tel2_priorite) || 2,
         tel3_priorite: Number(g.tel3_priorite) || 3,
-        type_medecin: g.role === 'medecin' ? (g.type_medecin || '') : '',
+        tel_garde: g.tel_garde || 'tel',
+        type_medecin: g.role === 'medecin'
+          ? (deGarde ? (g.type_medecin || 'garde') : (g.type_medecin || ''))
+          : '',
         specialite: g.specialite || '',
         organisme: g.organisme || '',
+        email: g.email || '',
+        institution_id: g.institution_id || null,
         notes: g.notes || '',
+        admin_privilegie: !!g.admin_privilegie,
+        de_garde: deGarde,
       }
       const bloq2 = dejaDansEquipe(lignes, row, g.id)
       if (bloq2) { setErr(bloq2); return }
-      if (lignes.some(r => r.id === g.id)) poser(lignes.map(r => (r.id === g.id ? row : r)))
-      else poser([...lignes, row])
+      let next = lignes.some(r => r.id === g.id)
+        ? lignes.map(r => (r.id === g.id ? row : r))
+        : [...lignes, row]
+      if (row.de_garde) next = next.map(r => (r.id === row.id ? r : { ...r, de_garde: false }))
+      if (row.admin_privilegie) next = next.map(r => ({ ...r, admin_privilegie: r.id === row.id }))
+      poser(next)
       setPopup(null)
       setEdit(null)
     } catch (e) {
@@ -167,10 +243,44 @@ export default function EquipePluriForm({ m, setM }) {
             <div className="ha-chip-sum" style={{ marginBottom: 8 }}>
               <div style={{ fontWeight: 700 }}>{nomPluri(r) || 'Sans nom'}</div>
               <div style={{ fontSize: 12.5, color: 'var(--text-muted)', marginTop: 2 }}>
-                {[telephonesPluri(r).map(t => t.n).join(' · '), libelleMedecin(r.type_medecin), r.specialite, r.organisme].filter(Boolean).join(' · ') || 'Pas de numéro'}
+                {[
+                  telephonesPluri(r).map(t => t.n).join(' · '),
+                  libelleMedecin(r.type_medecin),
+                  r.specialite,
+                  nomInstitution(r.institution_id),
+                  r.organisme,
+                ].filter(Boolean).join(' · ') || 'Pas de numéro'}
                 {r.annuaire_id ? ' · Annuaire' : ''}
               </div>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 6 }}>
+                {r.admin_privilegie && <span className="ha-pluri-badge">Administratif privilégié</span>}
+                {r.de_garde && <span className="ha-pluri-badge is-garde">De garde · {telGardePluri(r) || 'n° ?'}</span>}
+              </div>
             </div>
+            <ToggleLigne
+              label="Contact administratif privilégié"
+              hint="Référent pour tout l’administratif de ce souhait."
+              on={!!r.admin_privilegie}
+              onClick={() => maj(r.id, { admin_privilegie: !r.admin_privilegie })}
+            />
+            <ToggleLigne
+              label="De garde le jour du souhait"
+              hint="Recevra un rappel la veille ; son n° de garde reste visible pendant la réalisation."
+              on={!!r.de_garde}
+              onClick={() => maj(r.id, { de_garde: !r.de_garde })}
+            />
+            {r.de_garde && (
+              <Sel
+                label="N° à contacter pendant la garde"
+                value={r.tel_garde || 'tel'}
+                set={v => maj(r.id, { tel_garde: v })}
+                options={[
+                  { v: 'tel', l: r.tel ? `Tél. 1 — ${r.tel}` : 'Tél. 1' },
+                  { v: 'tel2', l: r.tel2 ? `Tél. 2 — ${r.tel2}` : 'Tél. 2' },
+                  { v: 'tel3', l: r.tel3 ? `Tél. 3 — ${r.tel3}` : 'Tél. 3' },
+                ]}
+              />
+            )}
             <TA label="Notes (cette mission)" value={r.notes || ''} set={v => maj(r.id, { notes: v })} rows={2} placeholder="Consignes, horaires, particularités…" />
           </div>
         ))}
@@ -268,10 +378,26 @@ function PickerPluri({ deja, onPick, onClose, err }) {
 }
 
 function PopupPersonnePluri({ initial, lignes, err, setErr, onClose, onSave }) {
-  const [g, setG] = useState({ prenom: '', nom: '', tel: '', organisme: '', notes: '', role: 'medecin', annuaire_id: null, ...initial })
+  const [g, setG] = useState({
+    prenom: '', nom: '', tel: '', organisme: '', notes: '', role: 'medecin',
+    annuaire_id: null, email: '', institution_id: null,
+    admin_privilegie: false, de_garde: false, tel_garde: 'tel',
+    ...initial,
+  })
   const [hits, setHits] = useState([])
   const [busy, setBusy] = useState(false)
+  const [institutions, setInstitutions] = useState([])
   const set = (k, v) => setG(s => ({ ...s, [k]: v }))
+
+  useEffect(() => {
+    let stop = false
+    supabase.from('annuaire')
+      .select('id,nom')
+      .in('categorie', ['institution', 'externe_souhait'])
+      .order('nom')
+      .then(({ data }) => { if (!stop) setInstitutions(data || []) })
+    return () => { stop = true }
+  }, [])
 
   useEffect(() => {
     const d = digitsPhoneBE(g.tel)
@@ -307,6 +433,10 @@ function PopupPersonnePluri({ initial, lignes, err, setErr, onClose, onSave }) {
   }
 
   const titre = g.annuaire_id ? 'Fiche du contact' : 'Nouveau contact'
+  const optsInst = [
+    { v: '', l: '— Aucune —' },
+    ...institutions.map(i => ({ v: i.id, l: i.nom || 'Institution' })),
+  ]
 
   return (
     <Modal title={titre} onClose={onClose} footer={
@@ -327,7 +457,38 @@ function PopupPersonnePluri({ initial, lignes, err, setErr, onClose, onSave }) {
         <F label="Nom" value={g.nom} set={v => set('nom', v)} />
       </div>
       <TelephonePriorite g={g} set={set} />
+      <F label="E-mail" value={g.email || ''} set={v => set('email', v)} placeholder="pour le rappel de garde la veille" />
+      <Sel
+        label="Institution rattachée"
+        value={g.institution_id || ''}
+        set={v => set('institution_id', v || null)}
+        options={optsInst}
+      />
       <F label="Service / organisme" value={g.organisme} set={v => set('organisme', v)} placeholder="ex. maison de repos, cabinet…" />
+      <ToggleLigne
+        label="Contact administratif privilégié"
+        hint="Référent pour tout l’administratif de ce souhait."
+        on={!!g.admin_privilegie}
+        onClick={() => set('admin_privilegie', !g.admin_privilegie)}
+      />
+      <ToggleLigne
+        label="De garde le jour du souhait"
+        hint="Rappel e-mail la veille ; n° visible pendant la réalisation."
+        on={!!g.de_garde}
+        onClick={() => set('de_garde', !g.de_garde)}
+      />
+      {g.de_garde && (
+        <Sel
+          label="N° à contacter pendant la garde"
+          value={g.tel_garde || 'tel'}
+          set={v => set('tel_garde', v)}
+          options={[
+            { v: 'tel', l: g.tel ? `Tél. 1 — ${g.tel}` : 'Tél. 1' },
+            { v: 'tel2', l: g.tel2 ? `Tél. 2 — ${g.tel2}` : 'Tél. 2' },
+            { v: 'tel3', l: g.tel3 ? `Tél. 3 — ${g.tel3}` : 'Tél. 3' },
+          ]}
+        />
+      )}
       <TA label="Notes (cette mission)" value={g.notes || ''} set={v => set('notes', v)} rows={3} placeholder="Consignes, horaires, particularités…" />
       {hits.length > 0 && (
         <div className="ha-pluri-dup">
@@ -370,11 +531,14 @@ function TelephonePriorite({ g, set }) {
   ))
 }
 
-export function BandeauMedecin({ tel, nom, garde }) {
+export function BandeauMedecin({ tel, nom, garde, roleLibelle }) {
   if (!tel) return null
+  const titre = garde
+    ? (roleLibelle ? `De garde — ${roleLibelle}` : 'Personne de garde')
+    : (roleLibelle || 'Médecin')
   return (
     <div className="ha-medecin-sticky">
-      <div className="ha-medecin-k">{garde ? 'Médecin de garde' : 'Médecin'}</div>
+      <div className="ha-medecin-k">{titre}</div>
       <a href={`tel:${String(tel).replace(/\s/g, '')}`} className="ha-medecin-tel">📞 {tel}</a>
       {nom ? <span className="ha-medecin-nom">{nom}</span> : null}
     </div>
@@ -391,7 +555,13 @@ export function LignesPluri({ rows }) {
           <div style={{ fontWeight: 600 }}>{lblRolePluri(r.role)}</div>
           <div>{[r.prenom, r.nom].filter(Boolean).join(' ') || '—'}</div>
           <div style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>
-            {[telephonesPluri(r).map(t => t.n).join(' · '), libelleMedecin(r.type_medecin), r.specialite, r.organisme].filter(Boolean).join(' · ') || 'Pas de numéro'}
+            {[
+              r.de_garde ? `Garde · ${telGardePluri(r) || 'n° ?'}` : telephonesPluri(r).map(t => t.n).join(' · '),
+              r.admin_privilegie ? 'Administratif privilégié' : '',
+              libelleMedecin(r.type_medecin),
+              r.specialite,
+              r.organisme,
+            ].filter(Boolean).join(' · ') || 'Pas de numéro'}
           </div>
           {r.notes ? <div style={{ fontSize: 12.5, marginTop: 4, whiteSpace: 'pre-wrap' }}>{r.notes}</div> : null}
         </div>

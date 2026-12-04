@@ -7,7 +7,8 @@ import {
   normaliserEtape, etapeParId, idxEtape, etapeSuivante, etapePrecedente,
   estALaBase, NB_ECRANS_TERRAIN, numEcranTerrain,
   marquerHeureEtape, marquerHeurePersonnel, injectionsDetresse,
-  medecinPluri, nomPluri, telPluri, etapeProtocoleDetresse, etapeDuVecteur,
+  medecinPluri, nomPluri, telPluri, telGardePluri, personneDeGarde, lblRolePluri,
+  etapeProtocoleDetresse, etapeDuVecteur,
   lieuxAnnexes, prochainsTransports, documentsSejourVisibles, lblTypeLieu,
   parseEtapeActivite,
 } from './missionSchema'
@@ -719,9 +720,12 @@ export default function MissionExecution({ souhaitId, onBack }) {
   const photosDepartOk = hasSchemaCarros
     ? !!(photos?.carrosserie_depart?.marks?.length || photos?.carrosserie_depart?.confirme)
     : aDesPhotosCotes(photos?.coins)
+  const gardePers = personneDeGarde(complet ? m : null)
   const med = medecinPluri(complet ? m : null)
-  const medTel = telPluri(med) || rpc?.medecin_tel || appel?.medecin_tel || ''
-  const medNom = nomPluri(med) || rpc?.medecin_nom || appel?.medecin_nom || ''
+  const bandeau = gardePers || med
+  const medTel = (bandeau ? telGardePluri(bandeau) : '') || telPluri(med) || rpc?.medecin_tel || appel?.medecin_tel || ''
+  const medNom = nomPluri(bandeau || med) || rpc?.medecin_nom || appel?.medecin_nom || ''
+  const estGarde = !!(gardePers || bandeau?.de_garde || bandeau?.type_medecin === 'garde')
 
   return (
     <div className="ha-terrain ha-terrain-touch" style={{ width:'100%', boxSizing:'border-box', padding:'12px 14px 110px' }}>
@@ -729,7 +733,14 @@ export default function MissionExecution({ souhaitId, onBack }) {
         <Btn kind="soft" onClick={onBack}>← Mes souhaits</Btn>
         <span style={{ fontSize:12.5, color: saved ? '#3B6D11' : 'var(--text-faint)' }}>{saved ? '✓ Enregistré' : ''}</span>
       </div>
-      {userMedical && <BandeauMedecin tel={medTel} nom={medNom} garde={med?.type_medecin === 'garde'} />}
+      {userMedical && (
+        <BandeauMedecin
+          tel={medTel}
+          nom={medNom}
+          garde={estGarde}
+          roleLibelle={bandeau ? lblRolePluri(bandeau.role) : ''}
+        />
+      )}
 
       {vecteur && (
         <>

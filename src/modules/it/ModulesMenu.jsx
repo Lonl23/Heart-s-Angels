@@ -5,6 +5,11 @@ import { useAuth } from '@/hooks/useAuth'
 import { Page, Flash, Btn, Loading } from '@/components/ui'
 import { DEPARTEMENTS, cleMaintenance } from '@/navigation'
 import { MESSAGE_MAINTENANCE_DEFAUT } from '@/components/PageMaintenance'
+import {
+  CLE_MAINTENANCE_SITE_PROD,
+  MESSAGE_SITE_PROD_DEFAUT,
+  estSiteOfficielProd,
+} from '@/lib/siteHote'
 
 /** Onglets que l’IT ne peut pas couper (sinon plus de levier). */
 const PROTEGES = new Set(['modules_menu', 'helpdesk'])
@@ -51,6 +56,15 @@ export default function ModulesMenu() {
       return
     }
     await reloadModulesMaintenance?.()
+    if (key === CLE_MAINTENANCE_SITE_PROD) {
+      setMsg({
+        kind: 'ok',
+        t: actif
+          ? 'Site officiel app.heartsangels.be rouvert.'
+          : 'Site officiel app.heartsangels.be en maintenance. La bêta reste utilisable.',
+      })
+      return
+    }
     setMsg({
       kind: 'ok',
       t: actif
@@ -65,12 +79,94 @@ export default function ModulesMenu() {
 
   if (!modulesMaintenance) return <div style={{ padding: 24 }}><Loading /></div>
 
+  const siteEtat = modulesMaintenance[CLE_MAINTENANCE_SITE_PROD]
+  const siteOuvert = siteEtat ? siteEtat.actif !== false : true
+  const surProd = estSiteOfficielProd()
+
   return (
     <Page
       title="Onglets & mises à jour"
       subtitle="Équipe informatique. Coupez un onglet pendant une mise à jour : les volontaires voient une page d’attente, vous gardez l’accès au contenu."
     >
       {msg && <Flash kind={msg.kind === 'err' ? 'err' : 'ok'}>{msg.t}</Flash>}
+
+      <section style={{
+        background: siteOuvert ? 'var(--card)' : '#FCEBEB',
+        border: `1.5px solid ${siteOuvert ? 'var(--border)' : '#A32D2D'}`,
+        borderRadius: 14,
+        padding: '16px 16px',
+        marginBottom: 18,
+      }}>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: 12, alignItems: 'start' }}>
+          <div>
+            <div style={{ fontWeight: 800, color: 'var(--heading)', fontSize: '1.05rem' }}>
+              Site officiel — app.heartsangels.be
+            </div>
+            <p style={{ margin: '6px 0 0', fontSize: 13.5, color: 'var(--text-muted)', lineHeight: 1.45 }}>
+              Dès que vous activez HS, toutes les sessions sur le site officiel sont coupées immédiatement
+              (même en plein travail). Seul un PIN informatique (7 chiffres, profil) permet de repasser.
+              La bêta n’est pas coupée.
+              {surProd ? ' Vous êtes actuellement sur le site officiel.' : ' Vous êtes sur la bêta.'}
+            </p>
+            {!surProd && (
+              <p style={{ margin: '8px 0 0', fontSize: 13, color: '#8A6116', lineHeight: 1.45 }}>
+                Important : déployez aussi ce build sur <strong>app.heartsangels.be</strong>.
+                Une ancienne version de la prod ignore l’interrupteur (rien ne change côté visiteurs).
+              </p>
+            )}
+            {!siteOuvert && (
+              <textarea
+                value={brouillon[CLE_MAINTENANCE_SITE_PROD] ?? ''}
+                onChange={e => setBrouillon(s => ({ ...s, [CLE_MAINTENANCE_SITE_PROD]: e.target.value }))}
+                onBlur={() => {
+                  const next = (brouillon[CLE_MAINTENANCE_SITE_PROD] || '').trim()
+                  const prev = (siteEtat?.message || '').trim()
+                  if (next !== prev) poser(CLE_MAINTENANCE_SITE_PROD, false, next || null)
+                }}
+                rows={2}
+                placeholder={MESSAGE_SITE_PROD_DEFAUT}
+                style={{
+                  width: '100%', marginTop: 10, boxSizing: 'border-box',
+                  borderRadius: 8, border: '1px solid var(--border)',
+                  padding: '8px 10px', fontFamily: 'inherit', fontSize: 13,
+                  background: 'var(--surface)', color: 'var(--text)',
+                }}
+              />
+            )}
+          </div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8, alignItems: 'flex-end' }}>
+            {!siteOuvert && (
+              <span style={{
+                fontSize: 11.5, fontWeight: 700, color: '#A32D2D',
+                background: '#FCEBEB', borderRadius: 6, padding: '2px 8px',
+              }}>
+                Hors service
+              </span>
+            )}
+            {siteOuvert ? (
+              <Btn
+                kind="soft"
+                disabled={busy === CLE_MAINTENANCE_SITE_PROD}
+                onClick={() => poser(
+                  CLE_MAINTENANCE_SITE_PROD,
+                  false,
+                  brouillon[CLE_MAINTENANCE_SITE_PROD] || MESSAGE_SITE_PROD_DEFAUT,
+                )}
+              >
+                {busy === CLE_MAINTENANCE_SITE_PROD ? '…' : 'Mettre HS'}
+              </Btn>
+            ) : (
+              <Btn
+                disabled={busy === CLE_MAINTENANCE_SITE_PROD}
+                onClick={() => poser(CLE_MAINTENANCE_SITE_PROD, true, brouillon[CLE_MAINTENANCE_SITE_PROD])}
+              >
+                {busy === CLE_MAINTENANCE_SITE_PROD ? '…' : 'Rouvrir la prod'}
+              </Btn>
+            )}
+          </div>
+        </div>
+      </section>
+
       <p style={{ fontSize: 13.5, color: 'var(--text-muted)', marginBottom: 16, lineHeight: 1.45 }}>
         Message vu par les volontaires (modifiable par onglet) : « {MESSAGE_MAINTENANCE_DEFAUT} »
       </p>

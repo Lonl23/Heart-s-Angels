@@ -687,9 +687,9 @@ export function personnePluriRemplie(r) {
 export function telephonesPluri(r) {
   if (!r) return []
   return [
-    { n: r.tel, p: Number(r.tel_priorite) || 1 },
-    { n: r.tel2, p: Number(r.tel2_priorite) || 2 },
-    { n: r.tel3, p: Number(r.tel3_priorite) || 3 },
+    { k: 'tel', n: r.tel, p: Number(r.tel_priorite) || 1 },
+    { k: 'tel2', n: r.tel2, p: Number(r.tel2_priorite) || 2 },
+    { k: 'tel3', n: r.tel3, p: Number(r.tel3_priorite) || 3 },
   ].filter(x => String(x.n || '').trim()).sort((a, b) => a.p - b.p)
 }
 
@@ -697,10 +697,37 @@ export function telPluri(r) {
   return telephonesPluri(r)[0]?.n || ''
 }
 
+/** N° à appeler pendant la garde (case cochée), sinon priorité habituelle. */
+export function telGardePluri(r) {
+  if (!r) return ''
+  const cle = r.tel_garde
+  if (cle === 'tel' || cle === 'tel2' || cle === 'tel3') {
+    const n = String(r[cle] || '').trim()
+    if (n) return n
+  }
+  return telPluri(r)
+}
+
+/** Contact administratif privilégié (un seul dans l’équipe). */
+export function contactAdminPluri(mission) {
+  return equipePluri(mission).find(r => r.admin_privilegie && personnePluriRemplie(r)) || null
+}
+
+/** Personne de garde pour le jour du souhait. */
+export function personneDeGarde(mission) {
+  const rows = equipePluri(mission).filter(r => personnePluriRemplie(r))
+  const flag = rows.find(r => r.de_garde && telGardePluri(r))
+  if (flag) return flag
+  const medGarde = rows.find(r => r.role === 'medecin' && r.type_medecin === 'garde' && telGardePluri(r))
+  return medGarde || null
+}
+
 /** Médecin de garde en priorité, sinon le premier médecin joignable. */
 export function medecinPluri(mission) {
   const rows = equipePluri(mission).filter(r => r.role === 'medecin' && personnePluriRemplie(r))
-  const garde = rows.find(r => r.type_medecin === 'garde' && telPluri(r))
+  const garde = rows.find(r => (r.de_garde || r.type_medecin === 'garde') && telGardePluri(r))
   if (garde) return garde
   return rows.find(r => telPluri(r)) || rows[0] || null
 }
+
+export const TEL_ASBL_GARDE = '+32 4 277 36 42'

@@ -92,12 +92,29 @@ export default function ContactsMission({ souhaitId, individuel, onBack }) {
     tel: c.tel_gsm || c.tel_fixe || c.telephone,
     email: c.email,
   }))
-  const pluri = (data?.equipe_pluri || []).flatMap(r => telephonesPluri(r).map((t, i) => ({
-    id: (r.id || nomPluri(r)) + i,
-    nom: nomPluri(r) || lblRolePluri(r.role),
-    detail: [lblRolePluri(r.role), r.type_medecin === 'referent' ? 'Médecin référent' : r.type_medecin].filter(Boolean).join(' · '),
-    tel: t.n,
-  })))
+  const pluri = (data?.equipe_pluri || []).flatMap(r => {
+    const tags = [
+      lblRolePluri(r.role),
+      r.admin_privilegie ? 'Administratif privilégié' : '',
+      r.de_garde ? 'De garde' : '',
+      r.type_medecin === 'referent' ? 'Médecin référent' : r.type_medecin,
+    ].filter(Boolean).join(' · ')
+    const tels = telephonesPluri(r)
+    if (!tels.length) {
+      return [{
+        id: r.id || nomPluri(r),
+        nom: nomPluri(r) || lblRolePluri(r.role),
+        detail: tags,
+        tel: '',
+      }]
+    }
+    return tels.map((t, i) => ({
+      id: (r.id || nomPluri(r)) + i,
+      nom: nomPluri(r) || lblRolePluri(r.role),
+      detail: tags + (r.de_garde && r.tel_garde === t.k ? ' · n° garde' : ''),
+      tel: t.n,
+    }))
+  })
   const crew = [
     ...(data?.equipage || []).map(e => ({
       id: e.prenom + (e.nom || '') + e.role,

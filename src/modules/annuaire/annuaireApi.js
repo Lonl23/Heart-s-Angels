@@ -369,13 +369,18 @@ export async function chercherContactsPluri(q = '') {
 
 export function ficheVersPluri(r, role) {
   if (!r) return {}
+  const d = r.data && typeof r.data === 'object' ? r.data : {}
   return {
     annuaire_id: r.id,
     prenom: r.prenom || '',
     nom: r.nom || '',
     tel: telFicheAnnuaire(r),
-    organisme: r.organisme || r.data?.organisme || '',
-    role: role || roleDepuisTypeMedical(r.type_lib || r.data?.type_medical) || 'infirmier',
+    tel2: d.tel2 || r.tel_fixe || '',
+    tel3: d.tel3 || '',
+    email: d.email || r.email || '',
+    organisme: r.organisme || d.organisme || '',
+    institution_id: r.institution_id || d.institution_id || null,
+    role: role || roleDepuisTypeMedical(r.type_lib || d.type_medical) || 'infirmier',
   }
 }
 
@@ -418,19 +423,26 @@ export async function upsertContactMedical(f, { created_by } = {}) {
   }
 
   const email = emptyToNull(f.email) || emptyToNull(f.email_general) || ''
+  const tel2 = emptyToNull(f.tel2) || ''
+  const tel3 = emptyToNull(f.tel3) || ''
+  const institutionId = emptyToNull(f.institution_id) || null
   const dataExtra = {
     ...(existing?.data && typeof existing.data === 'object' ? existing.data : {}),
     type_medical: typeMedical || existing?.data?.type_medical || '',
     organisme,
     telephone: tel || '',
     tel_gsm: tel || existing?.tel_gsm || '',
+    tel2,
+    tel3,
     email: email || existing?.data?.email || '',
+    institution_id: institutionId || existing?.data?.institution_id || '',
   }
   const rec = {
     prenom,
     nom,
     telephone: tel,
     tel_gsm: tel || existing?.tel_gsm || null,
+    institution_id: institutionId || existing?.institution_id || null,
     data: dataExtra,
   }
 

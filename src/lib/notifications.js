@@ -16,6 +16,7 @@ export const TYPES_NOTIF = [
   { v: 'commande_rappel', l: 'Commande à relancer', icon: '🛒' },
   { v: 'ticket_plein', l: 'Ticket de plein du matin', icon: '⛽' },
   { v: 'protocole_detresse', l: 'Protocole de détresse', icon: '🚨' },
+  { v: 'rapport_medical_envoye', l: 'Rapport médical envoyé', icon: '📄' },
   { v: 'helpdesk_nouveau', l: 'Nouveau bug ou suggestion', icon: '🛠️' },
   { v: 'dispo_retiree', l: 'Disponibilité retirée', icon: '📆' },
   { v: 'echeance_staff', l: 'Sélection médicale d’un volontaire', icon: '📋' },

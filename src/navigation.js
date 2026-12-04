@@ -60,6 +60,7 @@ export const DEPARTEMENTS = [
       { key: 'actualites_edition', to: '/app/it/actualites', label: 'Rédaction des actualités', icon: '📰', desc: 'Écrire, dater, publier' },
       { key: 'statistiques', to: '/app/it/statistiques', label: 'Statistiques', icon: '📊', desc: 'Tous les souhaits, graphiques et export Excel' },
       { key: 'modules_menu', to: '/app/it/onglets', label: 'Onglets & mises à jour', icon: '🚧', desc: 'Activer ou couper un onglet pendant une mise à jour' },
+      { key: 'connectes', to: '/app/it/connectes', label: 'Connectés', icon: '🟢', desc: 'Qui est connecté à l’application en temps réel' },
     ],
   },
   {
@@ -89,7 +90,7 @@ export function moduleAutorise(key, auth) {
   if (key === 'fiches' || key === 'candidatures_volontariat') return auth.peutGererFiches()
   if (key === 'admin' || key === 'organigramme_edition' || key === 'config_souhaits' || key === 'statistiques') return auth.peutGererApp()
   if (key === 'acces_blocages') return auth.peutBloquerAcces?.()
-  if (key === 'modules_menu') return auth.peutGererHelpdesk?.()
+  if (key === 'modules_menu' || key === 'connectes') return auth.peutGererHelpdesk?.()
   if (key === 'personnalisation') return auth.peutPersonnaliser()
   if (key === 'helpdesk' || key === 'activites_secours') return auth.can('staff')
   if (key === 'conventions_dps') {
@@ -120,6 +121,14 @@ export function doitVoirMaintenance(key, auth) {
   if (!cle || !auth?.moduleEnMaintenance?.(cle)) return false
   if (auth.peutGererHelpdesk?.()) return false
   return true
+}
+
+/**
+ * Site officiel (app.heartsangels.be) coupé depuis la bêta.
+ * La bêta n’est jamais bloquée. Sur la prod, déverrouillage via PIN informatique.
+ */
+export function doitVoirMaintenanceSiteProd(auth) {
+  return !!auth?.moduleEnMaintenance?.('site_prod')
 }
 
 export function cheminDepartement(departement) {

@@ -5,6 +5,8 @@ import { Route, Navigate } from 'react-router-dom'
 import { RequireStaff, RequirePartenaire, RequireAcces } from '@/components/Protected'
 import Layout from '@/components/Layout'
 import { RoutesAvecFondu } from '@/components/Fondu'
+import GardeSiteProd from '@/components/GardeSiteProd'
+import GardeAccesBeta from '@/components/GardeAccesBeta'
 
 const Login = lazy(() => import('@/pages/Login'))
 const MotDePasseOublie = lazy(() => import('@/pages/MotDePasseOublie'))
@@ -37,6 +39,7 @@ const Statistiques = lazy(() => import('@/modules/it/Statistiques'))
 const Helpdesk = lazy(() => import('@/modules/it/Helpdesk'))
 const Personnalisation = lazy(() => import('@/modules/it/Personnalisation'))
 const ModulesMenu = lazy(() => import('@/modules/it/ModulesMenu'))
+const Connectes = lazy(() => import('@/modules/it/Connectes'))
 const ActivitesSecours = lazy(() => import('@/modules/secours/ActivitesSecours'))
 const FicheActivite = lazy(() => import('@/modules/secours/FicheActivite'))
 const ConventionsDps = lazy(() => import('@/modules/secours/ConventionsDps'))
@@ -52,6 +55,8 @@ function EcranChargement() {
 export default function App() {
   return (
     <Suspense fallback={<EcranChargement />}>
+      <GardeSiteProd>
+      <GardeAccesBeta>
       <RoutesAvecFondu>
         <Route path="/login" element={<Login />} />
         <Route path="/login/partenaire" element={<Login />} />
@@ -82,6 +87,7 @@ export default function App() {
           <Route path="it/helpdesk" element={<RequireAcces feature="helpdesk"><Helpdesk /></RequireAcces>} />
           <Route path="it/personnalisation" element={<RequireAcces feature="personnalisation"><Personnalisation /></RequireAcces>} />
           <Route path="it/onglets" element={<RequireAcces feature="modules_menu"><ModulesMenu /></RequireAcces>} />
+          <Route path="it/connectes" element={<RequireAcces feature="connectes"><Connectes /></RequireAcces>} />
           <Route path="it/statistiques" element={<RequireAcces feature="statistiques"><Statistiques /></RequireAcces>} />
           <Route path="statistiques" element={<Navigate to="/app/it/statistiques" replace />} />
           <Route path="evenements/nouveau" element={<RequireAcces feature="evenements"><EvenementsInternes /></RequireAcces>} />
@@ -111,6 +117,8 @@ export default function App() {
 
         <Route path="*" element={<Navigate to="/app" replace />} />
       </RoutesAvecFondu>
+      </GardeAccesBeta>
+      </GardeSiteProd>
     </Suspense>
   )
 }

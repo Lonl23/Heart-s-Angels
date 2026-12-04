@@ -12,6 +12,7 @@ import {
 } from './bilanFiche'
 import { TYPES_NOTIF, prefsDepuisFiche } from '@/lib/notifications'
 import { FormPinFiche } from '@/components/PinArchive'
+import { FormPinSiteProdFiche } from '@/components/PinSiteProd'
 import { ReglageDeuxFacteurs } from '@/components/DeuxFacteurs'
 
 const vide = {
@@ -27,24 +28,33 @@ const vide = {
 }
 
 export default function FicheVolontaire({ userId, onBack }) {
-  const { user, profile: moi, role: monRole, reload, peutGererFiches, peutOuvrirArchives, peutReglerNotifications } = useAuth()
+  const {
+    user, profile: moi, role: monRole, reload, peutGererFiches, peutOuvrirArchives,
+    peutReglerNotifications, peutGererHelpdesk, peutGererApp,
+  } = useAuth()
   const peutAlignerTypeRole = peutGererFiches()
   const uid = userId || user?.id
   const gestionQualif = peutGererFiches()   // type + qualifications
   const gestionRoles = peutGererFiches()    // rôles ASBL : accès total ou coord. bénévoles
   const peutChangerRoleCompte = ['admin', 'president'].includes(monRole)
+  const peutReglerAccesBeta = !!(peutGererHelpdesk?.() || peutGererApp?.())
   const maFiche = uid === user?.id
   // Sans accès aux autres fiches : seulement ses coordonnées. Le reste est au staff.
   const seulementCoordonnees = maFiche && !gestionQualif
   const pinEligible = maFiche && peutOuvrirArchives()
+  const pinSiteEligible = maFiche && peutGererHelpdesk?.()
   const prefsNotif = maFiche && peutReglerNotifications()
   const [prof, setProf] = useState(null)
   const [f, setF] = useState(vide)
   const [saving, setSaving] = useState(false)
   const [msg, setMsg] = useState(null)
+  const [savingBeta, setSavingBeta] = useState(false)
   const [aPin, setAPin] = useState(false)
   const [pinMsg, setPinMsg] = useState(null)
   const [savingPin, setSavingPin] = useState(false)
+  const [aPinSite, setAPinSite] = useState(false)
+  const [pinSiteMsg, setPinSiteMsg] = useState(null)
+  const [savingPinSite, setSavingPinSite] = useState(false)
   const [roleParticulier, setRoleParticulier] = useState(false)
   const [equipeOuverte, setEquipeOuverte] = useState(null)
   const [onglet, setOnglet] = useState('info')
@@ -73,7 +83,7 @@ export default function FicheVolontaire({ userId, onBack }) {
   }
 
   useEffect(() => { (async () => {
-    const { data } = await supabase.from('profiles').select('id,prenom,nom,email,role,fiche').eq('id', uid).single()
+    const { data } = await supabase.from('profiles').select('id,prenom,nom,email,role,fiche,acces_beta').eq('id', uid).single()
     setProf(data)
     const permisCharge = { ...vide.permis, ...((data?.fiche||{}).permis||{}) }
     setF({ ...vide, ...(data?.fiche || {}),
@@ -92,6 +102,8 @@ export default function FicheVolontaire({ userId, onBack }) {
     if (uid === user?.id) {
       const { data: pin } = await supabase.rpc('mon_pin_archive_defini')
       setAPin(!!pin)
+      const { data: pinSite } = await supabase.rpc('mon_pin_site_prod_defini')
+      setAPinSite(!!pinSite)
     }
   })() }, [uid, user?.id])
 
@@ -269,6 +281,46 @@ export default function FicheVolontaire({ userId, onBack }) {
     setAPin(true)
     setPinMsg({ t: 'Code enregistré. Il n’est pas affiché ensuite, seul vous le connaissez.', ok: true })
     return true
+  }
+
+  async function sauverPinSite({ pin, ancien }) {
+    setSavingPinSite(true)
+    setPinSiteMsg(null)
+    const { data, error } = await supabase.rpc('definir_pin_site_prod', { p_pin: pin, p_ancien: ancien || null })
+    setSavingPinSite(false)
+    if (error) { setPinSiteMsg({ t: error.message, ok: false }); return false }
+    if (data?.ok === false) { setPinSiteMsg({ t: data.error || 'Impossible d’enregistrer le code.', ok: false }); return false }
+    setAPinSite(true)
+    setPinSiteMsg({ t: 'PIN informatique enregistré. Il déverrouille le site officiel en maintenance.', ok: true })
+    return true
+  }
+
+  async function basculerAccesBeta() {
+    if (!peutReglerAccesBeta || !prof?.id) return
+    const next = !prof.acces_beta
+    setSavingBeta(true)
+    const { data, error } = await supabase.rpc('definir_acces_beta', {
+      p_user: prof.id,
+      p_acces: next,
+    })
+    setSavingBeta(false)
+    if (error) {
+      setMsg({ t: error.message, ok: false })
+      return
+    }
+    if (data?.ok === false) {
+      setMsg({ t: data.error || 'Impossible de modifier l’accès bêta.', ok: false })
+      return
+    }
+    setProf(p => (p ? { ...p, acces_beta: next } : p))
+    setMsg({
+      t: next
+        ? 'Accès à la bêta accordé pour cette personne.'
+        : 'Accès à la bêta retiré pour cette personne.',
+      ok: true,
+    })
+    setTimeout(() => setMsg(null), 3000)
+    if (maFiche) reload?.()
   }
 
   if (!prof) return <Page title="Fiche volontaire"><p style={{ color:'var(--text-muted)' }}>Chargement…</p></Page>
@@ -525,6 +577,24 @@ export default function FicheVolontaire({ userId, onBack }) {
       </Card>
       )}
 
+      {onglet === 'compte' && peutReglerAccesBeta && (
+        <Card style={{ marginBottom:14 }}>
+          <Sec>Accès version bêta</Sec>
+          <div style={{ fontSize:12.5, color:'var(--text-muted)', marginBottom:10, lineHeight:1.45 }}>
+            Sans cette autorisation, la personne ne peut pas utiliser appbetaapp.heartsangels.be.
+            Le site officiel reste accessible selon les règles habituelles.
+          </div>
+          <Toggle
+            label={prof.acces_beta ? 'Accès bêta autorisé' : 'Accès bêta refusé'}
+            on={!!prof.acces_beta}
+            onClick={() => { if (!savingBeta) basculerAccesBeta() }}
+          />
+          {savingBeta && (
+            <div style={{ fontSize:12.5, color:'var(--text-muted)', marginTop:8 }}>Enregistrement…</div>
+          )}
+        </Card>
+      )}
+
       {onglet === 'competence' && gestionQualif && (
       <Card style={{ marginBottom:14 }}>
         <Sec>Type de bénévole & qualifications</Sec>
@@ -617,6 +687,18 @@ export default function FicheVolontaire({ userId, onBack }) {
         <Card style={{ marginBottom:14 }}>
           <Sec>Code d’ouverture des dossiers verrouillés</Sec>
           <FormPinFiche aPin={aPin} onSauver={sauverPin} saving={savingPin} msg={pinMsg} />
+        </Card>
+      )}
+
+      {onglet === 'compte' && pinSiteEligible && (
+        <Card style={{ marginBottom:14 }}>
+          <Sec>PIN informatique — site officiel</Sec>
+          <FormPinSiteProdFiche
+            aPin={aPinSite}
+            onSauver={sauverPinSite}
+            saving={savingPinSite}
+            msg={pinSiteMsg}
+          />
         </Card>
       )}
 

@@ -11,9 +11,11 @@ function Splash({ text }) {
 
 // Réservé au personnel interne
 export function RequireStaff({ children }) {
-  const { session, loading, can, profile } = useAuth()
+  const auth = useAuth()
+  const { session, loading, can, profile } = auth
   const loc = useLocation()
   // Déjà identifié : ne jamais démonter Layout (rafraîchissement de jeton / onglet).
+  // Coupe site_prod : uniquement via GardeSiteProd (App.jsx) — évite un 2e bypass PIN.
   if (profile && session && can('staff')) {
     if (profile.doit_changer_mdp) return <ChangePassword />
     return <PorteDeuxFacteurs>{children}</PorteDeuxFacteurs>
@@ -51,8 +53,11 @@ export function RequireAcces({ feature, children }) {
 
 // Réservé aux partenaires
 export function RequirePartenaire({ children }) {
-  const { session, loading, can, profile } = useAuth()
-  if (profile && session && can('partenaire')) return <PorteDeuxFacteurs>{children}</PorteDeuxFacteurs>
+  const auth = useAuth()
+  const { session, loading, can, profile } = auth
+  if (profile && session && can('partenaire')) {
+    return <PorteDeuxFacteurs>{children}</PorteDeuxFacteurs>
+  }
   if (loading || (session && !profile)) return <Splash text="Chargement…" />
   if (!session) return <Navigate to="/login/partenaire" replace />
   if (profile?.role === 'partenaire') return <Navigate to="/login/partenaire" replace />
