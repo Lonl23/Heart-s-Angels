@@ -86,6 +86,12 @@ export const DEPARTEMENTS = [
 
 export function moduleAutorise(key, auth) {
   if (!auth?.can?.('staff')) return false
+  // Accès total (présidence / informatique / admin ASBL) : tout le menu.
+  // « Ma fiche » reste masquée si les fiches volontaires sont déjà ouvertes.
+  if (auth.accesTotal?.()) {
+    if (key === 'ma_fiche') return !auth.peutGererFiches?.()
+    return true
+  }
   if (key === 'ma_fiche') return auth.can('staff') && !auth.peutGererFiches()
   if (key === 'fiches' || key === 'candidatures_volontariat') return auth.peutGererFiches()
   if (key === 'admin' || key === 'organigramme_edition' || key === 'config_souhaits' || key === 'statistiques') return auth.peutGererApp()
@@ -97,7 +103,10 @@ export function moduleAutorise(key, auth) {
     if (!auth.can('staff')) return false
     if (auth.profile?.role === 'admin') return true
     const roles = auth.profile?.fiche?.roles_asbl || []
-    return roles.some(r => ['resp_dps', 'resp_dps_adjoint'].includes(r))
+    return roles.some(r => [
+      'resp_dps', 'resp_dps_adjoint',
+      'resp_informatique', 'resp_informatique_adjoint',
+    ].includes(r))
   }
   if (key === 'actualites') return true
   if (key === 'actualites_edition') return auth.peutPublierActualites()

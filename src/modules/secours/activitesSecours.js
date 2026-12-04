@@ -71,8 +71,11 @@ export function estAdjointDpsProfil(profile) {
 }
 
 export function estGestionnaireDpsProfil(profile) {
-  return estResponsableDpsProfil(profile) || estAdjointDpsProfil(profile)
-    || profile?.role === 'admin'
+  if (estResponsableDpsProfil(profile) || estAdjointDpsProfil(profile)) return true
+  if (profile?.role === 'admin') return true
+  const roles = profile?.fiche?.roles_asbl || []
+  // Informatique : voir / préparer l’ensemble du module secours.
+  return roles.some(r => ['resp_informatique', 'resp_informatique_adjoint'].includes(r))
 }
 
 /**
