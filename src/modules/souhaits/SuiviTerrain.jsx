@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { supabase } from '@/lib/supabase'
 import { Card, Btn, Loading, Flash, Pill } from '@/components/ui'
 import { STATUTS, stInfo } from './statuts'
@@ -23,10 +23,10 @@ function TrackerBloc({ v, live, pajErr }) {
   const t = live || v?.tracker || {}
   const id = t.device_id || t.id || v?.tracker_id || v?.paj_device_id || ''
   const vitesse = t.speed ?? t.vitesse_kmh ?? v?.tracker_vitesse
-  const lat = t.lat ?? v?.tracker_lat
-  const lng = t.lng ?? v?.tracker_lng
-  const maj = t.at || t.maj_at || v?.tracker_maj_at
-  const batterie = t.battery
+  const lat = t.lat ?? v?.tracker_lat ?? v?.paj_last_lat
+  const lng = t.lng ?? v?.tracker_lng ?? v?.paj_last_lng
+  const maj = t.at || t.maj_at || v?.tracker_maj_at || v?.paj_last_at
+  const batterie = t.battery ?? v?.paj_last_battery
   const maps = t.maps || ((lat != null && lng != null) ? `https://www.google.com/maps?q=${lat},${lng}` : null)
 
   if (pajErr?.code === 'no_paj_config') {
@@ -47,7 +47,7 @@ function TrackerBloc({ v, live, pajErr }) {
     <div style={{ fontSize: 13, color: 'var(--text-2)', marginTop: 6 }}>
       <div>
         <strong>PAJ GPS</strong>
-        {t.name ? ` · ${t.name}` : ''}
+        {t.name || v?.paj_device_name ? ` · ${t.name || v.paj_device_name}` : ''}
         {id ? ` · #${id}` : ''}
       </div>
       <div>
@@ -71,23 +71,19 @@ function TrackerBloc({ v, live, pajErr }) {
 export default function SuiviTerrain() {
   const nav = useNavigate()
   const [rows, setRows] = useState(null)
+  const [parc, setParc] = useState(null)
   const [err, setErr] = useState(null)
   const [trackByPlaque, setTrackByPlaque] = useState({})
   const [pajErr, setPajErr] = useState(null)
   const [pajBusy, setPajBusy] = useState(false)
 
-  async function loadTracking(souhaits) {
-    const plaques = []
-    for (const s of souhaits || []) {
-      for (const v of (s.mission?.vecteurs || [])) {
-        if (v.plaque) plaques.push(v.plaque)
-      }
-    }
-    if (!plaques.length) { setTrackByPlaque({}); return }
+  async function loadTracking(plaques) {
+    const list = [...new Set((plaques || []).filter(Boolean))]
+    if (!list.length) { setTrackByPlaque({}); return }
     setPajBusy(true)
     setPajErr(null)
     try {
-      const data = await pajPositions([...new Set(plaques)])
+      const data = await pajPositions(list)
       const map = {}
       for (const t of data.trackers || []) {
         if (t.plaque) map[String(t.plaque).toUpperCase()] = t
@@ -103,14 +99,31 @@ export default function SuiviTerrain() {
 
   async function load() {
     setErr(null)
-    const { data, error } = await supabase.from('souhaits')
-      .select('id, statut, beneficiaire_prenom, beneficiaire_nom, date_souhaitee, date_fin, mission, fictif')
-      .in('statut', STATUTS_SUIVI)
-      .order('date_souhaitee', { ascending: true })
-    if (error) { setErr(error.message); setRows([]); return }
-    const list = (data || []).filter(s => !s.fictif && !s.mission?.demo_cle)
+    const [souhaitsRes, parcRes] = await Promise.all([
+      supabase.from('souhaits')
+        .select('id, statut, beneficiaire_prenom, beneficiaire_nom, date_souhaitee, date_fin, mission, fictif')
+        .in('statut', STATUTS_SUIVI)
+        .order('date_souhaitee', { ascending: true }),
+      supabase.from('plaques_vehicules')
+        .select('id,plaque,libelle,actif,paj_device_id,paj_device_name,paj_last_lat,paj_last_lng,paj_last_speed,paj_last_at,paj_last_battery')
+        .not('paj_device_id', 'is', null)
+        .order('plaque'),
+    ])
+    if (souhaitsRes.error) { setErr(souhaitsRes.error.message); setRows([]); return }
+    const list = (souhaitsRes.data || []).filter(s => !s.fictif && !s.mission?.demo_cle)
     setRows(list)
-    loadTracking(list)
+    setParc(parcRes.error ? [] : (parcRes.data || []))
+
+    const plaques = []
+    for (const s of list) {
+      for (const v of (s.mission?.vecteurs || [])) {
+        if (v.plaque) plaques.push(v.plaque)
+      }
+    }
+    for (const v of (parcRes.data || [])) {
+      if (v.plaque) plaques.push(v.plaque)
+    }
+    loadTracking(plaques)
   }
 
   useEffect(() => {
@@ -122,21 +135,63 @@ export default function SuiviTerrain() {
   if (rows == null) return <div style={{ padding: 16 }}><Loading /></div>
   if (err) return <div style={{ padding: 16 }}><Flash kind="err">{err}</Flash></div>
 
+  const parcLie = parc || []
+
   return (
     <div className="ha-page-scroll" style={{ padding: '8px 0 40px' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap', alignItems: 'center', marginBottom: 12 }}>
         <p style={{ margin: 0, fontSize: 13.5, color: 'var(--text-muted)', flex: 1 }}>
-          Souhaits prêts ou en cours : kilométrages, carburant, et tracking PAJ GPS du véhicule.
+          Tracking PAJ GPS des véhicules liés, puis kilométrages / carburant des souhaits prêts ou en cours.
           {pajBusy ? ' · Actualisation tracker…' : ''}
         </p>
         <Btn kind="soft" onClick={load} disabled={pajBusy}>Actualiser</Btn>
       </div>
-      {pajErr?.code === 'no_paj_config' && (
-        <Flash kind="warn">Compte PAJ GPS à configurer (Vault ha_paj_email + ha_paj_password), puis lier chaque boîtier à une plaque dans Flotte.</Flash>
-      )}
+
+      <Card style={{ marginBottom: 14, borderColor: 'rgba(27,176,206,.45)' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap', alignItems: 'flex-start' }}>
+          <div>
+            <div style={{ fontWeight: 750, color: 'var(--heading)', fontSize: '1.05rem' }}>Parc trackers PAJ GPS</div>
+            <div style={{ fontSize: 13, color: 'var(--text-muted)', marginTop: 2 }}>
+              Véhicules avec un boîtier lié dans Flotte.
+            </div>
+          </div>
+          <Link to="/app/flotte"><Btn kind="soft">Ouvrir la flotte ›</Btn></Link>
+        </div>
+        {pajErr?.code === 'no_paj_config' && (
+          <Flash kind="warn">
+            Compte PAJ GPS à configurer (Vault ha_paj_email + ha_paj_password). Les liens boîtier ↔ plaque restent visibles ci-dessous.
+          </Flash>
+        )}
+        {pajErr && pajErr.code !== 'no_paj_config' && (
+          <Flash kind="err">{pajErr.message}</Flash>
+        )}
+        {parc === null ? <Loading /> : parcLie.length === 0 ? (
+          <div style={{ fontSize: 14, color: 'var(--text-muted)', marginTop: 10 }}>
+            Aucun boîtier lié pour l’instant. Allez dans <strong>Flotte</strong>, ouvrez un véhicule, section <strong>Tracking PAJ GPS</strong>.
+          </div>
+        ) : (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: 10 }}>
+            {parcLie.map(v => (
+              <div key={v.id} style={{ paddingTop: 10, borderTop: '1px solid var(--border)' }}>
+                <div style={{ fontWeight: 600, color: 'var(--heading)' }}>
+                  {v.plaque}{v.libelle ? ` · ${v.libelle}` : ''}
+                  {v.actif === false ? ' · inactif' : ''}
+                </div>
+                <TrackerBloc
+                  v={v}
+                  live={v.plaque ? trackByPlaque[String(v.plaque).toUpperCase()] : null}
+                  pajErr={pajErr?.code === 'no_paj_config' ? null : pajErr}
+                />
+              </div>
+            ))}
+          </div>
+        )}
+      </Card>
+
+      <div style={{ fontWeight: 700, color: 'var(--heading)', margin: '8px 0 10px' }}>Souhaits sur le terrain</div>
       {rows.length === 0 && (
         <Card>
-          <div style={{ fontSize: 14, color: 'var(--text-muted)' }}>Aucun souhait en cours pour le moment.</div>
+          <div style={{ fontSize: 14, color: 'var(--text-muted)' }}>Aucun souhait prêt ou en cours pour le moment.</div>
         </Card>
       )}
       <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>

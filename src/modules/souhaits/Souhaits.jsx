@@ -185,7 +185,7 @@ export default function Souhaits() {
       <Tabs value={tab} onChange={setTab} items={[
         { v:'souhaits', l:'Tableau des souhaits' },
         { v:'demandes', l:'Demandes reçues', badge: nbDemandes },
-        ...(gerer ? [{ v: 'suivi', l: 'Suivi terrain' }] : []),
+        ...(gerer ? [{ v: 'suivi', l: 'Suivi terrain / PAJ' }] : []),
       ]} />
       {tab === 'souhaits' ? <Kanban onOpen={ouvrirSouhait} userId={profile?.id} />
         : tab === 'suivi' && gerer ? <SuiviTerrain />
