@@ -28,7 +28,7 @@ function baseSession() {
       checks: {},
       photos: {},
       releves: { km_depart: 12540, essence_depart: 45 },
-      plaque: '1-ABC-234',
+      plaque: '2 BNZ 474',
     },
   }
 }
@@ -98,7 +98,7 @@ function maMissionPayload() {
       id: VECTEUR_ID,
       type_transport: 'Ambulance',
       nom: '',
-      plaque: sess.etat?.plaque || '1-ABC-234',
+      plaque: sess.etat?.plaque || '2 BNZ 474',
       ...(sess.etat?.releves || {}),
     },
     photos: sess.etat?.photos || {},
@@ -195,7 +195,7 @@ function builder(table) {
       } else if (table === 'souhait_contacts_extra') {
         data = CONTACTS_EXTRA.filter(c => !state.filters.souhait_id || c.souhait_id === state.filters.souhait_id)
       } else if (table === 'plaques_vehicules') {
-        data = [{ plaque: '1-ABC-234', libelle: 'Ambulance démo' }]
+        data = [{ plaque: '2 BNZ 474', libelle: 'Ambulance Ford Transit démo' }]
       } else if (table === 'profiles') {
         data = DEMO_PROFILE
       } else {
@@ -363,7 +363,16 @@ async function rpc(name, args = {}) {
     return ok({ ok: true })
   }
   if (name === 'dernier_km_vehicule') return ok({ ok: true, km: 12540 })
-  if (name === 'lire_carrosserie_vehicule') return ok({ ok: true, zones: {} })
+  if (name === 'lire_carrosserie_vehicule') {
+    return ok({
+      ok: true,
+      marks: [
+        { id: 'cg-1', vue: 'gauche', zoneId: 'porte-coulissante', zoneLabel: 'Porte coulissante', x: 0.53, y: 0.48 },
+        { id: 'av-1', vue: 'avant', zoneId: 'pare-chocs-avant', zoneLabel: 'Pare-chocs avant', x: 0.49, y: 0.73 },
+        { id: 'ar-1', vue: 'arriere', zoneId: 'porte-droite-arriere', zoneLabel: 'Porte arrière droite', x: 0.63, y: 0.43 },
+      ],
+    })
+  }
   if (name === 'sauver_carrosserie_vehicule') return ok({ ok: true })
   if (name === 'maj_plaque_vecteur') {
     patchEtat((etat) => { etat.plaque = args.p_plaque })

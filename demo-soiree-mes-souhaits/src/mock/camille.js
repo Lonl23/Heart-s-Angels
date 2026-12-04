@@ -131,7 +131,7 @@ export const CAMILLE_MISSION = {
   vecteurs: [{
     id: 'a1e0d000-0000-4000-8000-000000000001',
     nom: '',
-    plaque: '',
+    plaque: '2 BNZ 474',
     type_transport: 'Ambulance',
     roles_requis: ['ambulancier', 'infirmier'],
     externes: [
