@@ -75,8 +75,7 @@ const CSS = `
   }
   .ogm-box .lbl { font-size: 9pt; color: ${ORANGE}; font-weight: 700; letter-spacing: .3px; }
   .ogm-box .num {
-    font-family: 'Courier New', Courier, monospace;
-    font-size: 16pt; font-weight: 700; letter-spacing: 1px; margin-top: 1mm;
+    font-size: 12pt; font-weight: 700; margin-top: 1mm;
   }
   .legal-sig {
     font-size: 8.5pt; font-style: italic; text-align: center; margin: 3mm 0 2mm;
