@@ -104,7 +104,7 @@ function nid() {
 export function dotationVide() {
   return {
     vetements: [],
-    badge_nominatif: { recu: false, date_remise: '', numero: '', notes: '' },
+    badge_nominatif: { recu: false },
     badges_institution: [],
   }
 }
@@ -125,9 +125,6 @@ export function dotationNormalisee(raw) {
       : [],
     badge_nominatif: {
       recu: !!badge.recu,
-      date_remise: badge.date_remise || '',
-      numero: badge.numero || '',
-      notes: badge.notes || '',
     },
     badges_institution: Array.isArray(d.badges_institution)
       ? d.badges_institution.map(b => ({

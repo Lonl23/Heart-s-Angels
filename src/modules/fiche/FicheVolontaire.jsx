@@ -1090,33 +1090,12 @@ function DotationRh({ f, set, peutEcrire }) {
       <Card style={{ marginBottom: 0 }}>
         <Sec>Badge nominatif ASBL</Sec>
         <Toggle
-          label="Badge nominatif remis"
+          label={dotation.badge_nominatif.recu ? 'Reçu' : 'Pas encore reçu'}
           on={!!dotation.badge_nominatif.recu}
           onClick={() => peutEcrire && majDotation({
-            badge_nominatif: { ...dotation.badge_nominatif, recu: !dotation.badge_nominatif.recu },
+            badge_nominatif: { recu: !dotation.badge_nominatif.recu },
           })}
         />
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(180px,1fr))', gap: '0 16px', marginTop: 10 }}>
-          <F
-            label="N° / référence"
-            value={dotation.badge_nominatif.numero || ''}
-            set={v => majDotation({ badge_nominatif: { ...dotation.badge_nominatif, numero: v } })}
-            disabled={!peutEcrire}
-          />
-          <F
-            label="Date de remise"
-            type="date"
-            value={dotation.badge_nominatif.date_remise || ''}
-            set={v => majDotation({ badge_nominatif: { ...dotation.badge_nominatif, date_remise: v } })}
-            disabled={!peutEcrire}
-          />
-          <F
-            label="Notes"
-            value={dotation.badge_nominatif.notes || ''}
-            set={v => majDotation({ badge_nominatif: { ...dotation.badge_nominatif, notes: v } })}
-            disabled={!peutEcrire}
-          />
-        </div>
       </Card>
 
       <Card style={{ marginBottom: 0 }}>
