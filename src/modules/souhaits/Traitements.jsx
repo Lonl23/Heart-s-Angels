@@ -106,7 +106,25 @@ export default function Traitements({ souhaitId, readOnly = false }) {
     setMsg(null)
     try {
       await uploadDocSejour(souhaitId, 'feuille-traitements', file).catch(() => null)
-      const data = await analyserDocumentMedical(file, 'traitements', { forcerGemini: true })
+      // Gemini d’abord (scans) ; si la clé serveur est HS, repli analyse locale PDF texte.
+      let data
+      try {
+        data = await analyserDocumentMedical(file, 'traitements', { forcerGemini: true })
+      } catch (e) {
+        if (e?.code === 'bad_gemini_key' || /clé gemini|api key not valid/i.test(e?.message || '')) {
+          try {
+            data = await analyserDocumentMedical(file, 'traitements')
+            setMsg({
+              ok: false,
+              t: 'IA indisponible (clé Gemini serveur invalide). Repli sur l’analyse locale du PDF — revérifiez bien chaque ligne.',
+            })
+          } catch {
+            throw e
+          }
+        } else {
+          throw e
+        }
+      }
       const rows = medicamentsDepuisAnalyse(data)
       if (!rows.length) {
         setMsg({ ok: false, t: 'Aucune ligne détectée. Encodez à la main ou réessayez avec une photo plus nette.' })

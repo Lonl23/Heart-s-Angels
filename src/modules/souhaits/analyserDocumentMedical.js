@@ -284,7 +284,11 @@ export async function analyserDocumentGemini(file, mode = 'protocole_detresse') 
   })
   const payload = await res.json().catch(() => ({}))
   if (!res.ok || !payload?.ok) {
-    const err = new Error(payload?.error || payload?.message || 'Analyse IA impossible.')
+    const raw = payload?.error || payload?.message || 'Analyse IA impossible.'
+    const msg = /api key not valid|invalid api key|bad_gemini_key/i.test(String(raw) + String(payload?.code || ''))
+      ? 'Clé Gemini invalide côté serveur. Demandez à l’IT de vérifier le Vault ha_gemini_api_key.'
+      : raw
+    const err = new Error(msg)
     err.code = payload?.code || 'gemini_error'
     throw err
   }
