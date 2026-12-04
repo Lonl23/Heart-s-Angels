@@ -107,6 +107,12 @@ export default function ModulesMenu() {
               sans le PIN informatique (7 chiffres, défini dans votre profil). La bêta n’est pas coupée.
               {surProd ? ' Vous êtes actuellement sur le site officiel.' : ' Vous êtes sur la bêta.'}
             </p>
+            {!surProd && (
+              <p style={{ margin: '8px 0 0', fontSize: 13, color: '#8A6116', lineHeight: 1.45 }}>
+                Important : déployez aussi ce build sur <strong>app.heartsangels.be</strong>.
+                Une ancienne version de la prod ignore l’interrupteur (rien ne change côté visiteurs).
+              </p>
+            )}
             {!siteOuvert && (
               <textarea
                 value={brouillon[CLE_MAINTENANCE_SITE_PROD] ?? ''}
