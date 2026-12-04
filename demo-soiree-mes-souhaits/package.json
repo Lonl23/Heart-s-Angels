@@ -1,10 +1,21 @@
 {
   "name": "demo-soiree-mes-souhaits",
   "private": true,
-  "version": "1.0.0",
-  "description": "Mini-app autonome Mes souhaits pour soirée de présentation (hors app Heart's Angels)",
+  "version": "2.0.0",
+  "type": "module",
+  "description": "Démo soirée Mes souhaits — UI fidèle Camille (hors app Heart's Angels)",
   "scripts": {
-    "start": "python3 -m http.server 4177 --bind 127.0.0.1",
-    "build": "rm -rf public && mkdir -p public/affiche && cp index.html public/ && cp affiche/index.html public/affiche/"
+    "dev": "vite",
+    "build": "vite build && mkdir -p public/affiche && cp affiche/index.html public/affiche/",
+    "preview": "vite preview --host 127.0.0.1 --port 4177"
+  },
+  "dependencies": {
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "react-router-dom": "^6.26.2"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^4.3.1",
+    "vite": "^5.4.8"
   }
 }

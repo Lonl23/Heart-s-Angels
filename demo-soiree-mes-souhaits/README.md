@@ -1,20 +1,11 @@
-# Démo soirée — Mes souhaits
+# Démo soirée — Mes souhaits (Camille)
 
-Mini-application **indépendante** (HTML/JS) pour faire scanner un QR pendant une soirée de présentation.
+Mini-app **autonome** qui réutilise les écrans réels de l’application Heart’s Angels
+(`MesMissions` → `MenuMission` → récap / rapport médical / contacts / terrain)
+avec le souhait de formation **Camille**, sans compte ni serveur.
 
-- Aucun compte / mot de passe
-- Aucune connexion à `app.heartsangels.be` ni à la bêta
-- Progression uniquement en `localStorage` sur le téléphone
+- Progression : `localStorage` sur chaque téléphone (aucune sync).
+- Build : `npm install && npm run build` → dossier `public/` (hébergement Cursor / static).
+- Affiche QR : `/affiche/`
 
-## Lancer en local
-
-```bash
-cd demo-soiree-mes-souhaits
-python3 -m http.server 4177 --bind 127.0.0.1
-```
-
-Ouvrir http://127.0.0.1:4177/
-
-## Affiche QR
-
-Ouvrir `/#affiche` pour un plein écran imprimable / projectable.
+URL publiée : https://mes-souhaits-soiree.apps.grok.bot
