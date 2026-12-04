@@ -8,11 +8,15 @@ import PageMaintenance from '@/components/PageMaintenance'
 import { estSiteOfficielProd, MESSAGE_SITE_PROD_DEFAUT } from '@/lib/siteHote'
 import { siteProdDeverrouilleLocalement } from '@/lib/pinSiteProd'
 
+function siteProdBloque(auth) {
+  if (!estSiteOfficielProd()) return false
+  if (!doitVoirMaintenanceSiteProd(auth)) return false
+  if (siteProdDeverrouilleLocalement()) return false
+  return true
+}
+
 function EcranSiteProdFerme({ auth }) {
   const [, tick] = useState(0)
-  if (!estSiteOfficielProd()) return null
-  if (!doitVoirMaintenanceSiteProd(auth)) return null
-  if (siteProdDeverrouilleLocalement()) return null
   return (
     <PageMaintenance
       titre="Site officiel"
@@ -34,8 +38,7 @@ export function RequireStaff({ children }) {
   const loc = useLocation()
   // Déjà identifié : ne jamais démonter Layout (rafraîchissement de jeton / onglet).
   if (profile && session && can('staff')) {
-    const siteFerme = <EcranSiteProdFerme auth={auth} />
-    if (siteFerme) return siteFerme
+    if (siteProdBloque(auth)) return <EcranSiteProdFerme auth={auth} />
     if (profile.doit_changer_mdp) return <ChangePassword />
     return <PorteDeuxFacteurs>{children}</PorteDeuxFacteurs>
   }
@@ -75,8 +78,7 @@ export function RequirePartenaire({ children }) {
   const auth = useAuth()
   const { session, loading, can, profile } = auth
   if (profile && session && can('partenaire')) {
-    const siteFerme = <EcranSiteProdFerme auth={auth} />
-    if (siteFerme) return siteFerme
+    if (siteProdBloque(auth)) return <EcranSiteProdFerme auth={auth} />
     return <PorteDeuxFacteurs>{children}</PorteDeuxFacteurs>
   }
   if (loading || (session && !profile)) return <Splash text="Chargement…" />
