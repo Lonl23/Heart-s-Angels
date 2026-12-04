@@ -103,12 +103,17 @@ export default function CheckCarrosserie({
     }
   }
 
-  function toggleZone({ vue, zoneId, zoneLabel }) {
-    if (disabled || !zoneId) return
-    const key = `${vue}:${zoneId}`
-    const exist = marks.find(m => `${m.vue}:${m.zoneId}` === key)
-    if (exist) {
-      const next = marks.filter(m => `${m.vue}:${m.zoneId}` !== key)
+  function addMark({ vue, zoneId, zoneLabel, x, y }) {
+    if (disabled || !zoneId || x == null || y == null) return
+    // Clic très près d’une croix existante (même vue) → la retirer
+    const proche = marks.find(m => {
+      if (m.vue !== vue || m.x == null || m.y == null) return false
+      const dx = m.x - x
+      const dy = m.y - y
+      return (dx * dx + dy * dy) < (0.04 * 0.04)
+    })
+    if (proche && !proche.ancien) {
+      const next = marks.filter(m => m.id !== proche.id)
       setMarks(next)
       persist(next, true)
       return
@@ -118,6 +123,8 @@ export default function CheckCarrosserie({
       vue,
       zoneId,
       zoneLabel: zoneLabel || zoneId,
+      x,
+      y,
       endommage: true,
       at: new Date().toISOString(),
       moment,
@@ -127,6 +134,14 @@ export default function CheckCarrosserie({
     const next = [...marks, mk]
     setMarks(next)
     persist(next, true)
+  }
+
+  function undoLast() {
+    const idx = [...marks].map((m, i) => ({ m, i })).reverse().find(x => !x.m.ancien)?.i
+    if (idx == null) return
+    const next = marks.filter((_, i) => i !== idx)
+    setMarks(next)
+    persist(next, confirme)
   }
 
   async function confirmerSansDegat() {
@@ -162,11 +177,27 @@ export default function CheckCarrosserie({
   const nbNouveaux = endommages.filter(m => !m.ancien).length
   const nbAnciens = endommages.filter(m => m.ancien).length
 
+  // Une ligne par zone (plusieurs croix possibles)
+  const parZone = []
+  const seen = new Map()
+  for (const m of endommages) {
+    const key = `${m.vue}:${m.zoneId}`
+    if (!seen.has(key)) {
+      const row = { key, vue: m.vue, zoneId: m.zoneId, zoneLabel: m.zoneLabel, marks: [], photo: null, ancien: true }
+      seen.set(key, row)
+      parZone.push(row)
+    }
+    const row = seen.get(key)
+    row.marks.push(m)
+    if (!m.ancien) row.ancien = false
+    if (m.photo?.path && !row.photo) row.photo = m.photo
+  }
+
   return (
     <div>
       <div style={{ fontSize: 13.5, color: 'var(--text-muted)', marginBottom: 10, lineHeight: 1.45 }}>
-        Touchez une zone du schéma SVG pour la marquer endommagée (elle se colore). Retouchez pour annuler.
-        Photo optionnelle ci-dessous.
+        Touchez une zone du SVG : une <strong>croix</strong> se pose à l’endroit du clic, rattachée à cette zone.
+        Recliquez près d’une croix pour la retirer. Photo optionnelle par zone.
         {' '}Schéma : <strong>{schema.label}</strong>
         {plaque ? <> · {plaque}</> : null}
         {optionnel ? ' (formation : facultatif).' : '.'}
@@ -177,21 +208,23 @@ export default function CheckCarrosserie({
         <CarrosserieParSchema
           schemaId={schema.id}
           marks={marks}
-          onToggleZone={toggleZone}
+          onAddMark={addMark}
           disabled={disabled || saving}
         />
       )}
 
-      {endommages.length > 0 && (
+      {parZone.length > 0 && (
         <div style={{ marginTop: 14 }}>
           <div style={{ fontWeight: 700, color: 'var(--heading)', marginBottom: 8, fontSize: 14 }}>
-            Zones endommagées ({endommages.length})
+            Zones avec dégât ({parZone.length})
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-            {endommages.map(m => {
-              const titre = `${VUE_LABEL[m.vue] || m.vue || '—'} — ${m.zoneLabel || m.zoneId}`
+            {parZone.map(z => {
+              const titre = `${VUE_LABEL[z.vue] || z.vue || '—'} — ${z.zoneLabel || z.zoneId}`
+              const n = z.marks.length
+              const photoMark = z.marks.find(m => m.photo?.path) || z.marks[0]
               return (
-                <div key={m.id}
+                <div key={z.key}
                   style={{
                     display: 'flex', gap: 10, alignItems: 'flex-start', flexWrap: 'wrap',
                     padding: '10px 12px', border: '1px solid var(--border)', borderRadius: 10, background: '#fff',
@@ -200,14 +233,17 @@ export default function CheckCarrosserie({
                   <div style={{ flex: 1, minWidth: 140 }}>
                     <div style={{ fontWeight: 650, fontSize: 14, color: 'var(--text)' }}>
                       {titre}
-                      {m.ancien ? <span style={{ marginLeft: 6, fontSize: 12, color: '#8B1A2B' }}>déjà connu</span> : null}
+                      {z.ancien ? <span style={{ marginLeft: 6, fontSize: 12, color: '#8B1A2B' }}>déjà connu</span> : null}
+                    </div>
+                    <div style={{ fontSize: 12.5, color: 'var(--text-muted)', marginTop: 2 }}>
+                      {n} croix
                     </div>
                   </div>
-                  {m.photo?.path ? (
+                  {photoMark?.photo?.path ? (
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 4, alignItems: 'flex-start' }}>
-                      <PhotoThumb meta={m.photo} />
+                      <PhotoThumb meta={photoMark.photo} />
                       {!disabled && (
-                        <button type="button" onClick={() => retirerPhoto(m)}
+                        <button type="button" onClick={() => retirerPhoto(photoMark)}
                           style={{ background: 'none', border: 'none', color: 'var(--text-muted)', fontSize: 12.5, cursor: 'pointer', padding: 0 }}>
                           Retirer la photo
                         </button>
@@ -218,21 +254,21 @@ export default function CheckCarrosserie({
                       display: 'inline-flex', alignItems: 'center', gap: 6,
                       padding: '8px 12px', borderRadius: 8, border: '1.5px dashed var(--border)',
                       fontSize: 13, fontWeight: 600, color: 'var(--accent)', cursor: disabled ? 'default' : 'pointer',
-                      opacity: photoBusy === m.id ? 0.6 : 1,
+                      opacity: photoBusy === photoMark?.id ? 0.6 : 1,
                     }}>
                       <input
                         type="file"
                         accept="image/*"
                         capture="environment"
-                        disabled={disabled || !!photoBusy || !vecteurId}
+                        disabled={disabled || !!photoBusy || !vecteurId || !photoMark}
                         style={{ display: 'none' }}
                         onChange={e => {
                           const f = e.target.files?.[0]
                           e.target.value = ''
-                          if (f) photoZone(m, f)
+                          if (f && photoMark) photoZone(photoMark, f)
                         }}
                       />
-                      {photoBusy === m.id ? 'Envoi…' : '📷 Photo (optionnel)'}
+                      {photoBusy === photoMark?.id ? 'Envoi…' : '📷 Photo (optionnel)'}
                     </label>
                   )}
                 </div>
@@ -243,6 +279,9 @@ export default function CheckCarrosserie({
       )}
 
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 12, alignItems: 'center' }}>
+        <Btn kind="soft" disabled={disabled || saving || !marks.some(m => !m.ancien)} onClick={undoLast}>
+          Annuler la dernière croix
+        </Btn>
         {!confirme && (
           <Btn disabled={disabled || saving} onClick={confirmerSansDegat}>
             {endommages.length ? 'Valider le contrôle' : 'Aucun dégât — valider'}
@@ -251,8 +290,8 @@ export default function CheckCarrosserie({
         {confirme && (
           <span style={{ fontSize: 13, color: '#3B6D11', fontWeight: 600 }}>
             ✓ Contrôle {moment === 'retour' ? 'retour' : 'départ'} enregistré
-            {nbNouveaux ? ` · ${nbNouveaux} nouveau${nbNouveaux > 1 ? 'x' : ''}` : ''}
-            {nbAnciens ? ` · ${nbAnciens} déjà connu${nbAnciens > 1 ? 's' : ''}` : ''}
+            {nbNouveaux ? ` · ${nbNouveaux} croix` : ''}
+            {nbAnciens ? ` · dont anciennes` : ''}
           </span>
         )}
         {saving && <span style={{ fontSize: 12.5, color: 'var(--text-faint)' }}>Enregistrement…</span>}

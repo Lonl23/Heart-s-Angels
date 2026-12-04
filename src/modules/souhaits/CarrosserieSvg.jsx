@@ -1,5 +1,5 @@
 /**
- * Check carrosserie — SVG Ford Transit Custom fournis (zones .zone / data-zone déjà dedans).
+ * Check carrosserie — SVG Transit (zones .zone) + croix au point cliqué.
  */
 import { useEffect, useRef } from 'react'
 import svgGauche from '@/assets/carrosserie/cote-gauche.svg?raw'
@@ -14,7 +14,6 @@ const VUES = [
   { id: 'arriere', label: 'Arrière', raw: svgArriere },
 ]
 
-/** Préfixe les id / url(#…) pour éviter les collisions entre les 4 SVG sur la même page. */
 function namespaceSvg(raw, prefix) {
   let s = String(raw)
   const ids = [...s.matchAll(/\bid="([^"]+)"/g)].map(m => m[1])
@@ -24,35 +23,76 @@ function namespaceSvg(raw, prefix) {
     s = s.split(`id="${id}"`).join(`id="${ns}"`)
     s = s.split(`url(#${id})`).join(`url(#${ns})`)
   }
+  // Zone touchée (a au moins une croix) : léger fond, sans remplacer la croix
   s = s.replace(
     '</style>',
-    `.zone.selected{fill:#fecaca!important;stroke:#C8435A!important;stroke-width:2.2}`
-    + `.zone.selected.ancien{fill:#f3d0d6!important;stroke:#8B1A2B!important}`
+    `.zone.has-mark{fill:#fee2e2!important}`
+    + `.zone.has-mark.ancien{fill:#fce7eb!important}`
     + '</style>',
   )
   return s
 }
 
-function SvgVue({ vueId, label, raw, marks, onToggleZone, disabled }) {
+function pointDansSvg(svg, clientX, clientY) {
+  if (!svg?.createSVGPoint || !svg.getScreenCTM) return null
+  const pt = svg.createSVGPoint()
+  pt.x = clientX
+  pt.y = clientY
+  const ctm = svg.getScreenCTM()
+  if (!ctm) return null
+  const local = pt.matrixTransform(ctm.inverse())
+  const vb = svg.viewBox?.baseVal
+  if (!vb || !vb.width || !vb.height) {
+    const b = svg.getBBox?.()
+    if (!b?.width) return null
+    return {
+      x: Math.min(1, Math.max(0, (local.x - b.x) / b.width)),
+      y: Math.min(1, Math.max(0, (local.y - b.y) / b.height)),
+    }
+  }
+  return {
+    x: Math.min(1, Math.max(0, (local.x - vb.x) / vb.width)),
+    y: Math.min(1, Math.max(0, (local.y - vb.y) / vb.height)),
+  }
+}
+
+function Croix({ x, y, ancien }) {
+  return (
+    <span
+      aria-hidden
+      className="ha-carros-croix"
+      style={{
+        left: `${x * 100}%`,
+        top: `${y * 100}%`,
+        color: ancien ? '#8B1A2B' : '#C8435A',
+      }}
+    >
+      ×
+    </span>
+  )
+}
+
+function SvgVue({ vueId, label, raw, marks, onAddMark, disabled }) {
   const host = useRef(null)
+  const wrap = useRef(null)
   const html = namespaceSvg(raw, `ha-${vueId}`)
+  const marksVue = (marks || []).filter(m => m.vue === vueId && m.x != null && m.y != null)
 
   useEffect(() => {
     const root = host.current
     if (!root) return
-    const selected = new Map()
+    const zonesAvec = new Set()
+    const zonesAnciennes = new Set()
     for (const m of marks || []) {
       if (m.vue !== vueId || !m.zoneId) continue
-      const key = String(m.zoneId).includes(':')
-        ? String(m.zoneId).split(':').pop()
-        : String(m.zoneId)
-      selected.set(key, m)
+      zonesAvec.add(m.zoneId)
+      if (m.ancien) zonesAnciennes.add(m.zoneId)
     }
     root.querySelectorAll('.zone').forEach(el => {
       const z = el.getAttribute('data-zone')
-      const mk = z ? selected.get(z) : null
-      el.classList.toggle('selected', !!mk)
-      el.classList.toggle('ancien', !!(mk && mk.ancien))
+      const on = z && zonesAvec.has(z)
+      el.classList.toggle('has-mark', !!on)
+      el.classList.toggle('ancien', !!(on && zonesAnciennes.has(z) && ![...marks || []].some(m => m.vue === vueId && m.zoneId === z && !m.ancien)))
     })
   }, [marks, vueId])
 
@@ -65,32 +105,43 @@ function SvgVue({ vueId, label, raw, marks, onToggleZone, disabled }) {
       e.preventDefault()
       const zoneId = el.getAttribute('data-zone')
       if (!zoneId) return
+      const svg = el.ownerSVGElement || root.querySelector('svg')
+      const pt = pointDansSvg(svg, e.clientX, e.clientY)
+      if (!pt) return
       const zoneLabel = el.getAttribute('data-label') || el.querySelector('title')?.textContent || zoneId
-      onToggleZone?.({
+      onAddMark?.({
         vue: vueId,
         zoneId,
         zoneLabel,
-        zone: { id: zoneId, label: zoneLabel },
+        x: Math.round(pt.x * 1000) / 1000,
+        y: Math.round(pt.y * 1000) / 1000,
       })
     }
     root.addEventListener('click', onClick)
     return () => root.removeEventListener('click', onClick)
-  }, [disabled, onToggleZone, vueId])
+  }, [disabled, onAddMark, vueId])
 
   return (
     <div className="ha-carros-vue">
       <div className="ha-carros-vue-l">{label}</div>
-      <div
-        ref={host}
-        className="ha-carros-svg-host"
-        style={{ pointerEvents: disabled ? 'none' : 'auto' }}
-        dangerouslySetInnerHTML={{ __html: html }}
-      />
+      <div ref={wrap} className="ha-carros-wrap">
+        <div
+          ref={host}
+          className="ha-carros-svg-host"
+          style={{ pointerEvents: disabled ? 'none' : 'auto' }}
+          dangerouslySetInnerHTML={{ __html: html }}
+        />
+        {marksVue.map(m => (
+          <Croix key={m.id} x={m.x} y={m.y} ancien={!!m.ancien} />
+        ))}
+      </div>
     </div>
   )
 }
 
-export function FordTransitL2H2({ marks = [], onToggleZone, disabled }) {
+export function FordTransitL2H2({ marks = [], onAddMark, onToggleZone, disabled }) {
+  // Compat : anciens appels onToggleZone
+  const add = onAddMark || onToggleZone
   return (
     <div className="ha-carros-grid">
       {VUES.map(v => (
@@ -100,7 +151,7 @@ export function FordTransitL2H2({ marks = [], onToggleZone, disabled }) {
           label={v.label}
           raw={v.raw}
           marks={marks}
-          onToggleZone={onToggleZone}
+          onAddMark={add}
           disabled={disabled}
         />
       ))}
@@ -125,12 +176,16 @@ export function FordTransitL2H2({ marks = [], onToggleZone, disabled }) {
           color: var(--heading, #0E4A5A);
           margin-bottom: 4px;
         }
-        .ha-carros-svg-host {
+        .ha-carros-wrap {
+          position: relative;
           width: 100%;
-          line-height: 0;
           border-radius: 6px;
           overflow: hidden;
           background: #fff;
+        }
+        .ha-carros-svg-host {
+          width: 100%;
+          line-height: 0;
           touch-action: manipulation;
         }
         .ha-carros-svg-host svg {
@@ -138,6 +193,20 @@ export function FordTransitL2H2({ marks = [], onToggleZone, disabled }) {
           height: auto;
           display: block;
           max-height: 340px;
+        }
+        .ha-carros-croix {
+          position: absolute;
+          width: 26px;
+          height: 26px;
+          margin-left: -13px;
+          margin-top: -13px;
+          pointer-events: none;
+          font-size: 26px;
+          font-weight: 900;
+          line-height: 26px;
+          text-align: center;
+          text-shadow: 0 0 3px #fff, 0 0 3px #fff;
+          user-select: none;
         }
       `}</style>
     </div>
