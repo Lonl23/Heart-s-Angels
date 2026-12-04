@@ -90,7 +90,16 @@ function tableauCible(c) {
     ['A', c.action],
     ['R', c.resultat],
   ].map(([k, t]) => `<tr><th>${k}</th><td>${escHtml(t || '')}</td></tr>`).join('')
-  return `<h3>${escHtml(c.probleme || 'Problème')}</h3><table><tbody>${lignes}</tbody></table>`
+  const besoin = c.besoin_n
+    ? `<div style="font-size:11px;color:#5a6a6e;margin:0 0 4px">${escHtml(`${c.besoin_n}. ${c.besoin_libelle || 'Besoin Henderson'}`)}</div>`
+    : ''
+  const meta = []
+  if (c.created_at) meta.push(`créé ${escHtml(String(c.created_at).slice(0, 16).replace('T', ' '))}`)
+  if (c.profiles?.prenom || c.auteur_prenom) {
+    meta.push(escHtml([c.profiles?.prenom || c.auteur_prenom, c.profiles?.nom || c.auteur_nom].filter(Boolean).join(' ')))
+  }
+  const pied = meta.length ? `<div style="font-size:10px;color:#7a8588;margin:2px 0 6px">${meta.join(' · ')}</div>` : ''
+  return `${besoin}<h3>${escHtml(c.probleme || 'Problème')}</h3>${pied}<table><tbody>${lignes}</tbody></table>`
 }
 
 /** Normalise prises → liste { heure, prevue? }. */

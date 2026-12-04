@@ -14,6 +14,8 @@ import { genererPdfStupefiantsInstitutions, NOM_PDF_STUPS_INSTITUTIONS } from '.
 import DestinataireRapportMedical, { preparerDestinataireAvantEnvoi } from './DestinataireRapportMedical'
 import MedicamentsMAR from './MedicamentsMAR'
 import StupefiantsMission from './StupefiantsMission'
+import ModalNouveauDar from './ModalNouveauDar'
+import { BESOINS_HENDERSON } from './hendersonBesoins'
 
 function bytesToBase64(bytes) {
   let bin = ''
@@ -43,11 +45,17 @@ function champs(l) {
   }
 }
 
+function nomProfil(p) {
+  return [p?.prenom, p?.nom].filter(Boolean).join(' ') || null
+}
+
 function TableauProbleme({ ligne, peutEcrire, onSave, onDelete }) {
   const [f, setF] = useState(() => champs(ligne))
   const sale = useRef(false)
   const [confirm, setConfirm] = useState(false)
-  const qui = [ligne.profiles?.prenom, ligne.profiles?.nom].filter(Boolean).join(' ') || 'Compte'
+  const qui = nomProfil(ligne.profiles) || 'Compte'
+  const quiMaj = nomProfil(ligne.maj_profiles)
+  const besoinCouleur = BESOINS_HENDERSON.find(b => b.n === ligne.besoin_n)?.couleur
 
   useEffect(() => {
     if (!sale.current) setF(champs(ligne))
@@ -67,18 +75,33 @@ function TableauProbleme({ ligne, peutEcrire, onSave, onDelete }) {
   return (
     <section className="ha-dar-probleme">
       <div className="ha-dar-entete">
-        {peutEcrire ? (
-          <input
-            value={f.probleme}
-            onChange={e => maj('probleme', e.target.value)}
-            onBlur={sauver}
-            style={{ ...inp, fontWeight: 700, margin: 0 }}
-            aria-label="Problème ou plainte"
-          />
-        ) : (
-          <h2>{f.probleme || 'Problème'}</h2>
-        )}
-        <div className="ha-dar-meta">{heure(ligne.created_at)} · {qui}</div>
+        <div style={{ flex: 1, minWidth: 0 }}>
+          {ligne.besoin_n ? (
+            <div style={{
+              fontSize: 12, fontWeight: 700, color: besoinCouleur || 'var(--accent)',
+              marginBottom: 4,
+            }}>
+              {ligne.besoin_n}. {ligne.besoin_libelle || 'Besoin Henderson'}
+            </div>
+          ) : null}
+          {peutEcrire ? (
+            <input
+              value={f.probleme}
+              onChange={e => maj('probleme', e.target.value)}
+              onBlur={sauver}
+              style={{ ...inp, fontWeight: 700, margin: 0 }}
+              aria-label="Problème ou plainte"
+            />
+          ) : (
+            <h2>{f.probleme || 'Problème'}</h2>
+          )}
+        </div>
+        <div className="ha-dar-meta" style={{ textAlign: 'right', lineHeight: 1.4 }}>
+          <div>Créé {heure(ligne.created_at)} · {qui}</div>
+          {quiMaj && ligne.updated_at && ligne.updated_at !== ligne.created_at ? (
+            <div style={{ fontSize: 11.5 }}>Modifié {heure(ligne.updated_at)} · {quiMaj}</div>
+          ) : null}
+        </div>
       </div>
       <table className="ha-dar-table">
         <tbody>
@@ -133,7 +156,8 @@ export default function DossierDar({
   const [cibles, setCibles] = useState(null)
   const [notes, setNotes] = useState([])
   const [traces, setTraces] = useState([])
-  const [probleme, setProbleme] = useState('')
+  const [popupDar, setPopupDar] = useState(false)
+  const [ajoutBusy, setAjoutBusy] = useState(false)
   const [note, setNote] = useState('')
   const [envoi, setEnvoi] = useState({ prenom: '', nom: '', email: '', sauverAnnuaire: true })
   const [err, setErr] = useState(null)
@@ -157,7 +181,7 @@ export default function DossierDar({
   async function charger() {
     const { data, error } = await supabase
       .from('souhait_dar_cibles')
-      .select('id, probleme, donnee, action, resultat, created_at, updated_at, auteur_id, profiles:auteur_id(prenom, nom)')
+      .select('id, probleme, donnee, action, resultat, besoin_n, besoin_libelle, created_at, updated_at, auteur_id, updated_by, profiles:auteur_id(prenom, nom), maj_profiles:updated_by(prenom, nom)')
       .eq('souhait_id', souhaitId)
       .order('created_at', { ascending: true })
     if (error) setErr(error.message)
@@ -190,36 +214,45 @@ export default function DossierDar({
     return () => { supabase.removeChannel(ch); clearInterval(timer) }
   }, [souhaitId])
 
-  async function ajouter(e) {
-    e.preventDefault()
-    const titre = probleme.trim()
+  async function creerDepuisPopup({ probleme, besoin_n, besoin_libelle }) {
+    const titre = String(probleme || '').trim()
     if (!titre) return
+    setAjoutBusy(true)
+    setErr(null)
     const user = (await supabase.auth.getUser()).data.user
     const { error } = await supabase.from('souhait_dar_cibles').insert({
       souhait_id: souhaitId,
       auteur_id: user?.id,
+      updated_by: user?.id,
       probleme: titre,
+      besoin_n: besoin_n || null,
+      besoin_libelle: besoin_libelle || null,
       donnee: '',
       action: '',
       resultat: '',
       individuel: !!individuel,
     })
+    setAjoutBusy(false)
     if (error) { setErr(error.message); return }
-    setProbleme('')
-    setErr(null)
+    setPopupDar(false)
     charger()
   }
 
   async function sauver(id, f) {
+    const user = (await supabase.auth.getUser()).data.user
     const { error } = await supabase.from('souhait_dar_cibles').update({
       probleme: f.probleme.trim() || 'Problème',
       donnee: f.donnee,
       action: f.action,
       resultat: f.resultat,
       updated_at: new Date().toISOString(),
+      updated_by: user?.id || null,
     }).eq('id', id)
     if (error) setErr(error.message)
-    else setErr(null)
+    else {
+      setErr(null)
+      charger()
+    }
   }
 
   async function retirer(id) {
@@ -337,11 +370,19 @@ export default function DossierDar({
             <TableauProbleme key={c.id} ligne={c} peutEcrire={peutEcrire} onSave={sauver} onDelete={retirer} />
           ))}
           {peutEcrire && (
-            <form onSubmit={ajouter} style={{ marginTop: 16 }}>
-              <label style={{ display: 'block', fontSize: 12, color: 'var(--text-muted)' }}>Nouveau problème ou plainte</label>
-              <input value={probleme} onChange={e => setProbleme(e.target.value)} style={{ ...inp, margin: '6px 0 10px' }} placeholder="Par exemple : douleur, nausée, agitation…" />
-              <Btn type="submit">Ajouter le tableau</Btn>
-            </form>
+            <div style={{ marginTop: 16 }}>
+              <Btn onClick={() => setPopupDar(true)}>Nouveau tableau DAR</Btn>
+              <p style={{ fontSize: 12.5, color: 'var(--text-muted)', margin: '8px 0 0' }}>
+                Ouverture d’une fenêtre : 14 besoins de Virginia Henderson, recherche rapide, et traçabilité de l’encodeur.
+              </p>
+            </div>
+          )}
+          {popupDar && (
+            <ModalNouveauDar
+              busy={ajoutBusy}
+              onClose={() => { if (!ajoutBusy) setPopupDar(false) }}
+              onPick={creerDepuisPopup}
+            />
           )}
           {(peutEcrire || (meds || []).length > 0) && (
             <section style={{ marginTop: 22 }}>
