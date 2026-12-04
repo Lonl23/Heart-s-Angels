@@ -18,11 +18,17 @@ import {
   anneeCivile, cotisationsNormalisees, estMembreEffectif, upsertCotisation,
   dotationVide, dotationNormalisee, vetementVide, badgeInstitutionVide,
   TYPES_VETEMENT, lblTypeVetement,
+  SERVICES_ADHESION, servicesAdhesionVides, servicesAdhesionNormalises,
+  adresseDetailVide, adresseDetailNormalisee, adresseLigne,
 } from './adhesionFiche'
 
 const vide = {
-  date_naissance:'', lieu_naissance:'', adresse:'', date_engagement:'', civilite:'',
-  telephone:'', iban:'', type_benevole:'',
+  date_naissance:'', lieu_naissance:'', adresse:'', adresse_detail: adresseDetailVide(),
+  date_engagement:'', civilite:'', registre_national:'', email_perso:'',
+  telephone:'', iban:'', type_benevole:'', notes_rh:'',
+  administrateur: false, fonction_administrative: '',
+  services: servicesAdhesionVides(),
+  autorisation_photos: false, autorisation_diffusion_interne: false,
   qualifications:[], roles_asbl:[],
   permis:{ B:false, C:false, E:false, selection_medicale:false, selection_validite:'' },
   ambulancier:{ visa_atnup:'', badge_112:'', atnup_validite:'', badge_112_validite:'' },
@@ -32,6 +38,33 @@ const vide = {
   cotisations: [],
   dotation: dotationVide(),
   notif_prefs: prefsDepuisFiche(null),
+}
+
+function ficheDepuisProfil(dataFiche) {
+  const src = dataFiche || {}
+  const permisCharge = { ...vide.permis, ...(src.permis || {}) }
+  const adresse_detail = adresseDetailNormalisee(src.adresse_detail, src.adresse)
+  return {
+    ...vide,
+    ...src,
+    permis: permisCharge,
+    ambulancier: { ...vide.ambulancier, ...(src.ambulancier || {}) },
+    infirmier: { ...vide.infirmier, ...(src.infirmier || {}) },
+    medecin: { ...vide.medecin, ...(src.medecin || {}) },
+    documents: Array.isArray(src.documents) ? src.documents : [],
+    qualifications: qualificationsAvecSelection(src.qualifications || [], permisCharge),
+    roles_asbl: src.roles_asbl || [],
+    contacts_urgence: src.contacts_urgence || [],
+    cotisations: cotisationsNormalisees(src.cotisations),
+    dotation: dotationNormalisee(src.dotation),
+    adresse_detail,
+    adresse: adresseLigne(adresse_detail) || src.adresse || '',
+    services: servicesAdhesionNormalises(src.services),
+    administrateur: !!src.administrateur,
+    autorisation_photos: !!src.autorisation_photos,
+    autorisation_diffusion_interne: !!src.autorisation_diffusion_interne,
+    notif_prefs: prefsDepuisFiche(src),
+  }
 }
 
 export default function FicheVolontaire({ userId, onBack }) {
@@ -92,22 +125,10 @@ export default function FicheVolontaire({ userId, onBack }) {
   useEffect(() => { (async () => {
     const { data } = await supabase.from('profiles').select('id,prenom,nom,email,role,fiche,acces_beta').eq('id', uid).single()
     setProf(data)
-    const permisCharge = { ...vide.permis, ...((data?.fiche||{}).permis||{}) }
-    setF({ ...vide, ...(data?.fiche || {}),
-      permis: permisCharge,
-      ambulancier:{ ...vide.ambulancier, ...((data?.fiche||{}).ambulancier||{}) },
-      infirmier:{ ...vide.infirmier, ...((data?.fiche||{}).infirmier||{}) },
-      medecin:{ ...vide.medecin, ...((data?.fiche||{}).medecin||{}) },
-      documents: Array.isArray(data?.fiche?.documents) ? data.fiche.documents : [],
-      qualifications: qualificationsAvecSelection((data?.fiche||{}).qualifications||[], permisCharge),
-      roles_asbl:(data?.fiche||{}).roles_asbl||[],
-      contacts_urgence:(data?.fiche||{}).contacts_urgence||[],
-      cotisations: cotisationsNormalisees((data?.fiche || {}).cotisations),
-      dotation: dotationNormalisee((data?.fiche || {}).dotation),
-      notif_prefs: prefsDepuisFiche(data?.fiche),
-    })
-    setRoleParticulier(aRoleAsblParticulier((data?.fiche||{}).roles_asbl))
-    setEquipeOuverte(equipeAsblOuverteParDefaut((data?.fiche||{}).roles_asbl))
+    const ficheChargee = ficheDepuisProfil(data?.fiche)
+    setF(ficheChargee)
+    setRoleParticulier(aRoleAsblParticulier(ficheChargee.roles_asbl))
+    setEquipeOuverte(equipeAsblOuverteParDefaut(ficheChargee.roles_asbl))
     if (uid === user?.id) {
       const { data: pin } = await supabase.rpc('mon_pin_archive_defini')
       setAPin(!!pin)
@@ -234,12 +255,19 @@ export default function FicheVolontaire({ userId, onBack }) {
       qualificationsCompatibles(f.type_benevole, f.qualifications),
       f.permis,
     )
+    const adresse_detail = adresseDetailNormalisee(f.adresse_detail)
     const fiche = {
       ...f,
       qualifications,
       roles_asbl: rolesAsbl,
+      adresse_detail,
+      adresse: adresseLigne(adresse_detail) || f.adresse || '',
+      services: servicesAdhesionNormalises(f.services),
       cotisations: cotisationsNormalisees(f.cotisations),
       dotation: dotationNormalisee(f.dotation),
+      administrateur: !!f.administrateur,
+      autorisation_photos: !!f.autorisation_photos,
+      autorisation_diffusion_interne: !!f.autorisation_diffusion_interne,
     }
     const patch = { prenom:prof.prenom, nom:prof.nom, fiche }
     // Aligne le rôle de compte sur le type médical / non médical (coordinateurs inclus).
@@ -269,20 +297,9 @@ export default function FicheVolontaire({ userId, onBack }) {
     if (error) { setMsg({ t:'Erreur : ' + error.message, ok:false }); return }
     if (!data || data.length === 0) { setMsg({ t:"Rien n'a été enregistré (droits ou champ « fiche » manquant — appliquez 07_fiche_volontaire.sql).", ok:false }); return }
     setProf(data[0])
-    setF({ ...vide, ...(data[0].fiche || {}),
-      permis:{ ...vide.permis, ...((data[0].fiche||{}).permis||{}) },
-      ambulancier:{ ...vide.ambulancier, ...((data[0].fiche||{}).ambulancier||{}) },
-      infirmier:{ ...vide.infirmier, ...((data[0].fiche||{}).infirmier||{}) },
-      medecin:{ ...vide.medecin, ...((data[0].fiche||{}).medecin||{}) },
-      documents: Array.isArray(data[0].fiche?.documents) ? data[0].fiche.documents : [],
-      qualifications: qualificationsAvecSelection((data[0].fiche||{}).qualifications||[], (data[0].fiche||{}).permis || {}),
-      roles_asbl:(data[0].fiche||{}).roles_asbl||[],
-      contacts_urgence:(data[0].fiche||{}).contacts_urgence||[],
-      cotisations: cotisationsNormalisees((data[0].fiche || {}).cotisations),
-      dotation: dotationNormalisee((data[0].fiche || {}).dotation),
-      notif_prefs: prefsDepuisFiche(data[0].fiche),
-    })
-    setRoleParticulier(aRoleAsblParticulier((data[0].fiche||{}).roles_asbl))
+    const ficheSauvee = ficheDepuisProfil(data[0].fiche)
+    setF(ficheSauvee)
+    setRoleParticulier(aRoleAsblParticulier(ficheSauvee.roles_asbl))
     setMsg({ t:'Fiche enregistrée.', ok:true }); setTimeout(()=>setMsg(null), 3000)
     if (!userId) reload()
   }
@@ -460,23 +477,57 @@ export default function FicheVolontaire({ userId, onBack }) {
           <button type="button" className={panneau === 'prevenir' ? 'is-on' : ''} onClick={() => setPanneau('prevenir')}>Personne à prévenir</button>
         </aside>
         {panneau === 'profil' && (
-      <Card style={{ marginBottom:0 }}>
-        <Sec>Profil</Sec>
+      <>
+      <Card style={{ marginBottom:14 }}>
+        <Sec>Informations de l’adhérent</Sec>
         <div style={{ display:'grid', gridTemplateColumns:'repeat(auto-fit,minmax(200px,1fr))', gap:'0 20px' }}>
-          <Sel label="Civilité" value={f.civilite || ''} set={v => set('civilite', v)} options={[{ v:'', l:'—' }, { v:'madame', l:'Madame' }, { v:'monsieur', l:'Monsieur' }]} />
+          <Sel label="Titre / civilité" value={f.civilite || ''} set={v => set('civilite', v)} options={[{ v:'', l:'Sélectionner' }, { v:'madame', l:'Madame' }, { v:'monsieur', l:'Monsieur' }]} />
           <F label="Prénom" value={prof.prenom||''} set={v=>setProf(p=>({...p,prenom:v}))} required />
           <F label="Nom" value={prof.nom||''} set={v=>setProf(p=>({...p,nom:v}))} required />
           <F label="Date de naissance" type="date" value={f.date_naissance} set={v=>set('date_naissance',v)} />
           <F label="Lieu de naissance" value={f.lieu_naissance || ''} set={v=>set('lieu_naissance', v)} />
-          <F label="Date d’engagement" type="date" value={f.date_engagement || ''} set={v=>set('date_engagement', v)} />
-          <PhoneF label="Téléphone" value={f.telephone} set={v=>set('telephone',v)} />
-          <F label="IBAN (défraiements)" value={f.iban||''} set={v=>set('iban', v.toUpperCase())} placeholder="BE00 0000 0000 0000" />
-          <F label="Adresse" value={f.adresse || ''} set={v=>set('adresse', v)} placeholder="Rue, code postal, ville" />
-        </div>
-        <div style={{ fontSize:12, color:'var(--text-muted)', marginTop:4 }}>
-          E-mail (connexion) : {(prof.email || '').trim() || 'pas encore de compte'} — l’IBAN sert aux notes de frais forfaitaires.
+          <F label="Registre national" value={f.registre_national || ''} set={v=>set('registre_national', v)} placeholder="XX.XX.XX-XXX.XX" />
         </div>
       </Card>
+      <Card style={{ marginBottom:14 }}>
+        <Sec>Coordonnées</Sec>
+        <div style={{ display:'grid', gridTemplateColumns:'repeat(auto-fit,minmax(200px,1fr))', gap:'0 20px' }}>
+          <F label="E-mail (connexion)" value={prof.email || ''} set={() => {}} readOnly placeholder="défini à la création du compte" />
+          <F label="E-mail perso" value={f.email_perso || ''} set={v=>set('email_perso', v)} placeholder="optionnel" />
+          <PhoneF label="Téléphone" value={f.telephone} set={v=>set('telephone',v)} />
+          <F label="IBAN (défraiements)" value={f.iban||''} set={v=>set('iban', v.toUpperCase())} placeholder="BE00 0000 0000 0000" />
+          <F
+            label="Adresse (rue / n°)"
+            value={f.adresse_detail?.rue || ''}
+            set={v => set('adresse_detail', { ...adresseDetailNormalisee(f.adresse_detail), rue: v })}
+            placeholder="Rue et numéro"
+          />
+          <F
+            label="Code postal"
+            value={f.adresse_detail?.cp || ''}
+            set={v => set('adresse_detail', { ...adresseDetailNormalisee(f.adresse_detail), cp: v })}
+          />
+          <F
+            label="Ville"
+            value={f.adresse_detail?.localite || ''}
+            set={v => set('adresse_detail', { ...adresseDetailNormalisee(f.adresse_detail), localite: v })}
+          />
+          <Sel
+            label="Pays"
+            value={f.adresse_detail?.pays || 'Belgique'}
+            set={v => set('adresse_detail', { ...adresseDetailNormalisee(f.adresse_detail), pays: v })}
+            options={[
+              { v: 'Belgique', l: 'Belgique' },
+              { v: 'France', l: 'France' },
+              { v: 'Luxembourg', l: 'Luxembourg' },
+              { v: 'Allemagne', l: 'Allemagne' },
+              { v: 'Pays-Bas', l: 'Pays-Bas' },
+              { v: 'Autre', l: 'Autre' },
+            ]}
+          />
+        </div>
+      </Card>
+      </>
       )}
         {panneau === 'prevenir' && (
       <Card style={{ marginBottom:0 }}>
@@ -815,6 +866,7 @@ function AdhesionRh({ f, set, peutEcrire, annee, membreEffectif }) {
   const courante = cotisations.find(c => c.annee === annee) || {
     annee, en_ordre: false, date_paiement: '', montant: '', notes: '',
   }
+  const services = servicesAdhesionNormalises(f.services)
   const anneesListe = [...new Set([annee, annee - 1, annee - 2, ...cotisations.map(c => c.annee)])]
     .filter((y, i, a) => a.indexOf(y) === i)
     .sort((a, b) => b - a)
@@ -825,6 +877,46 @@ function AdhesionRh({ f, set, peutEcrire, annee, membreEffectif }) {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+      <Card style={{ marginBottom: 0 }}>
+        <Sec>Adhésion</Sec>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(200px,1fr))', gap: '0 16px' }}>
+          <F
+            label="Date d’adhésion"
+            type="date"
+            value={f.date_engagement || ''}
+            set={v => set('date_engagement', v)}
+            disabled={!peutEcrire}
+          />
+          <F
+            label="Fonction administrative"
+            value={f.fonction_administrative || ''}
+            set={v => set('fonction_administrative', v)}
+            disabled={!peutEcrire}
+            placeholder="ex. Secrétariat, trésorerie…"
+          />
+        </div>
+        <div style={{ marginTop: 8 }}>
+          <Toggle
+            label="Administrateur"
+            on={!!f.administrateur}
+            onClick={() => peutEcrire && set('administrateur', !f.administrateur)}
+          />
+        </div>
+        <div style={{ marginTop: 14 }}>
+          <div style={{ fontSize: 12.5, fontWeight: 650, color: 'var(--text-muted)', marginBottom: 8 }}>Services</div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(160px,1fr))', gap: 8 }}>
+            {SERVICES_ADHESION.map(s => (
+              <Toggle
+                key={s.v}
+                label={s.l}
+                on={!!services[s.v]}
+                onClick={() => peutEcrire && set('services', { ...services, [s.v]: !services[s.v] })}
+              />
+            ))}
+          </div>
+        </div>
+      </Card>
+
       <Card style={{ marginBottom: 0 }}>
         <Sec>Cotisation — année civile {annee}</Sec>
         <p style={{ margin: '0 0 12px', fontSize: 13, color: 'var(--text-muted)', lineHeight: 1.45 }}>
@@ -901,6 +993,31 @@ function AdhesionRh({ f, set, peutEcrire, annee, membreEffectif }) {
             Consultation seule — la RH encode les cotisations.
           </p>
         )}
+      </Card>
+
+      <Card style={{ marginBottom: 0 }}>
+        <Sec>Autorisations</Sec>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+          <Toggle
+            label="Autorisation photos"
+            on={!!f.autorisation_photos}
+            onClick={() => peutEcrire && set('autorisation_photos', !f.autorisation_photos)}
+          />
+          <Toggle
+            label="Autorisation diffusion des coordonnées en interne"
+            on={!!f.autorisation_diffusion_interne}
+            onClick={() => peutEcrire && set('autorisation_diffusion_interne', !f.autorisation_diffusion_interne)}
+          />
+        </div>
+        <div style={{ marginTop: 12 }}>
+          <F
+            label="Notes RH"
+            value={f.notes_rh || ''}
+            set={v => set('notes_rh', v)}
+            disabled={!peutEcrire}
+            placeholder="Notes internes sur l’adhérent…"
+          />
+        </div>
       </Card>
     </div>
   )
@@ -1070,7 +1187,11 @@ function LivretCarte({ maFiche, onRecuperer, onImprimer }) {
 }
 
 const DOCS_RH = [
+  { v: 'fiche_adhesion', l: 'Fiche adhésion' },
+  { v: 'convention_benevolat', l: 'Convention bénévolat' },
   { v: 'carte_identite', l: 'Carte d’identité' },
+  { v: 'casier_judiciaire', l: 'Casier judiciaire' },
+  { v: 'autorisation_photos', l: 'Autorisation photos' },
   { v: 'permis', l: 'Permis de conduire' },
   { v: 'visa_atnup', l: 'Visa ATNUP' },
   { v: 'visa_infirmier', l: 'Visa infirmier' },
@@ -1131,7 +1252,7 @@ function DocumentsRh({ uid, fiche, peutEcrire, onFiche, onMsg }) {
     <Card style={{ marginBottom: 14 }}>
       <Sec>Documents du volontaire</Sec>
       <p style={{ margin: '0 0 14px', fontSize: 13, color: 'var(--text-muted)', lineHeight: 1.45 }}>
-        Carte d’identité, permis, visas, et tout autre document. PDF ou photo, 15 Mo maximum. Ces pièces sont encodées par la gestion des fiches.
+        Fiche d’adhésion, convention de bénévolat, carte d’identité, casier, autorisation photos, visas… PDF ou photo, 15 Mo max.
       </p>
       {!peutEcrire && <p style={{ fontSize: 13, color: 'var(--text-muted)' }}>Consultation seule.</p>}
       <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>

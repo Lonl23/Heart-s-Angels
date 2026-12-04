@@ -1,5 +1,48 @@
 /** Cotisation annuelle + dotations RH (stockés dans profiles.fiche). */
 
+export const SERVICES_ADHESION = [
+  { v: 'accompagnants', l: 'Accompagnants' },
+  { v: 'soutien', l: 'Soutien' },
+  { v: 'staff', l: 'Staff' },
+  { v: 'administrateurs', l: 'Administrateurs' },
+]
+
+export function servicesAdhesionVides() {
+  return { accompagnants: false, soutien: false, staff: false, administrateurs: false }
+}
+
+export function servicesAdhesionNormalises(raw) {
+  const base = servicesAdhesionVides()
+  if (!raw || typeof raw !== 'object') return base
+  for (const k of Object.keys(base)) base[k] = !!raw[k]
+  return base
+}
+
+export function adresseDetailVide() {
+  return { rue: '', cp: '', localite: '', pays: 'Belgique' }
+}
+
+export function adresseDetailNormalisee(raw, adresseLibre) {
+  const base = adresseDetailVide()
+  if (raw && typeof raw === 'object') {
+    return {
+      rue: String(raw.rue || '').trim(),
+      cp: String(raw.cp || '').trim(),
+      localite: String(raw.localite || '').trim(),
+      pays: String(raw.pays || 'Belgique').trim() || 'Belgique',
+    }
+  }
+  // Ancienne fiche : une seule ligne d’adresse libre.
+  if (adresseLibre) return { ...base, rue: String(adresseLibre).trim() }
+  return base
+}
+
+export function adresseLigne(detail) {
+  const d = adresseDetailNormalisee(detail)
+  const ville = [d.cp, d.localite].filter(Boolean).join(' ')
+  return [d.rue, ville, d.pays].filter(Boolean).join(', ')
+}
+
 export const TYPES_VETEMENT = [
   { v: 'polo', l: 'Polo' },
   { v: 'tshirt', l: 'T-shirt' },
