@@ -95,9 +95,9 @@ export default function CheckCarrosserie({
     if (disabled) return
     const mk = {
       id: uid(),
-      vue,
-      x: Math.round(x * 10) / 10,
-      y: Math.round(y * 10) / 10,
+      vue: vue || 'planche',
+      x: Math.round(Number(x) * 1000) / 1000,
+      y: Math.round(Number(y) * 1000) / 1000,
       at: new Date().toISOString(),
       moment,
       ancien: false,
@@ -127,8 +127,8 @@ export default function CheckCarrosserie({
     <div>
       <div style={{ fontSize: 13.5, color: 'var(--text-muted)', marginBottom: 10, lineHeight: 1.45 }}>
         {moment === 'retour'
-          ? 'Contrôle retour : pointez tout nouveau dégât (croix). Les marques déjà connues restent affichées.'
-          : 'Pointez chaque zone abîmée pour poser une croix. Les dégâts déjà enregistrés sur ce véhicule sont repris automatiquement.'}
+          ? 'Contrôle retour : touchez le plan pour poser une croix sur tout nouveau dégât. Les marques déjà connues restent affichées.'
+          : 'Touchez le plan (votre dessin Transit) pour poser une croix sur chaque dégât. Les marques déjà enregistrées sur ce véhicule sont reprises.'}
         {' '}Schéma : <strong>{schema.label}</strong>
         {plaque ? <> · {plaque}</> : null}
         {optionnel ? ' (formation : facultatif).' : '.'}
