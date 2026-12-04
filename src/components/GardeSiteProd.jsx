@@ -7,23 +7,22 @@ import { estSiteOfficielProd, MESSAGE_SITE_PROD_DEFAUT } from '@/lib/siteHote'
 import { siteProdDeverrouilleLocalement, effacerDeverrouillageSiteProd } from '@/lib/pinSiteProd'
 
 /**
- * Coupe toute l’appli sur app.heartsangels.be dès que l’IT active HS.
- * Chaque nouvel épisode HS annule un ancien PIN local — tout le monde s’arrête.
- * Seul un PIN saisi pendant la coupure en cours repasse.
+ * Coupe toute l’appli sur app.heartsangels.be dès le premier chargement (avant login).
+ * Chaque nouvel épisode HS annule un ancien PIN local.
+ * Seul un PIN informatique (même sans session) permet de continuer.
  */
 export default function GardeSiteProd({ children }) {
   const auth = useAuth()
   const loc = useLocation()
-  const [ouvert, setOuvert] = useState(true)
-  // Ne pas faire confiance à un vieux PIN au premier rendu.
+  // Sur la prod : pas d’accès tant que le RPC n’a pas dit « ouvert ».
+  const [statut, setStatut] = useState(() => (estSiteOfficielProd() ? 'attente' : 'ouvert'))
   const [pinOk, setPinOk] = useState(false)
   const [tick, setTick] = useState(0)
   const etaitOuvertRef = useRef(true)
-  const connuFermeRef = useRef(false)
 
   useEffect(() => {
     if (!estSiteOfficielProd()) {
-      setOuvert(true)
+      setStatut('ouvert')
       return undefined
     }
     let alive = true
@@ -33,12 +32,10 @@ export default function GardeSiteProd({ children }) {
       if (estOuvert) {
         effacerDeverrouillageSiteProd()
         setPinOk(false)
-        setOuvert(true)
+        setStatut('ouvert')
         etaitOuvertRef.current = true
-        connuFermeRef.current = false
         return
       }
-      // Passage ouvert → HS (ou 1er chargement alors que déjà HS) : tout couper.
       if (etaitOuvertRef.current) {
         effacerDeverrouillageSiteProd()
         setPinOk(false)
@@ -46,19 +43,15 @@ export default function GardeSiteProd({ children }) {
         setPinOk(siteProdDeverrouilleLocalement())
       }
       etaitOuvertRef.current = false
-      connuFermeRef.current = true
-      setOuvert(false)
+      setStatut('ferme')
       auth.reloadModulesMaintenance?.()
     }
 
     function lire() {
       supabase.rpc('site_prod_ouvert').then(({ data, error }) => {
         if (!alive) return
-        if (error) {
-          // Fail-open seulement si on n’a pas encore confirmé un HS.
-          if (!connuFermeRef.current) setOuvert(true)
-          return
-        }
+        // Erreur : ne jamais basculer vers l’app (pas de login pendant un doute HS).
+        if (error) return
         appliquer(data !== false)
       })
     }
@@ -90,20 +83,15 @@ export default function GardeSiteProd({ children }) {
   }, [loc.pathname, auth.modulesMaintenance?.site_prod?.actif, tick])
 
   if (!estSiteOfficielProd()) return children
-  if (ouvert) return children
-  if (pinOk) return children
+  if (pinOk || statut === 'ouvert') return children
 
-  const cheminLogin = loc.pathname.startsWith('/login')
-    || loc.pathname.startsWith('/mot-de-passe-oublie')
-    || loc.pathname.startsWith('/reinitialiser-mot-de-passe')
-  if (cheminLogin) return children
-
+  // attente ou ferme : écran maintenance avant toute connexion / navigation.
   const msg = auth.messageMaintenance?.('site_prod') || MESSAGE_SITE_PROD_DEFAUT
   return (
     <PageMaintenance
       titre="Site officiel"
-      message={msg}
-      accesPinSiteProd
+      message={statut === 'attente' ? 'Vérification de la disponibilité du site…' : msg}
+      accesPinSiteProd={statut === 'ferme'}
       onDeverrouille={() => {
         setPinOk(true)
         setTick(n => n + 1)
