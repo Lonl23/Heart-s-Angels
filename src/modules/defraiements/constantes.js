@@ -6,13 +6,41 @@ export const ORG_FRAIS = "Heart's Angels asbl"
 export const FORFAIT_JUSQUA = '31/12/2026'
 
 export const STATUTS_NOTE = {
-  en_attente:  { l: 'Brouillon',     c: '#7A7470', bg: '#F0EFED' },
-  soumise:     { l: 'Demandée',      c: '#BA7517', bg: '#FAEEDA' },
-  verifiee:    { l: 'Vérifiée',      c: '#185FA5', bg: '#E6F1FB' },
-  approuve_n1: { l: 'Autorisée',     c: '#0E4A5A', bg: '#E6F1FB' },
-  approuve_n2: { l: 'Autorisée',     c: '#0E4A5A', bg: '#E6F1FB' },
-  refuse:      { l: 'Refusée',       c: '#A32D2D', bg: '#FCEBEB' },
-  paye:        { l: 'Payée',         c: '#3B6D11', bg: '#EAF3DE' },
+  en_attente:  { l: 'Brouillon',        c: '#7A7470', bg: '#F0EFED' },
+  soumise:     { l: 'Demandée',         c: '#BA7517', bg: '#FAEEDA' },
+  verifiee:    { l: 'En cours N+1',     c: '#185FA5', bg: '#E6F1FB' },
+  approuve_n1: { l: 'Validée N+1',      c: '#185FA5', bg: '#E6F1FB' },
+  approuve_n2: { l: 'Validée N+2',      c: '#0E4A5A', bg: '#E6F1FB' },
+  refuse:      { l: 'Refusée',          c: '#A32D2D', bg: '#FCEBEB' },
+  paye:        { l: 'Payée',            c: '#3B6D11', bg: '#EAF3DE' },
+}
+
+/** Période future interdite (pas d’encodage à l’avance). */
+export function periodeFuture(mois, annee, ref = new Date()) {
+  const m = Number(mois)
+  const y = Number(annee)
+  const curY = ref.getFullYear()
+  const curM = ref.getMonth() + 1
+  return y > curY || (y === curY && m > curM)
+}
+
+/** Validation d’ensemble autorisée à partir du 1er du mois suivant. */
+export function peutValiderEnsemble(mois, annee, ref = new Date()) {
+  const m = Number(mois)
+  const y = Number(annee)
+  const ouverture = new Date(y, m, 1) // 1er du mois suivant (mois 1-indexé → Date mois 0-indexé = m)
+  const jour = new Date(ref.getFullYear(), ref.getMonth(), ref.getDate())
+  return jour >= ouverture
+}
+
+export function optionsMoisAnnee(ref = new Date()) {
+  const y = ref.getFullYear()
+  const mois = Array.from({ length: 12 }, (_, i) => {
+    const t = new Date(y, i, 1).toLocaleDateString('fr-BE', { month: 'long' })
+    return { v: String(i + 1), l: t.charAt(0).toUpperCase() + t.slice(1) }
+  })
+  const annees = [y - 1, y].map(a => ({ v: String(a), l: String(a) }))
+  return { mois, annees }
 }
 
 export function stNote(v) {
@@ -148,9 +176,9 @@ export function fmtDateHeure(iso) {
 
 export function etapesCircuit(note) {
   return [
-    { k: 'demande',  l: 'Demandé par',              nom: note?.demande_nom,  fonc: note?.demande_fonction,  at: note?.demande_at },
-    { k: 'verifie',  l: 'Vérifié par',              nom: note?.verifie_nom,  fonc: note?.verifie_fonction,  at: note?.verifie_at },
-    { k: 'autorise', l: 'Autorisé par',             nom: note?.autorise_nom, fonc: note?.autorise_fonction, at: note?.autorise_at },
+    { k: 'demande',  l: 'Validé (ensemble) par',    nom: note?.demande_nom,  fonc: note?.demande_fonction,  at: note?.demande_at },
+    { k: 'verifie',  l: 'Validé N+1 par',           nom: note?.verifie_nom,  fonc: note?.verifie_fonction,  at: note?.verifie_at },
+    { k: 'autorise', l: 'Validé N+2 par',           nom: note?.autorise_nom, fonc: note?.autorise_fonction, at: note?.autorise_at },
     { k: 'virement', l: 'Virement effectué par',    nom: note?.virement_nom, fonc: note?.virement_fonction, at: note?.virement_at },
   ]
 }

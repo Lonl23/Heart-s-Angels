@@ -8,6 +8,7 @@ import { QUALIFS, lblRoleCompte, libelleRoleAsblPropre, libellesRolesAsblPropres
 import { lignesCompetence, compterCompetences } from '@/modules/fiche/bilanFiche'
 import { anneeCivile, estMembreEffectif } from '@/modules/fiche/adhesionFiche'
 import { CodeBox, FormInvit, Msg, genCode, BtnCopierLien, BtnEnvoyerInvitation } from '@/modules/admin/inviteUi'
+import { telechargerContactsGoogle } from '@/modules/volontaires/exportContactsGoogle'
 
 const TYPES_INVIT = [
   { v: 'volontaire_medical', l: 'Volontaire médical' },
@@ -228,9 +229,22 @@ function Membres({ onOpenFiche }) {
   return (
     <div>
       {msg && <Msg msg={msg} />}
-      <div style={{ marginBottom: 14 }}>
+      <div style={{ marginBottom: 14, display: 'flex', gap: 8, flexWrap: 'wrap' }}>
         <Btn onClick={() => { setLastInvite(null); setForm({ role: 'volontaire_non_medical', prenom: '', nom: '', email: '', telephone: '' }) }}>+ Ajouter un volontaire</Btn>
+        <Btn
+          kind="soft"
+          onClick={() => {
+            const r = telechargerContactsGoogle(membres)
+            if (!r.ok) flash(r.error, false)
+            else flash(`${r.count} contacts exportés pour Google (« ${r.label} »). Importez le CSV dans Contacts Google.`)
+          }}
+        >
+          Exporter vers Google Contacts
+        </Btn>
       </div>
+      <p style={{ margin: '-6px 0 14px', fontSize: 12.5, color: 'var(--text-muted)', lineHeight: 1.45 }}>
+        L’export CSV place tout le personnel actif dans le libellé Google « Personnes de l&apos;ASBL » (Contacts → Importer).
+      </p>
       {(form || lastInvite) && (
         <Modal
           title={lastInvite

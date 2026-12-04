@@ -7,16 +7,25 @@ import {
   FORFAIT_JOUR, PLAFOND_AN, TAUX_KM, MAX_KM, MOTIFS_KM, stNote, fmtEuro, titrePeriode,
   normaliserIban, ibanValide, ligneVide, ligneKmVide, fusionnerJours, totalForfait,
   totalKm, totalKmParcourus, normaliserLignesKm, montantKm, activiteKmDefaut, joursDuMois,
-  etapesCircuit, fmtDateHeure, ogmChiffres,
+  etapesCircuit, fmtDateHeure, ogmChiffres, periodeFuture, peutValiderEnsemble, optionsMoisAnnee,
 } from './constantes'
 import { htmlNoteFrais, nomFichierNote, chargerLogoNote } from './noteFraisHtml'
 
 const now = new Date()
-const MOIS = Array.from({ length: 12 }, (_, i) => {
-  const t = new Date(2026, i, 1).toLocaleDateString('fr-BE', { month: 'long' })
-  return { v: String(i + 1), l: t.charAt(0).toUpperCase() + t.slice(1) }
-})
-const ANNEES = [now.getFullYear() - 1, now.getFullYear(), now.getFullYear() + 1].map(y => ({ v: String(y), l: String(y) }))
+const { mois: MOIS, annees: ANNEES } = optionsMoisAnnee(now)
+
+function estCoordinateurProfil(p) {
+  if (!p) return false
+  if (p.role === 'coordinateur') return true
+  const roles = p.fiche?.roles_asbl || []
+  return roles.some(r => [
+    'coord_medical', 'coord_medical_adjoint', 'coordinateur_medical',
+    'coord_benevoles', 'coord_benevoles_adjoint',
+    'coord_transport', 'coord_transport_adjoint',
+    'resp_logistique', 'resp_logistique_adjoint',
+    'resp_informatique', 'resp_informatique_adjoint',
+  ].includes(r))
+}
 
 function nomProfil(p) {
   return [p?.prenom, p?.nom].filter(Boolean).join(' ') || p?.email || 'Volontaire'
@@ -52,7 +61,7 @@ export default function Defraiements() {
     setNotes(rows)
     const ids = [...new Set(rows.map(n => n.user_id).filter(Boolean))]
     if (tresorier && ids.length) {
-      const { data: ps } = await supabase.from('profiles').select('id,prenom,nom,email,fiche').in('id', ids)
+      const { data: ps } = await supabase.from('profiles').select('id,prenom,nom,email,role,fiche').in('id', ids)
       setProfils(Object.fromEntries((ps || []).map(p => [p.id, p])))
     } else {
       setProfils({ [profile.id]: profile })
@@ -61,9 +70,17 @@ export default function Defraiements() {
   }
 
   const visibles = notes.filter(n => {
-    if (filtre === 'a_verifier') return n.statut === 'soumise'
-    if (filtre === 'a_autoriser') return n.statut === 'verifiee'
-    if (filtre === 'a_virer') return n.statut === 'approuve_n1' || n.statut === 'approuve_n2'
+    if (filtre === 'a_verifier') {
+      // N+1 : soumise (hors coordinateurs). Les notes coordinateur vont au N+2.
+      if (n.statut !== 'soumise' && n.statut !== 'verifiee') return false
+      return !estCoordinateurProfil(profils[n.user_id])
+    }
+    if (filtre === 'a_autoriser') {
+      if (n.statut === 'approuve_n1') return true
+      // Coordinateurs : validation directe N+2 depuis soumise
+      return (n.statut === 'soumise' || n.statut === 'verifiee') && estCoordinateurProfil(profils[n.user_id])
+    }
+    if (filtre === 'a_virer') return n.statut === 'approuve_n2'
     if (filtre === 'payees') return n.statut === 'paye'
     if (filtre === 'miennes') return n.user_id === profile?.id
     return true
@@ -90,16 +107,16 @@ export default function Defraiements() {
   return (
     <Page
       title="Défraiements"
-      subtitle="Valider dans l’app vaut signature. Chaque note a une communication structurée pour le virement et la comptabilité."
-      action={<Btn onClick={() => setEdition({ nouveau: true })}>Nouvelle note</Btn>}
+      subtitle="Une seule fiche par mois civil. Encodage pendant le mois, validation d’ensemble dès le 1er du mois suivant (N+1 puis N+2)."
+      action={<Btn onClick={() => setEdition({ nouveau: true, periode_mois: now.getMonth() + 1, periode_annee: now.getFullYear() })}>Note du mois</Btn>}
     >
       {err && <Flash kind="err">{err}</Flash>}
       {tresorier && (
         <div className="ha-tabs" style={{ marginBottom: 12 }}>
           {[
             { v: 'miennes', l: 'Mes notes' },
-            { v: 'a_verifier', l: 'À vérifier' },
-            { v: 'a_autoriser', l: 'À autoriser' },
+            { v: 'a_verifier', l: 'À valider N+1' },
+            { v: 'a_autoriser', l: 'À valider N+2' },
             { v: 'a_virer', l: 'À virer' },
             { v: 'toutes', l: 'Toutes' },
             { v: 'payees', l: 'Payées' },
@@ -125,8 +142,8 @@ export default function Defraiements() {
         : visibles.length === 0 ? (
           <Empty
             title="Aucune note pour le moment"
-            hint="Créez une note, puis validez-la : cela signe la demande et attribue le numéro de communication."
-            action={<Btn onClick={() => setEdition({ nouveau: true })}>Créer une note</Btn>}
+            hint="Encodez vos jours tout au long du mois. Une seule fiche est générée ; vous la validez à partir du 1er du mois suivant."
+            action={<Btn onClick={() => setEdition({ nouveau: true, periode_mois: now.getMonth() + 1, periode_annee: now.getFullYear() })}>Note du mois</Btn>}
           />
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
@@ -206,7 +223,7 @@ function EditeurNote({ initiale, tresorier, peutSupprimer, moi, onClose }) {
 
   async function chargerProfil(uid) {
     if (uid === moi.id) return moi
-    const { data } = await supabase.from('profiles').select('id,prenom,nom,email,fiche').eq('id', uid).maybeSingle()
+    const { data } = await supabase.from('profiles').select('id,prenom,nom,email,role,fiche').eq('id', uid).maybeSingle()
     return data || { id: uid }
   }
 
@@ -298,6 +315,10 @@ function EditeurNote({ initiale, tresorier, peutSupprimer, moi, onClose }) {
   }
 
   async function enregistrer() {
+    if (periodeFuture(mois, annee)) {
+      setMsg({ t: 'Impossible d’encoder un défraiement à l’avance. Choisissez le mois en cours ou un mois passé.', ok: false })
+      return null
+    }
     if (!ibanValide(iban)) { setMsg({ t: 'Indiquez un IBAN belge valide (BE + 14 chiffres).', ok: false }); return null }
     const body = payload()
     if (!body.lignes_forfait.length && !body.lignes_km.length) {
@@ -352,11 +373,18 @@ function EditeurNote({ initiale, tresorier, peutSupprimer, moi, onClose }) {
   }
 
   async function soumettre() {
+    if (!peutValiderEnsemble(mois, annee)) {
+      setMsg({ t: 'Vous pourrez valider l’ensemble de vos défraiements à partir du 1er du mois suivant.', ok: false })
+      return
+    }
     const saved = await enregistrer()
     const id = saved?.id || idNote
     if (!id) return
     await actionRpc('soumettre_note_frais', { p_id: id })
   }
+
+  const peutSoumettre = peutValiderEnsemble(mois, annee)
+  const noteCoord = estCoordinateurProfil(profilNote)
 
   function notePourDoc() {
     return { ...payload(), ...(note || {}), id: idNote, statut, iban: normaliserIban(iban), lignes_forfait: fusionnerJours(lignes), lignes_km: normaliserLignesKm(lignesKm) }
@@ -410,8 +438,8 @@ function EditeurNote({ initiale, tresorier, peutSupprimer, moi, onClose }) {
 
   return (
     <Page
-      title={idNote ? `Note — ${titrePeriode(Number(mois), Number(annee))}` : 'Nouvelle note de frais'}
-      subtitle="Valider la demande vaut signature. Le numéro de communication sert au virement et à la comptabilité."
+      title={idNote ? `Note — ${titrePeriode(Number(mois), Number(annee))}` : 'Note de frais du mois'}
+      subtitle="Une seule fiche par mois. Encodez au fil du mois ; validez l’ensemble dès le 1er du mois suivant (signature)."
       action={<Btn kind="soft" onClick={onClose}>← Retour</Btn>}
     >
       {msg && <Flash kind={msg.ok ? 'ok' : 'err'}>{msg.t}</Flash>}
@@ -470,9 +498,28 @@ function EditeurNote({ initiale, tresorier, peutSupprimer, moi, onClose }) {
               options={[{ v: moi.id, l: nomProfil(moi) + ' (moi)' }, ...volontaires.filter(v => v.id !== moi.id).map(v => ({ v: v.id, l: nomProfil(v) }))]}
             />
           )}
-          <Sel label="Mois" value={mois} set={setMois} options={MOIS} disabled={!!idNote} />
-          <Sel label="Année" value={annee} set={setAnnee} options={ANNEES} disabled={!!idNote} />
+          <Sel
+            label="Mois"
+            value={mois}
+            set={v => { if (!periodeFuture(v, annee)) setMois(v) }}
+            options={MOIS.filter(o => !periodeFuture(o.v, annee))}
+            disabled={!!idNote}
+          />
+          <Sel
+            label="Année"
+            value={annee}
+            set={v => {
+              if (periodeFuture(mois, v)) setMois(String(now.getMonth() + 1))
+              setAnnee(v)
+            }}
+            options={ANNEES}
+            disabled={!!idNote}
+          />
           <F label="IBAN (compte du volontaire)" value={iban} set={v => setIban(normaliserIban(v))} placeholder="BE00 0000 0000 0000" required disabled={verrouille} />
+        </div>
+        <div style={{ fontSize: 12.5, color: 'var(--text-muted)', marginTop: 4, lineHeight: 1.45 }}>
+          Pas d’encodage à l’avance. Si une note existe déjà pour ce mois, elle est rouverte (une seule fiche).
+          {noteCoord ? ' Coordinateur : validation directe par le N+2 après soumission.' : ' Circuit : N+1 puis N+2.'}
         </div>
         {tresorier && !initiale.nouveau && (
           <div style={{ fontSize: 13, color: 'var(--text-muted)' }}>{nomProfil(profilNote)}</div>
@@ -602,21 +649,28 @@ function EditeurNote({ initiale, tresorier, peutSupprimer, moi, onClose }) {
           <Btn onClick={() => enregistrer()} disabled={saving}>{saving ? 'Enregistrement…' : 'Enregistrer le brouillon'}</Btn>
         )}
         {!verrouille && estVolontaire && (
-          <Btn kind="ok" onClick={soumettre} disabled={saving}>Valider ma demande</Btn>
+          <Btn kind="ok" onClick={soumettre} disabled={saving || !peutSoumettre} title={!peutSoumettre ? 'Disponible à partir du 1er du mois suivant' : undefined}>
+            Valider l’ensemble
+          </Btn>
+        )}
+        {!verrouille && estVolontaire && !peutSoumettre && (
+          <div style={{ fontSize: 13, color: '#BA7517', alignSelf: 'center' }}>
+            Validation de l’ensemble possible à partir du 1er du mois suivant. Vous pouvez encore encoder des lignes.
+          </div>
         )}
         {!verrouille && !estVolontaire && (
           <div style={{ fontSize: 13, color: '#BA7517', alignSelf: 'center' }}>
-            Le volontaire doit ouvrir sa note et toucher « Valider ma demande » (cela signe).
+            Le volontaire doit ouvrir sa note et toucher « Valider l’ensemble » (cela signe).
           </div>
         )}
         {estVolontaire && statut === 'soumise' && (
           <Btn kind="soft" onClick={() => actionRpc('retirer_note_frais', { p_id: idNote })} disabled={saving}>Retirer la demande</Btn>
         )}
-        <Btn kind="soft" onClick={ouvrirA4}>Ouvrir la note A4</Btn>
+        <Btn kind="soft" onClick={ouvrirA4}>Ouvrir la fiche A4</Btn>
         <Btn kind="soft" onClick={telecharger}>Télécharger</Btn>
-        {tresorier && statut === 'soumise' && idNote && (
+        {tresorier && !noteCoord && (statut === 'soumise' || statut === 'verifiee') && idNote && (
           <>
-            <Btn kind="ok" onClick={() => actionRpc('verifier_note_frais', { p_id: idNote })} disabled={saving}>Vérifier la demande</Btn>
+            <Btn kind="ok" onClick={() => actionRpc('valider_note_frais_n1', { p_id: idNote })} disabled={saving}>Valider N+1</Btn>
             <Btn kind="danger" onClick={() => {
               const t = window.prompt('Motif du refus ?') || ''
               if (!t.trim()) return
@@ -624,9 +678,9 @@ function EditeurNote({ initiale, tresorier, peutSupprimer, moi, onClose }) {
             }}>Refuser</Btn>
           </>
         )}
-        {tresorier && statut === 'verifiee' && idNote && (
+        {tresorier && ((noteCoord && (statut === 'soumise' || statut === 'verifiee')) || statut === 'approuve_n1') && idNote && (
           <>
-            <Btn kind="ok" onClick={() => actionRpc('autoriser_note_frais', { p_id: idNote })} disabled={saving}>Autoriser le paiement</Btn>
+            <Btn kind="ok" onClick={() => actionRpc('valider_note_frais_n2', { p_id: idNote })} disabled={saving}>Valider N+2</Btn>
             <Btn kind="danger" onClick={() => {
               const t = window.prompt('Motif du refus ?') || ''
               if (!t.trim()) return
@@ -634,7 +688,7 @@ function EditeurNote({ initiale, tresorier, peutSupprimer, moi, onClose }) {
             }}>Refuser</Btn>
           </>
         )}
-        {tresorier && (statut === 'approuve_n1' || statut === 'approuve_n2') && idNote && (
+        {tresorier && statut === 'approuve_n2' && idNote && (
           <Btn kind="ok" onClick={() => actionRpc('virer_note_frais', { p_id: idNote })} disabled={saving}>Virement effectué</Btn>
         )}
       </div>
