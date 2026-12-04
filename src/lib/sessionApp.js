@@ -1,5 +1,5 @@
-/** Fenêtre d’inactivité avant de redemander mot de passe + 2FA. */
-export const DUREE_CONFIANCE_MS = 48 * 60 * 60 * 1000
+/** Fenêtre d’inactivité avant de redemander mot de passe + 2FA / biométrie. */
+export const DUREE_CONFIANCE_MS = 30 * 60 * 1000
 
 const CLE_ACCES = 'ha_dernier_acces'
 const CLE_UID = 'ha_confiance_uid'
@@ -22,7 +22,7 @@ export function derniereActivite() {
   return Number.isFinite(n) ? n : 0
 }
 
-/** True si la dernière utilisation date de moins de 48 h. */
+/** True si la dernière utilisation date de moins de 30 minutes. */
 export function activiteFraiche(uid) {
   const t = derniereActivite()
   if (!t || Date.now() - t >= DUREE_CONFIANCE_MS) return false
@@ -59,8 +59,8 @@ export function marquerDeverrouilleMemoire() {
 }
 
 /**
- * Doit-on afficher le déverrouillage biométrique à cette ouverture ?
- * — confiance < 48 h + biométrie enregistrée et dispo + pas encore déverrouillé.
+ * Ancien chemin biométrie de reprise (plus utilisé pendant la fenêtre de 30 min :
+ * on entre directement sans bio ni code). Conservé pour compat.
  */
 export function doitDeverrouillerBio({ webauthnActif, bioDispo }) {
   return !!webauthnActif && !!bioDispo && !deverrouilleMemoire
