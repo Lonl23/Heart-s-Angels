@@ -1,0 +1,20 @@
+# Maintenance — app.heartsangels.be uniquement.
+# Toute adresse renvoie la page d'attente. Jamais le public_html du site public.
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  RewriteBase /
+  RewriteCond %{HTTPS} !=on
+  RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [R=301,L]
+  RewriteRule ^index\.html$ - [L]
+  RewriteRule ^sw\.js$ - [L]
+  RewriteCond %{REQUEST_FILENAME} !-f
+  RewriteCond %{REQUEST_FILENAME} !-d
+  RewriteRule . /index.html [L]
+</IfModule>
+
+<IfModule mod_headers.c>
+  <FilesMatch "^(index\.html|sw\.js)$">
+    Header set Cache-Control "no-cache, no-store, must-revalidate, max-age=0"
+    Header set Retry-After "3600"
+  </FilesMatch>
+</IfModule>
