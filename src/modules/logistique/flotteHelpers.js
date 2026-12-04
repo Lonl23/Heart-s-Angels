@@ -23,6 +23,13 @@ export function fmtEuro(n) {
   return `${x.toLocaleString('fr-BE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`
 }
 
+/** Montant compact pour le centre du donut. */
+export function fmtEuroCentre(n) {
+  if (n == null || n === '' || !Number.isFinite(Number(n))) return '—'
+  const x = Number(n)
+  return x.toLocaleString('fr-BE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+}
+
 export function fmtKm(n) {
   if (n == null || n === '') return '—'
   const x = Number(n)
@@ -38,59 +45,74 @@ export function fmtDate(d) {
   return `${j}/${m}/${y}`
 }
 
-/** CT : patients → 6 mois. date_validite du doc, sinon dernier dépôt + intervalle. */
+function clamp01(x) {
+  return Math.max(0, Math.min(1, x))
+}
+
+/** CT : patients → 6 mois. */
 export function prochainControleTechnique(vehicule) {
   const docs = vehicule?.documents || {}
   const ct = docs.controle_technique || {}
   const patients = vehicule?.transporte_patients !== false
   const mois = patients ? 6 : 12
+  const fenetreJours = Math.round(mois * 30.44)
   let echeance = ct.date_validite || null
   if (!echeance && ct.path) {
     const base = ct.date_fait || (ct.uploaded_at ? String(ct.uploaded_at).slice(0, 10) : null)
     echeance = ajouterMois(base, mois)
   }
+
+  const base = {
+    titre: 'Contrôle technique',
+    mois,
+    echeance,
+  }
+
   if (!echeance) {
     return {
+      ...base,
       label: patients ? 'CT manquant (6 mois)' : 'CT manquant',
       urgent: true,
-      echeance: null,
       jours: null,
+      ratio: 0,
+      centre: '—',
+      sous: 'à planifier',
       c: '#A32D2D',
       bg: '#FCEBEB',
     }
   }
+
   const j = joursRestants(echeance)
   if (j < 0) {
     return {
+      ...base,
       label: `CT expiré (${fmtDate(echeance)})`,
       urgent: true,
-      echeance,
       jours: j,
+      ratio: 0,
+      centre: 'Expiré',
+      sous: fmtDate(echeance),
       c: '#A32D2D',
       bg: '#FCEBEB',
     }
   }
-  if (j <= 45) {
-    return {
-      label: `CT dans ${j} j`,
-      urgent: true,
-      echeance,
-      jours: j,
-      c: '#9A6700',
-      bg: '#FFF3CD',
-    }
-  }
+
+  const ratio = clamp01(j / fenetreJours)
+  const urgent = j <= 45
   return {
-    label: `CT ${fmtDate(echeance)}`,
-    urgent: false,
-    echeance,
+    ...base,
+    label: urgent ? `CT dans ${j} j` : `CT ${fmtDate(echeance)}`,
+    urgent,
     jours: j,
-    c: '#3B6D11',
-    bg: '#EAF3DE',
+    ratio,
+    centre: `${j} j`,
+    sous: 'restants',
+    c: urgent ? '#9A6700' : '#3B6D11',
+    bg: urgent ? '#FFF3CD' : '#EAF3DE',
   }
 }
 
-/** Prochain entretien : date et/ou km — le plus proche gagne. */
+/** Prochain entretien : date et/ou km. */
 export function prochainEntretien(vehicule) {
   const mois = Number(vehicule?.entretien_tous_les_mois) || null
   const tousKm = Number(vehicule?.entretien_tous_les_km) || null
@@ -102,77 +124,137 @@ export function prochainEntretien(vehicule) {
 
   if (!mois && !tousKm) {
     return {
+      titre: 'Entretien',
       label: 'Entretien non paramétré',
       urgent: false,
+      ratio: 0,
+      centre: '—',
+      sous: 'à paramétrer',
       c: '#7A7470',
       bg: 'var(--bg-alt)',
     }
   }
 
-  const parts = []
-  let urgent = false
-  let c = '#3B6D11'
-  let bg = '#EAF3DE'
+  let ratioDate = null
+  let jours = null
+  let urgentDate = false
+  let labelDate = null
 
   if (mois) {
     if (!dernierLe) {
-      parts.push(`tous les ${mois} mois`)
-      urgent = true
-      c = '#9A6700'
-      bg = '#FFF3CD'
+      urgentDate = true
+      labelDate = `tous les ${mois} mois`
+      ratioDate = 0
     } else {
       const ech = ajouterMois(dernierLe, mois)
-      const j = joursRestants(ech)
-      if (j < 0) {
-        parts.push(`entretien en retard (${fmtDate(ech)})`)
-        urgent = true
-        c = '#A32D2D'
-        bg = '#FCEBEB'
-      } else if (j <= 30) {
-        parts.push(`entretien dans ${j} j`)
-        urgent = true
-        c = '#9A6700'
-        bg = '#FFF3CD'
+      jours = joursRestants(ech)
+      const fenetre = Math.round(mois * 30.44)
+      if (jours < 0) {
+        urgentDate = true
+        labelDate = `en retard (${fmtDate(ech)})`
+        ratioDate = 0
       } else {
-        parts.push(`entretien ${fmtDate(ech)}`)
+        ratioDate = clamp01(jours / fenetre)
+        urgentDate = jours <= 30
+        labelDate = urgentDate ? `dans ${jours} j` : fmtDate(ech)
       }
     }
   }
+
+  let ratioKm = null
+  let resteKm = null
+  let urgentKm = false
+  let labelKm = null
 
   if (tousKm) {
     if (dernierKm == null || !Number.isFinite(dernierKm)) {
-      parts.push(`tous les ${fmtKm(tousKm).replace(' km', '')} km`)
-      if (!urgent) {
-        urgent = true
-        c = '#9A6700'
-        bg = '#FFF3CD'
-      }
+      urgentKm = true
+      labelKm = `tous les ${Math.round(tousKm).toLocaleString('fr-BE')} km`
+      ratioKm = 0
     } else if (kmActuel != null && Number.isFinite(kmActuel)) {
-      const reste = Math.round(dernierKm + tousKm - kmActuel)
-      if (reste <= 0) {
-        parts.push(`entretien km dépassé (${fmtKm(Math.abs(reste))})`)
-        urgent = true
-        c = '#A32D2D'
-        bg = '#FCEBEB'
-      } else if (reste <= 1000) {
-        parts.push(`entretien dans ${fmtKm(reste)}`)
-        urgent = true
-        if (c === '#3B6D11') {
-          c = '#9A6700'
-          bg = '#FFF3CD'
-        }
+      resteKm = Math.round(dernierKm + tousKm - kmActuel)
+      if (resteKm <= 0) {
+        urgentKm = true
+        labelKm = `km dépassé`
+        ratioKm = 0
       } else {
-        parts.push(`entretien dans ${fmtKm(reste)}`)
+        ratioKm = clamp01(resteKm / tousKm)
+        urgentKm = resteKm <= 1000
+        labelKm = fmtKm(resteKm)
       }
     } else {
-      parts.push(`prochain à ${fmtKm(dernierKm + tousKm)}`)
+      labelKm = `prochain ${fmtKm(dernierKm + tousKm)}`
+      ratioKm = 0.5
     }
   }
 
+  // Le plus urgent (plus petit ratio) gagne pour l’anneau
+  let ratio = 0
+  let centre = '—'
+  let sous = 'restants'
+  let urgent = false
+  const parts = []
+
+  if (ratioDate != null && ratioKm != null) {
+    if (ratioDate <= ratioKm) {
+      ratio = ratioDate
+      centre = jours != null && jours >= 0 ? `${jours} j` : '—'
+      sous = 'avant échéance'
+      urgent = urgentDate
+    } else {
+      ratio = ratioKm
+      centre = resteKm != null && resteKm > 0 ? fmtKm(resteKm) : '—'
+      sous = 'avant entretien'
+      urgent = urgentKm
+    }
+    if (labelDate) parts.push(labelDate)
+    if (labelKm) parts.push(labelKm)
+  } else if (ratioDate != null) {
+    ratio = ratioDate
+    centre = jours != null && jours >= 0 ? `${jours} j` : '—'
+    sous = 'avant échéance'
+    urgent = urgentDate
+    if (labelDate) parts.push(labelDate)
+  } else if (ratioKm != null) {
+    ratio = ratioKm
+    centre = resteKm != null && resteKm > 0 ? fmtKm(resteKm) : '—'
+    sous = 'avant entretien'
+    urgent = urgentKm
+    if (labelKm) parts.push(labelKm)
+  }
+
+  if (urgentDate || urgentKm) urgent = true
+
   return {
+    titre: 'Entretien',
     label: parts.join(' · ') || 'Entretien',
     urgent,
-    c,
-    bg,
+    ratio,
+    centre,
+    sous,
+    jours,
+    resteKm,
+    c: urgent ? (ratio === 0 ? '#A32D2D' : '#9A6700') : '#3B6D11',
+    bg: urgent ? (ratio === 0 ? '#FCEBEB' : '#FFF3CD') : '#EAF3DE',
+  }
+}
+
+/** Donut dépenses : arc = part carburant / total (sinon activité). */
+export function jaugeDepenses(total, parType = {}) {
+  const t = Number(total) || 0
+  const carb = Number(parType.carburant) || 0
+  const rep = Number(parType.reparation) || 0
+  const autre = Number(parType.autre) || 0
+  const somme = carb + rep + autre
+  let ratio = 0
+  if (somme > 0) ratio = clamp01(carb / somme || 0.12)
+  else if (t > 0) ratio = 0.18
+  return {
+    titre: 'Dépenses',
+    ratio,
+    centre: fmtEuroCentre(t),
+    sous: 'Total',
+    urgent: false,
+    label: fmtEuro(t),
   }
 }

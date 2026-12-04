@@ -8,11 +8,13 @@ import { CarrosserieVue } from '@/modules/souhaits/CheckCarrosserie'
 import {
   prochainControleTechnique,
   prochainEntretien,
+  jaugeDepenses,
   fmtEuro,
   fmtKm,
   fmtDate,
   ajouterMois,
 } from './flotteHelpers'
+import CompteurAnneau, { RangCompteurs } from './CompteurAnneau'
 
 const BUCKET = 'flotte-docs'
 const MIME_OK = ['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif', 'application/pdf']
@@ -93,7 +95,12 @@ export default function Flotte() {
       const map = {}
       await Promise.all((v.data || []).map(async row => {
         const { data } = await supabase.rpc('resume_depenses_vehicule', { p_plaque: row.plaque })
-        if (data?.ok) map[row.id] = Number(data.total) || 0
+        if (data?.ok) {
+          map[row.id] = {
+            total: Number(data.total) || 0,
+            par_type: data.par_type || {},
+          }
+        }
       }))
       setTotaux(map)
     }
@@ -119,7 +126,8 @@ export default function Flotte() {
         vehicule={selection}
         lieu={lieuParPlaque[String(selection.plaque || '').toUpperCase().replace(/[^A-Z0-9]/g, '')]}
         peutEcrire={peutEcrire}
-        totalListe={totaux[selection.id]}
+        totalListe={totaux[selection.id]?.total}
+        parTypeListe={totaux[selection.id]?.par_type}
         onBack={() => { setSelId(null); setOkMsg(null); setErr(null) }}
         onSaved={async (msg) => {
           setOkMsg(msg || 'Enregistré.')
@@ -158,7 +166,8 @@ export default function Flotte() {
             const marks = Array.isArray(v.carrosserie?.marks) ? v.carrosserie.marks : []
             const ct = prochainControleTechnique(v)
             const ent = prochainEntretien(v)
-            const total = totaux[v.id]
+            const depInfo = totaux[v.id] || { total: 0, par_type: {} }
+            const dep = jaugeDepenses(depInfo.total, depInfo.par_type)
             return (
               <Card
                 key={v.id}
@@ -175,29 +184,49 @@ export default function Flotte() {
                       {[v.libelle, v.marque, v.modele].filter(Boolean).join(' · ') || 'Sans libellé'}
                       {lieu ? ` · stock : ${lieu.nom}` : ''}
                       {v.transporte_patients !== false ? ' · transport patients' : ''}
-                    </div>
-                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 10 }}>
-                      <Badge c="#0E4A5A" bg="rgba(27,176,206,.15)">{fmtKm(v.dernier_km)}</Badge>
-                      <Badge c={ct.c} bg={ct.bg}>{ct.label}</Badge>
-                      <Badge c={ent.c} bg={ent.bg}>{ent.label}</Badge>
-                      <Badge
-                        c={marks.length ? '#8B1A2B' : '#3B6D11'}
-                        bg={marks.length ? '#fce7eb' : '#EAF3DE'}
-                      >
-                        {marks.length ? `${marks.length} dégât${marks.length > 1 ? 's' : ''}` : 'Carrosserie OK'}
-                      </Badge>
-                      {total != null && (
-                        <Badge c="#0E4A5A" bg="rgba(27,176,206,.12)">Dépensé {fmtEuro(total)}</Badge>
-                      )}
+                      {' · '}{fmtKm(v.dernier_km)}
                     </div>
                   </div>
-                  <Badge
-                    c={v.actif === false ? '#7A7470' : '#0E4A5A'}
-                    bg={v.actif === false ? 'var(--bg-alt)' : 'rgba(27,176,206,.15)'}
-                  >
-                    {v.actif === false ? 'Inactif' : 'Actif'}
-                  </Badge>
+                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+                    <Badge
+                      c={marks.length ? '#8B1A2B' : '#3B6D11'}
+                      bg={marks.length ? '#fce7eb' : '#EAF3DE'}
+                    >
+                      {marks.length ? `${marks.length} dégât${marks.length > 1 ? 's' : ''}` : 'Carrosserie OK'}
+                    </Badge>
+                    <Badge
+                      c={v.actif === false ? '#7A7470' : '#0E4A5A'}
+                      bg={v.actif === false ? 'var(--bg-alt)' : 'rgba(27,176,206,.15)'}
+                    >
+                      {v.actif === false ? 'Inactif' : 'Actif'}
+                    </Badge>
+                  </div>
                 </div>
+                <RangCompteurs>
+                  <CompteurAnneau
+                    titre={ct.titre}
+                    valeur={ct.centre}
+                    sous={ct.sous}
+                    ratio={ct.ratio}
+                    urgent={ct.urgent}
+                    taille={132}
+                  />
+                  <CompteurAnneau
+                    titre={ent.titre}
+                    valeur={ent.centre}
+                    sous={ent.sous}
+                    ratio={ent.ratio}
+                    urgent={ent.urgent}
+                    taille={132}
+                  />
+                  <CompteurAnneau
+                    titre={dep.titre}
+                    valeur={dep.centre}
+                    sous={dep.sous}
+                    ratio={dep.ratio}
+                    taille={132}
+                  />
+                </RangCompteurs>
               </Card>
             )
           })}
@@ -273,7 +302,7 @@ function ModalAjout({ onClose, onCreated, onErr }) {
   )
 }
 
-function FicheVehicule({ vehicule, lieu, peutEcrire, totalListe, onBack, onSaved, onErr }) {
+function FicheVehicule({ vehicule, lieu, peutEcrire, totalListe, parTypeListe, onBack, onSaved, onErr }) {
   const [plaque, setPlaque] = useState(vehicule.plaque || '')
   const [libelle, setLibelle] = useState(vehicule.libelle || '')
   const [marque, setMarque] = useState(vehicule.marque || '')
@@ -459,6 +488,8 @@ function FicheVehicule({ vehicule, lieu, peutEcrire, totalListe, onBack, onSaved
   const schemaId = schema || vehicule.schema_carrosserie
   const aSchema = aSchemaCarrosserie(plaque, schemaId)
   const total = depenses?.total != null ? Number(depenses.total) : totalListe
+  const parType = depenses?.par_type || parTypeListe || {}
+  const depJauge = jaugeDepenses(total || 0, parType)
 
   return (
     <Page
@@ -466,11 +497,30 @@ function FicheVehicule({ vehicule, lieu, peutEcrire, totalListe, onBack, onSaved
       subtitle={[vehicule.libelle, lieu ? `Stock : ${lieu.nom}` : null].filter(Boolean).join(' · ') || 'Fiche véhicule'}
       action={<Btn kind="soft" onClick={onBack}>‹ Retour flotte</Btn>}
     >
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 14 }}>
-        <Badge c={ctBadge.c} bg={ctBadge.bg}>{ctBadge.label}</Badge>
-        <Badge c={entBadge.c} bg={entBadge.bg}>{entBadge.label}</Badge>
-        <Badge c="#0E4A5A" bg="rgba(27,176,206,.12)">Total {fmtEuro(total || 0)}</Badge>
-      </div>
+      <Card style={{ marginBottom: 14, padding: '16px 12px 18px' }}>
+        <RangCompteurs>
+          <CompteurAnneau
+            titre={ctBadge.titre}
+            valeur={ctBadge.centre}
+            sous={ctBadge.sous}
+            ratio={ctBadge.ratio}
+            urgent={ctBadge.urgent}
+          />
+          <CompteurAnneau
+            titre={entBadge.titre}
+            valeur={entBadge.centre}
+            sous={entBadge.sous}
+            ratio={entBadge.ratio}
+            urgent={entBadge.urgent}
+          />
+          <CompteurAnneau
+            titre={depJauge.titre}
+            valeur={depJauge.centre}
+            sous={depJauge.sous}
+            ratio={depJauge.ratio}
+          />
+        </RangCompteurs>
+      </Card>
 
       <Card style={{ marginBottom: 14 }}>
         <SectionTitre>Identité</SectionTitre>
@@ -515,9 +565,7 @@ function FicheVehicule({ vehicule, lieu, peutEcrire, totalListe, onBack, onSaved
           <F label="Dernier entretien" type="date" value={entDernierLe} set={setEntDernierLe} disabled={!peutEcrire} />
           <F label="Km au dernier entretien" value={entDernierKm} set={setEntDernierKm} disabled={!peutEcrire} placeholder="130000" />
         </div>
-        <div style={{ marginTop: 4 }}>
-          <Badge c={entBadge.c} bg={entBadge.bg}>{entBadge.label}</Badge>
-        </div>
+        <div style={{ fontSize: 13, color: 'var(--text-muted)', marginTop: 6 }}>{entBadge.label}</div>
         {peutEcrire && (
           <div style={{ marginTop: 12 }}>
             <Btn kind="soft" onClick={sauverIdentite} disabled={busy}>Enregistrer l’entretien</Btn>
@@ -575,9 +623,6 @@ function FicheVehicule({ vehicule, lieu, peutEcrire, totalListe, onBack, onSaved
             </span>
           ) : null}
         </SectionTitre>
-        <div style={{ marginBottom: 10 }}>
-          <Badge c={ctBadge.c} bg={ctBadge.bg}>{ctBadge.label}</Badge>
-        </div>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           {DOCS.map(d => (
             <DocLigne
