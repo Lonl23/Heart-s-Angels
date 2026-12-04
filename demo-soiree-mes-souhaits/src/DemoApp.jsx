@@ -47,6 +47,9 @@ function Accueil() {
         Même écrans que l’application (liste Mes souhaits → menu mission → récap, rapport médical, contacts, statuts terrain).
         Données fictives de formation ; rien n’est envoyé vers les serveurs Heart&apos;s Angels.
       </p>
+      <p style={{ fontSize: 14, color: 'var(--text-muted)', lineHeight: 1.45, marginTop: 0 }}>
+        La démo inclut les informations du souhait de formation Camille telles qu&apos;elles existent dans le dossier, mais en version entièrement fictive.
+      </p>
       <Link
         to="/app/missions"
         style={{
