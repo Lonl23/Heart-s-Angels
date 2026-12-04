@@ -10,7 +10,7 @@ import nodemailer from 'npm:nodemailer@6.9.16'
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type, x-ha-mail-secret',
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
 }
 const json = (o: unknown, status = 200) =>
@@ -347,6 +347,11 @@ Deno.serve(async (req) => {
       mode?: string
       pdf_base64?: string
       nom_fichier?: string
+      dates?: string
+      beneficiaire?: string
+      tel_asbl?: string
+      tel_garde?: string
+      destinataire_nom?: string
     }
     const pub = urlPublique()
     const action = String(body?.action || 'invitation').trim()
@@ -387,6 +392,46 @@ Deno.serve(async (req) => {
         }
       }
       return json({ ok: true, action: 'mot_de_passe_oublie' })
+    }
+
+    // Cron / SQL : rappel à la personne de garde la veille du souhait.
+    if (action === 'rappel_garde') {
+      const secret = req.headers.get('x-ha-mail-secret') || ''
+      const { data: hookOk } = await admin.rpc('ha_mail_hook_ok', { p_secret: secret })
+      if (hookOk !== true) return json({ error: 'Hook mail refusé.' }, 401)
+      const dest = String(body?.email || '').trim()
+      if (!dest.includes('@')) return json({ error: 'Adresse e-mail manquante.' }, 400)
+      const qui = String(body?.destinataire_nom || '').trim() || 'Madame, Monsieur'
+      const dates = String(body?.dates || '').trim() || 'demain'
+      const benef = String(body?.beneficiaire || '').trim() || 'le bénéficiaire'
+      const telAsbl = String(body?.tel_asbl || '+32 4 277 36 42').trim()
+      const telGarde = String(body?.tel_garde || '').trim()
+      const sujet = `Heart’s Angels — vous êtes de garde demain (${dates})`
+      const texte = [
+        `Bonjour ${qui},`,
+        '',
+        `Nous vous rappelons gentiment que le souhait concernant ${benef} aura lieu demain (${dates}).`,
+        '',
+        'Vous êtes désigné(e) comme personne de garde pour cette journée : en cas de souci pendant la réalisation, notre équipe pourra vous joindre.',
+        telGarde ? `Numéro de garde enregistré : ${telGarde}` : '',
+        '',
+        `Le numéro de téléphone de Heart’s Angels ASBL susceptible de vous contacter est le ${telAsbl}.`,
+        '',
+        'Merci pour votre disponibilité.',
+        '',
+        'Heart’s Angels ASBL',
+        'Rue des Awirs 249, 4400 Flémalle',
+        telAsbl,
+      ].filter((l) => l !== undefined).join('\n')
+      const html = cadreHtml(`
+        <p style="margin:0 0 12px">Bonjour ${esc(qui)},</p>
+        <p style="margin:0 0 12px">Nous vous rappelons gentiment que le souhait concernant <strong>${esc(benef)}</strong> aura lieu <strong>demain</strong> (${esc(dates)}).</p>
+        <p style="margin:0 0 12px">Vous êtes désigné(e) comme <strong>personne de garde</strong> pour cette journée : en cas de souci pendant la réalisation, notre équipe pourra vous joindre${telGarde ? ` au <strong>${esc(telGarde)}</strong>` : ''}.</p>
+        <p style="margin:0 0 12px">Le numéro de Heart’s Angels ASBL susceptible de vous contacter est le <strong>${esc(telAsbl)}</strong>.</p>
+        <p style="margin:0">Merci pour votre disponibilité.</p>
+      `)
+      await envoyer({ smtp, to: dest, sujet, texte, html, bcc: false })
+      return json({ ok: true, action: 'rappel_garde', email: dest })
     }
 
     const authHeader = req.headers.get('Authorization') || ''
