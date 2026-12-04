@@ -51,17 +51,24 @@ export default function CheckCarrosserie({
         const locaux = Array.isArray(snapshot?.marks)
           ? snapshot.marks.filter(m => !m.ancien)
           : []
-        const byZone = new Map()
+        // Plusieurs croix possibles par zone — clé = id, sinon vue+zone+x+y
+        function markKey(m) {
+          if (m.id) return String(m.id)
+          const xy = (m.x != null && m.y != null) ? `:${m.x}:${m.y}` : ''
+          return `${m.vue || ''}:${m.zoneId || ''}${xy}`
+        }
+        const byId = new Map()
         for (const a of anciens) {
           if (!a.zoneId) continue
-          byZone.set(`${a.vue || ''}:${a.zoneId}`, a)
+          byId.set(markKey(a), a)
         }
         for (const l of locaux) {
           if (!l.zoneId) continue
-          byZone.set(`${l.vue || ''}:${l.zoneId}`, { ...byZone.get(`${l.vue || ''}:${l.zoneId}`), ...l, ancien: false })
+          const k = markKey(l)
+          byId.set(k, { ...byId.get(k), ...l, ancien: false })
         }
         if (!cancel) {
-          setMarks([...byZone.values()])
+          setMarks([...byId.values()])
           if (snapshot?.confirme) setConfirme(true)
         }
       } catch (e) {
