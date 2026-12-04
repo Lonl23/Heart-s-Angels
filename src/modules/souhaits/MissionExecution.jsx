@@ -841,10 +841,22 @@ export default function MissionExecution({ souhaitId, onBack }) {
                 <div style={{ fontSize:14, color:'var(--text)', marginBottom:10 }}>
                   {[vecteur.nom, vecteur.type_transport, vecteur.plaque].filter(Boolean).join(' · ') || 'Véhicule de votre équipage'}
                 </div>
-                <PlaqueTerrain souhaitId={souhaitId} vecteurId={vecteurId} plaque={vecteur.plaque || ''} locked={locked} onErr={setErr} onOk={plaque => {
-                  setRpc(x => x?.vecteur ? { ...x, vecteur: { ...x.vecteur, plaque } } : x)
-                  if (complet) setM(prev => ({ ...(prev || {}), vecteurs: (prev?.vecteurs || []).map(v => v.id === vecteurId ? { ...v, plaque } : v) }))
-                }} />
+                <PlaqueTerrain
+                  souhaitId={souhaitId}
+                  vecteurId={vecteurId}
+                  vecteur={vecteur}
+                  locked={locked}
+                  onErr={setErr}
+                  onOk={patch => {
+                    setRpc(x => x?.vecteur ? { ...x, vecteur: { ...x.vecteur, ...patch } } : x)
+                    if (complet) {
+                      setM(prev => ({
+                        ...(prev || {}),
+                        vecteurs: (prev?.vecteurs || []).map(v => v.id === vecteurId ? { ...v, ...patch } : v),
+                      }))
+                    }
+                  }}
+                />
                 <Itineraire d={itin} only="base" sansGps />
               </Section>
               <Section titre={hasSchemaCarros ? 'Check carrosserie' : 'Photos des 4 côtés'}>
@@ -1216,35 +1228,197 @@ function PhotosLibres({ photos, onAdd, disabled }) {
   )
 }
 
-function PlaqueTerrain({ souhaitId, vecteurId, plaque, locked, onErr, onOk }) {
+function PlaqueTerrain({ souhaitId, vecteurId, vecteur, locked, onErr, onOk }) {
+  const plaque = vecteur?.plaque || ''
+  const plaquePrevue = vecteur?.plaque_prevue || plaque || ''
   const [plaques, setPlaques] = useState([])
   const [saisie, setSaisie] = useState(plaque || '')
+  const [confirm, setConfirm] = useState(null) // { plaque }
+  const [motif, setMotif] = useState('')
+  const [photoFile, setPhotoFile] = useState(null)
+  const [photoPreview, setPhotoPreview] = useState(null)
+  const [busy, setBusy] = useState(false)
+
   useEffect(() => { setSaisie(plaque || '') }, [plaque])
   useEffect(() => {
     supabase.from('plaques_vehicules').select('plaque,libelle').eq('actif', true).order('plaque')
       .then(({ data }) => setPlaques(data || []))
   }, [])
-  async function appliquer(valeur) {
-    const next = (valeur ?? saisie).trim()
-    const { data, error } = await supabase.rpc('maj_plaque_vecteur', { p_souhait: souhaitId, p_vecteur: vecteurId, p_plaque: next })
-    if (error || data?.ok === false) { onErr?.(error?.message || data?.error || 'Plaque non enregistrée'); return }
-    onOk?.(next)
+  useEffect(() => () => {
+    if (photoPreview) URL.revokeObjectURL(photoPreview)
+  }, [photoPreview])
+
+  function demanderOuAppliquer(next) {
+    const cible = String(next || '').trim()
+    if (!cible) return
+    const actuelle = String(plaque || '').trim()
+    // Plaque déjà prévue / encodée → justification + photo obligatoires.
+    if (actuelle && cible.toLowerCase() !== actuelle.toLowerCase()) {
+      setConfirm({ plaque: cible })
+      setMotif('')
+      setPhotoFile(null)
+      if (photoPreview) URL.revokeObjectURL(photoPreview)
+      setPhotoPreview(null)
+      return
+    }
+    enregistrer(cible, null, null)
   }
+
+  async function enregistrer(next, motifTxt, photoMeta) {
+    setBusy(true)
+    onErr?.(null)
+    try {
+      const args = {
+        p_souhait: souhaitId,
+        p_vecteur: vecteurId,
+        p_plaque: next,
+      }
+      if (motifTxt) args.p_motif = motifTxt
+      if (photoMeta) args.p_photo = photoMeta
+      const { data, error } = await supabase.rpc('maj_plaque_vecteur', args)
+      if (error || data?.ok === false) {
+        onErr?.(error?.message || data?.error || 'Plaque non enregistrée')
+        return false
+      }
+      onOk?.({
+        plaque: next,
+        plaque_prevue: data?.plaque_prevue || plaquePrevue || next,
+        ...(motifTxt ? {
+          plaque_changement_motif: motifTxt,
+          plaque_changement_photo: photoMeta,
+          plaque_changement_at: new Date().toISOString(),
+        } : {}),
+      })
+      setSaisie(next)
+      setConfirm(null)
+      return true
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function validerChangement() {
+    const cible = confirm?.plaque || ''
+    if (!cible) return
+    if ((motif || '').trim().length < 5) {
+      onErr?.('Indiquez pourquoi vous changez la plaque (au moins 5 caractères).')
+      return
+    }
+    if (!photoFile) {
+      onErr?.('Ajoutez une photo expliquant le changement de plaque.')
+      return
+    }
+    setBusy(true)
+    try {
+      const meta = await uploadMissionPhoto(souhaitId, vecteurId, 'changement-plaque', photoFile)
+      const ok = await enregistrer(cible, motif.trim(), meta)
+      if (ok && photoPreview) URL.revokeObjectURL(photoPreview)
+    } catch (e) {
+      onErr?.(e.message || 'Envoi de la photo impossible.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
   const connue = plaques.some(p => p.plaque === saisie)
+  const aChange = plaquePrevue && plaque && plaquePrevue.toLowerCase() !== plaque.toLowerCase()
+
   return (
     <div style={{ marginBottom: 10 }}>
+      {plaquePrevue && (
+        <div style={{ fontSize: 12.5, color: 'var(--text-muted)', marginBottom: 6 }}>
+          Plaque prévue : <strong style={{ color: 'var(--text)' }}>{plaquePrevue}</strong>
+          {aChange ? ` · en service : ${plaque}` : ''}
+        </div>
+      )}
+      {vecteur?.plaque_changement_motif && (
+        <div style={{
+          fontSize: 12.5, color: '#8A5A00', background: '#FFF6E8',
+          border: '1px solid #E8C48A', borderRadius: 8, padding: '6px 8px', marginBottom: 8,
+        }}>
+          Changement justifié : {vecteur.plaque_changement_motif}
+        </div>
+      )}
       <Sel
         label="Plaque"
         value={connue ? saisie : (saisie ? '__nouvelle__' : '')}
-        set={v => { if (v && v !== '__nouvelle__') { setSaisie(v); appliquer(v) } else setSaisie('') }}
+        set={v => {
+          if (locked) return
+          if (v && v !== '__nouvelle__') {
+            setSaisie(v)
+            demanderOuAppliquer(v)
+          } else {
+            setSaisie('')
+          }
+        }}
         disabled={locked}
-        options={[{ v: '', l: '—' }, ...plaques.map(p => ({ v: p.plaque, l: p.libelle ? `${p.plaque} · ${p.libelle}` : p.plaque })), { v: '__nouvelle__', l: 'Nouvelle' }]}
+        options={[
+          { v: '', l: '—' },
+          ...plaques.map(p => ({ v: p.plaque, l: p.libelle ? `${p.plaque} · ${p.libelle}` : p.plaque })),
+          { v: '__nouvelle__', l: 'Nouvelle' },
+        ]}
       />
       {!connue && (
         <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end' }}>
           <div style={{ flex: 1 }}><F label="Nouvelle plaque" value={saisie} set={setSaisie} readOnly={locked} /></div>
-          {!locked && <Btn kind="soft" onClick={() => appliquer(saisie)} style={{ marginBottom: 10 }}>Enregistrer</Btn>}
+          {!locked && (
+            <Btn kind="soft" onClick={() => demanderOuAppliquer(saisie)} disabled={busy} style={{ marginBottom: 10 }}>
+              Enregistrer
+            </Btn>
+          )}
         </div>
+      )}
+
+      {confirm && (
+        <Modal
+          title="Changement de plaque"
+          onClose={() => { if (!busy) setConfirm(null) }}
+          footer={
+            <>
+              <Btn onClick={validerChangement} disabled={busy}>{busy ? '…' : 'Confirmer le changement'}</Btn>
+              <Btn kind="soft" onClick={() => setConfirm(null)} disabled={busy}>Annuler</Btn>
+            </>
+          }
+        >
+          <p style={{ fontSize: 14, margin: '0 0 12px', lineHeight: 1.45 }}>
+            La plaque <strong>{plaque || plaquePrevue}</strong> était déjà prévue.
+            Pour passer à <strong>{confirm.plaque}</strong>, indiquez le motif et ajoutez une photo qui explique le changement
+            (ex. véhicule en panne, réservation, dégât…).
+          </p>
+          <F
+            label="Pourquoi changez-vous de plaque ?"
+            value={motif}
+            set={setMotif}
+            placeholder="Ex. : véhicule prévu en panne à la base…"
+            required
+          />
+          <label style={{ display: 'block', marginBottom: 10 }}>
+            <span style={{ display: 'block', fontSize: 12.5, fontWeight: 600, color: 'var(--text-muted)', marginBottom: 4 }}>
+              Photo justificative *
+            </span>
+            <input
+              type="file"
+              accept="image/*"
+              capture="environment"
+              disabled={busy}
+              onChange={e => {
+                const f = e.target.files?.[0]
+                e.target.value = ''
+                if (!f) return
+                if (photoPreview) URL.revokeObjectURL(photoPreview)
+                setPhotoFile(f)
+                setPhotoPreview(URL.createObjectURL(f))
+              }}
+            />
+          </label>
+          {photoPreview && (
+            <img
+              src={photoPreview}
+              alt="Aperçu justification"
+              style={{ width: '100%', maxHeight: 220, objectFit: 'cover', borderRadius: 10, border: '1px solid var(--border)' }}
+            />
+          )}
+        </Modal>
       )}
     </div>
   )
