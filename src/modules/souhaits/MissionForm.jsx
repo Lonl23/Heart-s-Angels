@@ -42,7 +42,7 @@ export default function MissionForm({ souhaitId, souhait: souhaitProp, onSouhait
   const voirAudit = !!peutVoirJournalAuditSouhait?.()
   const tabs = [
     ...TABS,
-    ...(voirAudit ? [{ id: 'informatique', label: 'Informatique', zone: 'audit' }] : []),
+    ...(voirAudit ? [{ id: 'journal_acces', label: 'Journal d’accès', zone: 'audit' }] : []),
   ]
   const [m, setM] = useState(null)
   const [souhait, setSouhait] = useState(souhaitProp || null)
@@ -50,7 +50,8 @@ export default function MissionForm({ souhaitId, souhait: souhaitProp, onSouhait
   const [tab, setTab] = useState(() => {
     const saved = sessionStorage.getItem(`encodage-tab-${souhaitId}`)
     if (saved === 'administratif') return 'sejour'
-    if (saved === 'informatique' && !voirAudit) return 'trajet'
+    if ((saved === 'informatique' || saved === 'journal_acces') && !voirAudit) return 'trajet'
+    if (saved === 'informatique') return 'journal_acces'
     return saved || 'trajet'
   })
   const [status, setStatus] = useState('')
@@ -188,7 +189,7 @@ export default function MissionForm({ souhaitId, souhait: souhaitProp, onSouhait
       {cur.id === 'traitements' && <Traitements souhaitId={souhaitId} readOnly={lecturePatient} />}
       {cur.id === 'timing' && <OngletTiming m={m} set={set} lecture={lecture} souhait={souhait} />}
       {cur.id === 'suivi' && <Suivi souhaitId={souhaitId} />}
-      {cur.id === 'informatique' && voirAudit && (
+      {cur.id === 'journal_acces' && voirAudit && (
         <OngletInformatique souhaitId={souhaitId} souhait={souhait} />
       )}
 

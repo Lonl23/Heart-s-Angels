@@ -5,7 +5,7 @@ import { LIB_ACTION, lblCleJournal, heureJournal } from './journalLabels'
 import { exporterJournalExcel, exporterJournalPdf } from './journalExport'
 
 /**
- * Onglet Informatique — journal d’accès / modifications du dossier de préparation.
+ * Onglet Journal d’accès — accès / modifications du dossier de préparation.
  * Visible uniquement IT / présidence / récolteur.
  */
 export default function OngletInformatique({ souhaitId, souhait }) {
