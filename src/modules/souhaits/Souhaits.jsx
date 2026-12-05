@@ -17,6 +17,7 @@ import {
   stInfo, peutPasserNonRealise, peutChangerStatut, statutFige, libelleStatutFige,
   estSouhaitDemo, estSouhaitFormationPrep,
 } from './statuts'
+import { envoyerRapportAutoFinSouhait } from './envoyerRapportAutoFinSouhait'
 
 export {
   STATUTS, PIPELINE, PIPELINE_ENCODE, KANBAN_COLONNES, ATTENTE_RAISONS, DEMANDE_STATUTS,
@@ -279,6 +280,11 @@ function Kanban({ onOpen, userId }) {
     } else {
       flash(`Statut : ${stInfo(col).l}`)
       if (col === 'non_realise') await charger()
+      if (col === 'terminee_terrain' || col === 'realise') {
+        envoyerRapportAutoFinSouhait(id).catch(e => {
+          console.warn('envoi auto rapport fin souhait', e)
+        })
+      }
     }
   }
   const appliquerRef = useRef(appliquer)

@@ -29,6 +29,7 @@ import RappelAsbl from './RappelAsbl'
 import {
   navCibleTerrain, arretsVehicule, arretParKey, peutRetourUrgence,
 } from './trajetTerrain'
+import { envoyerRapportAutoFinSouhait } from './envoyerRapportAutoFinSouhait'
 
 const fmtDt = v => v ? new Date(v).toLocaleString('fr-BE', { dateStyle:'short', timeStyle:'short' }) : '—'
 
@@ -338,6 +339,11 @@ export default function MissionExecution({ souhaitId, onBack }) {
         }
         if (statut === 'en_cours' && !nextM.demarre_le) nextM.demarre_le = maintenant
         return nextM
+      })
+    }
+    if (statutPose === 'terminee_terrain' || statutPose === 'realise') {
+      envoyerRapportAutoFinSouhait(souhaitId).catch(e => {
+        console.warn('envoi auto rapport fin souhait', e)
       })
     }
     flash()
