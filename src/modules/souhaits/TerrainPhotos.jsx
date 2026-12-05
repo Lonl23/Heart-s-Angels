@@ -255,13 +255,16 @@ export function pleinCarburantOk(meta) {
   return !!(meta?.path || meta?.carte_essence)
 }
 
-const JAUGE_REPERES = [
+/** Labels principaux (quarts). Chaque quart est aussi coupé en 2 → pas de ⅛. */
+const JAUGE_LABELS = [
   { f: 0, l: '0' },
   { f: 0.25, l: '¼' },
   { f: 0.5, l: '½' },
   { f: 0.75, l: '¾' },
   { f: 1, l: '1' },
 ]
+const JAUGE_PAS = 8 // 0, ⅛, ¼, ⅜, ½, ⅝, ¾, ⅞, 1
+const JAUGE_CRANS = Array.from({ length: JAUGE_PAS + 1 }, (_, i) => i / JAUGE_PAS)
 
 function fractionEssence(v) {
   if (v == null || v === '') return null
@@ -270,26 +273,39 @@ function fractionEssence(v) {
   return Math.max(0, Math.min(1, n / 100))
 }
 
+function pctDepuisFraction(f) {
+  const pct = Math.round(f * 1000) / 10 // 0, 12.5, 25…
+  return Number.isInteger(pct) ? String(pct) : String(pct)
+}
+
+function libellePct(frac) {
+  if (frac == null) return '—'
+  const pct = Math.round(frac * 1000) / 10
+  return Number.isInteger(pct) ? `${pct} %` : `${pct} %`
+}
+
 /**
- * Jauge d’essence horizontale : 0 à gauche, plein (1) à droite,
- * repères ¼ · ½ · ¾. Clic / glisser pour indiquer le niveau.
+ * Jauge d’essence : 0 → 1, quarts labellés, chaque quart divisé en 2 (⅛).
+ * Clic / glisser accroche au cran le plus proche.
  */
 export function JaugeEssence({ value, onChange, disabled, label = 'Essence' }) {
   const trackRef = useRef(null)
   const dragging = useRef(false)
   const frac = fractionEssence(value)
-  const pctAffiche = frac == null ? '—' : `${Math.round(frac * 100)} %`
+  const pctAffiche = libellePct(frac)
+
+  function poserFraction(f) {
+    if (!onChange) return
+    const snapped = Math.round(Math.max(0, Math.min(1, f)) * JAUGE_PAS) / JAUGE_PAS
+    onChange(pctDepuisFraction(snapped))
+  }
 
   function appliquerDepuisClientX(clientX) {
     const el = trackRef.current
     if (!el || disabled || !onChange) return
     const rect = el.getBoundingClientRect()
     if (rect.width <= 0) return
-    const raw = (clientX - rect.left) / rect.width
-    const f = Math.max(0, Math.min(1, raw))
-    // Arrondi au quart le plus proche pour un doigt lisible (0 / ¼ / ½ / ¾ / 1).
-    const snapped = Math.round(f * 4) / 4
-    onChange(String(Math.round(snapped * 100)))
+    poserFraction((clientX - rect.left) / rect.width)
   }
 
   function onPointerDown(e) {
@@ -308,6 +324,7 @@ export function JaugeEssence({ value, onChange, disabled, label = 'Essence' }) {
 
   const fill = frac == null ? 0 : frac
   const couleur = fill >= 0.75 ? '#3B6D11' : fill >= 0.5 ? '#8A6116' : fill >= 0.25 ? '#BA7517' : '#A32D2D'
+  const step = 1 / JAUGE_PAS
 
   return (
     <div style={{ width: '100%', maxWidth: 420, opacity: disabled ? 0.55 : 1 }}>
@@ -326,7 +343,7 @@ export function JaugeEssence({ value, onChange, disabled, label = 'Essence' }) {
         aria-label={label}
         aria-valuemin={0}
         aria-valuemax={100}
-        aria-valuenow={frac == null ? undefined : Math.round(frac * 100)}
+        aria-valuenow={frac == null ? undefined : Math.round(frac * 1000) / 10}
         aria-disabled={disabled || undefined}
         tabIndex={disabled ? -1 : 0}
         onPointerDown={onPointerDown}
@@ -338,10 +355,10 @@ export function JaugeEssence({ value, onChange, disabled, label = 'Essence' }) {
           const cur = frac == null ? 0.5 : frac
           if (e.key === 'ArrowRight' || e.key === 'ArrowUp') {
             e.preventDefault()
-            onChange(String(Math.min(100, Math.round((cur + 0.25) * 100))))
+            poserFraction(cur + step)
           } else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') {
             e.preventDefault()
-            onChange(String(Math.max(0, Math.round((cur - 0.25) * 100))))
+            poserFraction(cur - step)
           }
         }}
         style={{
@@ -362,19 +379,26 @@ export function JaugeEssence({ value, onChange, disabled, label = 'Essence' }) {
             pointerEvents: 'none',
           }}
         />
-        {/* Repères verticaux */}
-        {JAUGE_REPERES.filter(r => r.f > 0 && r.f < 1).map(r => (
-          <div
-            key={r.f}
-            aria-hidden
-            style={{
-              position: 'absolute', top: 6, bottom: 6, left: `${r.f * 100}%`,
-              width: 1.5, marginLeft: -0.75,
-              background: 'rgba(15, 23, 22, 0.18)', pointerEvents: 'none',
-            }}
-          />
-        ))}
-        {/* Curseur */}
+        {/* Crans : quarts (forts) + demis-quarts (légers) */}
+        {JAUGE_CRANS.filter(f => f > 0 && f < 1).map(f => {
+          const major = Number.isInteger(f * 4)
+          return (
+            <div
+              key={f}
+              aria-hidden
+              style={{
+                position: 'absolute',
+                top: major ? 4 : 10,
+                bottom: major ? 4 : 10,
+                left: `${f * 100}%`,
+                width: major ? 1.5 : 1,
+                marginLeft: major ? -0.75 : -0.5,
+                background: major ? 'rgba(15, 23, 22, 0.22)' : 'rgba(15, 23, 22, 0.12)',
+                pointerEvents: 'none',
+              }}
+            />
+          )
+        })}
         {frac != null && (
           <div
             aria-hidden
@@ -393,12 +417,12 @@ export function JaugeEssence({ value, onChange, disabled, label = 'Essence' }) {
         display: 'flex', justifyContent: 'space-between', marginTop: 6,
         fontSize: 12.5, fontWeight: 700, color: 'var(--text-muted)',
       }}>
-        {JAUGE_REPERES.map(r => (
+        {JAUGE_LABELS.map(r => (
           <button
             key={r.f}
             type="button"
             disabled={disabled}
-            onClick={() => onChange?.(String(Math.round(r.f * 100)))}
+            onClick={() => onChange?.(pctDepuisFraction(r.f))}
             style={{
               background: 'none', border: 'none', padding: '4px 2px', minWidth: 28,
               font: 'inherit', fontWeight: 700, color: 'inherit',
@@ -411,7 +435,7 @@ export function JaugeEssence({ value, onChange, disabled, label = 'Essence' }) {
       </div>
       {!disabled && frac == null && (
         <p style={{ fontSize: 12.5, color: 'var(--text-muted)', margin: '4px 0 0' }}>
-          Touchez la jauge à la hauteur du réservoir (0 · ¼ · ½ · ¾ · 1).
+          Touchez la jauge (0 · ⅛ · ¼ · … · 1) — chaque quart est coupé en deux.
         </p>
       )}
     </div>
