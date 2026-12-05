@@ -255,6 +255,169 @@ export function pleinCarburantOk(meta) {
   return !!(meta?.path || meta?.carte_essence)
 }
 
+const JAUGE_REPERES = [
+  { f: 0, l: '0' },
+  { f: 0.25, l: '¼' },
+  { f: 0.5, l: '½' },
+  { f: 0.75, l: '¾' },
+  { f: 1, l: '1' },
+]
+
+function fractionEssence(v) {
+  if (v == null || v === '') return null
+  const n = Number(String(v).replace(',', '.'))
+  if (!Number.isFinite(n)) return null
+  return Math.max(0, Math.min(1, n / 100))
+}
+
+/**
+ * Jauge d’essence horizontale : 0 à gauche, plein (1) à droite,
+ * repères ¼ · ½ · ¾. Clic / glisser pour indiquer le niveau.
+ */
+export function JaugeEssence({ value, onChange, disabled, label = 'Essence' }) {
+  const trackRef = useRef(null)
+  const dragging = useRef(false)
+  const frac = fractionEssence(value)
+  const pctAffiche = frac == null ? '—' : `${Math.round(frac * 100)} %`
+
+  function appliquerDepuisClientX(clientX) {
+    const el = trackRef.current
+    if (!el || disabled || !onChange) return
+    const rect = el.getBoundingClientRect()
+    if (rect.width <= 0) return
+    const raw = (clientX - rect.left) / rect.width
+    const f = Math.max(0, Math.min(1, raw))
+    // Arrondi au quart le plus proche pour un doigt lisible (0 / ¼ / ½ / ¾ / 1).
+    const snapped = Math.round(f * 4) / 4
+    onChange(String(Math.round(snapped * 100)))
+  }
+
+  function onPointerDown(e) {
+    if (disabled) return
+    dragging.current = true
+    e.currentTarget.setPointerCapture?.(e.pointerId)
+    appliquerDepuisClientX(e.clientX)
+  }
+  function onPointerMove(e) {
+    if (!dragging.current) return
+    appliquerDepuisClientX(e.clientX)
+  }
+  function onPointerUp() {
+    dragging.current = false
+  }
+
+  const fill = frac == null ? 0 : frac
+  const couleur = fill >= 0.75 ? '#3B6D11' : fill >= 0.5 ? '#8A6116' : fill >= 0.25 ? '#BA7517' : '#A32D2D'
+
+  return (
+    <div style={{ width: '100%', maxWidth: 420, opacity: disabled ? 0.55 : 1 }}>
+      <div style={{
+        display: 'flex', justifyContent: 'space-between', alignItems: 'baseline',
+        marginBottom: 8, gap: 10,
+      }}>
+        <label style={{ fontSize: 12, color: 'var(--text-muted)', fontWeight: 600 }}>{label}</label>
+        <span style={{ fontSize: 15, fontWeight: 800, color: frac == null ? 'var(--text-muted)' : couleur }}>
+          {pctAffiche}
+        </span>
+      </div>
+      <div
+        ref={trackRef}
+        role="slider"
+        aria-label={label}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={frac == null ? undefined : Math.round(frac * 100)}
+        aria-disabled={disabled || undefined}
+        tabIndex={disabled ? -1 : 0}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerUp}
+        onPointerCancel={onPointerUp}
+        onKeyDown={e => {
+          if (disabled || !onChange) return
+          const cur = frac == null ? 0.5 : frac
+          if (e.key === 'ArrowRight' || e.key === 'ArrowUp') {
+            e.preventDefault()
+            onChange(String(Math.min(100, Math.round((cur + 0.25) * 100))))
+          } else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') {
+            e.preventDefault()
+            onChange(String(Math.max(0, Math.round((cur - 0.25) * 100))))
+          }
+        }}
+        style={{
+          position: 'relative', height: 44, borderRadius: 12,
+          border: '1.5px solid var(--border)', background: 'var(--card)',
+          cursor: disabled ? 'default' : 'pointer', touchAction: 'none',
+          userSelect: 'none', overflow: 'hidden',
+          boxShadow: 'inset 0 1px 2px rgba(15, 23, 22, 0.06)',
+        }}
+      >
+        <div
+          aria-hidden
+          style={{
+            position: 'absolute', left: 0, top: 0, bottom: 0,
+            width: `${fill * 100}%`,
+            background: `linear-gradient(90deg, ${couleur}cc, ${couleur})`,
+            transition: dragging.current ? 'none' : 'width 120ms ease-out',
+            pointerEvents: 'none',
+          }}
+        />
+        {/* Repères verticaux */}
+        {JAUGE_REPERES.filter(r => r.f > 0 && r.f < 1).map(r => (
+          <div
+            key={r.f}
+            aria-hidden
+            style={{
+              position: 'absolute', top: 6, bottom: 6, left: `${r.f * 100}%`,
+              width: 1.5, marginLeft: -0.75,
+              background: 'rgba(15, 23, 22, 0.18)', pointerEvents: 'none',
+            }}
+          />
+        ))}
+        {/* Curseur */}
+        {frac != null && (
+          <div
+            aria-hidden
+            style={{
+              position: 'absolute', top: 4, bottom: 4,
+              left: `calc(${fill * 100}% - 7px)`,
+              width: 14, borderRadius: 8,
+              background: '#fff', border: `2px solid ${couleur}`,
+              boxShadow: '0 1px 3px rgba(15,23,22,0.2)',
+              pointerEvents: 'none',
+            }}
+          />
+        )}
+      </div>
+      <div style={{
+        display: 'flex', justifyContent: 'space-between', marginTop: 6,
+        fontSize: 12.5, fontWeight: 700, color: 'var(--text-muted)',
+      }}>
+        {JAUGE_REPERES.map(r => (
+          <button
+            key={r.f}
+            type="button"
+            disabled={disabled}
+            onClick={() => onChange?.(String(Math.round(r.f * 100)))}
+            style={{
+              background: 'none', border: 'none', padding: '4px 2px', minWidth: 28,
+              font: 'inherit', fontWeight: 700, color: 'inherit',
+              cursor: disabled ? 'default' : 'pointer',
+            }}
+          >
+            {r.l}
+          </button>
+        ))}
+      </div>
+      {!disabled && frac == null && (
+        <p style={{ fontSize: 12.5, color: 'var(--text-muted)', margin: '4px 0 0' }}>
+          Touchez la jauge à la hauteur du réservoir (0 · ¼ · ½ · ¾ · 1).
+        </p>
+      )}
+    </div>
+  )
+}
+
 export function TicketPhoto({ meta, onCapture, onMontant, disabled, hint, label }) {
   const [url, setUrl] = useState(null)
   const [montant, setMontant] = useState(meta?.montant != null ? String(meta.montant) : '')

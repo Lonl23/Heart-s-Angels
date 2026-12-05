@@ -18,7 +18,7 @@ import { fmtDatesSouhait } from './datesSouhait'
 import MedicamentsMAR from './MedicamentsMAR'
 import {
   COTES, CoinPhotos, PhotoAnnotator, PhotosCotesVue, TicketPhoto, PleinCarburant,
-  pleinCarburantOk, uploadMissionPhoto, aDesPhotosCotes,
+  JaugeEssence, pleinCarburantOk, uploadMissionPhoto, aDesPhotosCotes,
 } from './TerrainPhotos'
 import CheckCarrosserie, { aSchemaCarrosserie, CarrosserieVue } from './CheckCarrosserie'
 import ScanConso from '@/modules/stock/ScanConso'
@@ -928,13 +928,15 @@ export default function MissionExecution({ souhaitId, onBack }) {
                 {itemsVis.base.length > 0 && (
                   <CheckBlock items={itemsVis.base} etat={checks.base} onToggle={(it,on)=>toggleCheck('base', it, on)} />
                 )}
-                <div style={{ display:'flex', gap:10, flexWrap:'wrap' }}>
+                <div style={{ display:'flex', gap:10, flexWrap:'wrap', alignItems:'flex-end' }}>
                   <MiniNum l="KMs départ" v={vecteur.kms_depart} set={val=>saveKms({ kms_depart: val })} />
-                  <MiniNum
-                    l="Essence %"
-                    v={vecteur.essence_pct}
-                    set={val=>saveKms({ essence_pct: val })}
-                    max={100}
+                </div>
+                <div style={{ marginTop: 14 }}>
+                  <JaugeEssence
+                    value={vecteur.essence_pct}
+                    onChange={val => saveKms({ essence_pct: val })}
+                    disabled={locked || !vecteurId}
+                    label="Essence"
                   />
                 </div>
                 {jouette && (
@@ -1006,12 +1008,12 @@ export default function MissionExecution({ souhaitId, onBack }) {
                   ? 'Formation : simulez un plein. Carte essence (pas de photo) ou ticket / pompe. Puis indiquez 100 %.'
                   : 'Le réservoir n’est pas à 100 %. Allez faire le plein. Photo ticket ou pompe uniquement si la carte essence n’a pas été utilisée. Puis indiquez 100 %.'}
               </p>
-              <div style={{ marginBottom: 12 }}>
-                <MiniNum
-                  l="Essence % (après plein)"
-                  v={vecteur?.essence_pct}
-                  set={val => saveKms({ essence_pct: val })}
-                  max={100}
+              <div style={{ marginBottom: 14 }}>
+                <JaugeEssence
+                  value={vecteur?.essence_pct}
+                  onChange={val => saveKms({ essence_pct: val })}
+                  disabled={locked || !vecteurId}
+                  label="Essence après plein"
                 />
               </div>
               <PleinCarburant
