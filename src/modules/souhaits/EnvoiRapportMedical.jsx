@@ -11,6 +11,10 @@ import { injectionsDetresse } from './missionSchema'
 import { stupefiantsMission } from './stupefiantsSchema'
 import { genererPdfStupefiantsInstitutions, NOM_PDF_STUPS_INSTITUTIONS } from './stupefiantsInstitutionsPdf'
 import DestinataireRapportMedical, { preparerDestinataireAvantEnvoi } from './DestinataireRapportMedical'
+import {
+  collecterDestinatairesAutoRapport,
+  estSouhaitTestPourRapport,
+} from './destinatairesAutoRapport'
 
 function bytesToBase64(bytes) {
   let bin = ''
@@ -40,12 +44,14 @@ export default function EnvoiRapportMedical({ souhaitId, souhait, meds = [], peu
   const [cibles, setCibles] = useState(null)
   const [notes, setNotes] = useState([])
   const [traces, setTraces] = useState([])
+  const [autoDests, setAutoDests] = useState([])
   const [form, setForm] = useState({ prenom: '', nom: '', email: '', sauverAnnuaire: true })
   const [err, setErr] = useState(null)
   const [info, setInfo] = useState(null)
   const [busy, setBusy] = useState(false)
 
   const sujet = sujetRapportMedical(souhait)
+  const estTest = estSouhaitTestPourRapport(souhait)
 
   async function charger() {
     const { data, error } = await supabase
@@ -70,9 +76,11 @@ export default function EnvoiRapportMedical({ souhaitId, souhait, meds = [], peu
         .order('envoye_le', { ascending: false })
       setTraces(tr || [])
     }
+    const auto = await collecterDestinatairesAutoRapport(souhaitId, souhait)
+    setAutoDests(auto)
   }
 
-  useEffect(() => { charger() }, [souhaitId, peutExporter])
+  useEffect(() => { charger() }, [souhaitId, peutExporter, souhait?.mission?.equipe_pluri])
 
   function payloadOpts(dest) {
     const dar = (notes || []).map(r => ({
@@ -91,38 +99,24 @@ export default function EnvoiRapportMedical({ souhaitId, souhait, meds = [], peu
     }
   }
 
-  async function envoyer(e) {
-    e.preventDefault()
-    if (!peutExporter) { setErr('Envoi non autorisé.'); return }
-    setBusy(true)
-    setErr(null)
-    setInfo(null)
-    const prep = await preparerDestinataireAvantEnvoi(form)
-    if (!prep.ok) { setBusy(false); setErr(prep.error); return }
-    const dest = prep.form
+  async function construirePieces(dest) {
     const opts = payloadOpts(dest)
     const pieces = []
-    try {
-      const pdf = await genererPdfRapportMedical(opts)
-      pieces.push({ nom_fichier: pdf.nom_fichier, pdf_base64: bytesToBase64(pdf.bytes) })
-    } catch (e) {
-      setBusy(false)
-      setErr(`PDF rapport médical : ${e.message || e}`)
-      return
-    }
+    const pdf = await genererPdfRapportMedical(opts)
+    pieces.push({ nom_fichier: pdf.nom_fichier, pdf_base64: bytesToBase64(pdf.bytes) })
     const stups = stupefiantsMission(souhait?.mission)
     if (stups.lignes.length) {
-      try {
-        const bytes = await genererPdfStupefiantsInstitutions({ souhait, stups })
-        pieces.push({ nom_fichier: NOM_PDF_STUPS_INSTITUTIONS, pdf_base64: bytesToBase64(bytes) })
-      } catch (e) {
-        setBusy(false)
-        setErr(`Registre stupéfiants : ${e.message || e}`)
-        return
-      }
+      const bytes = await genererPdfStupefiantsInstitutions({ souhait, stups })
+      pieces.push({ nom_fichier: NOM_PDF_STUPS_INSTITUTIONS, pdf_base64: bytesToBase64(bytes) })
     }
+    return { opts, pieces }
+  }
+
+  async function envoyerA(dest, piecesBase) {
+    const opts = payloadOpts(dest)
+    const pieces = piecesBase || (await construirePieces(dest)).pieces
     const mailOpts = { ...opts, nPieces: pieces.length }
-    const res = await envoyerRapportMedical({
+    return envoyerRapportMedical({
       souhaitId,
       email: dest.email,
       destinatairePrenom: dest.prenom,
@@ -132,10 +126,55 @@ export default function EnvoiRapportMedical({ souhaitId, souhait, meds = [], peu
       texte: texteEmailRapportMedical(mailOpts),
       pieces,
     })
+  }
+
+  async function envoyer(e) {
+    e.preventDefault()
+    if (!peutExporter) { setErr('Envoi non autorisé.'); return }
+    setBusy(true)
+    setErr(null)
+    setInfo(null)
+    const prep = await preparerDestinataireAvantEnvoi(form)
+    if (!prep.ok) { setBusy(false); setErr(prep.error); return }
+    const dest = prep.form
+    let pieces
+    try {
+      ;({ pieces } = await construirePieces(dest))
+    } catch (errBuild) {
+      setBusy(false)
+      setErr(`PDF rapport médical : ${errBuild.message || errBuild}`)
+      return
+    }
+    const res = await envoyerA(dest, pieces)
+    if (!res.ok) { setBusy(false); setErr(res.error); return }
+
+    const deja = new Set([String(dest.email || '').trim().toLowerCase()])
+    const autoOk = []
+    const autoKo = []
+    if (!estTest) {
+      const auto = await collecterDestinatairesAutoRapport(souhaitId, souhait)
+      for (const d of auto) {
+        const em = String(d.email || '').trim().toLowerCase()
+        if (!em || deja.has(em)) continue
+        deja.add(em)
+        const r = await envoyerA(d, pieces)
+        if (r.ok) autoOk.push(d)
+        else autoKo.push({ ...d, error: r.error })
+      }
+    }
+
     setBusy(false)
-    if (!res.ok) { setErr(res.error); return }
     const qui = [dest.prenom, dest.nom].filter(Boolean).join(' ')
-    setInfo(`Rapport envoyé à ${qui} <${dest.email.trim()}> depuis app@heartsangels.be.`)
+    let msg = `Rapport envoyé à ${qui} <${dest.email.trim()}> depuis app@heartsangels.be.`
+    if (estTest) {
+      msg += ' Souhait de test : pas d’envoi automatique au Dr Goffin ni à l’équipe de soins.'
+    } else if (autoOk.length) {
+      msg += ` Envoi automatique aussi à : ${autoOk.map(d => `${d.label} <${d.email}>`).join(', ')}.`
+    }
+    if (autoKo.length) {
+      setErr(`Envoi auto partiel : ${autoKo.map(d => `${d.email} (${d.error})`).join(' · ')}`)
+    }
+    setInfo(msg)
     setForm({ prenom: '', nom: '', email: '', sauverAnnuaire: true })
     charger()
   }
@@ -158,6 +197,19 @@ export default function EnvoiRapportMedical({ souhaitId, souhait, meds = [], peu
         {ALERTE_CONFIDENTIALITE}
       </div>
       <p style={{ color: '#A32D2D', fontWeight: 800, marginTop: 0 }}>{sujet}</p>
+      {estTest ? (
+        <Flash kind="warn">Souhait de test / formation : l’envoi automatique au Dr Goffin et à l’équipe de soins est désactivé.</Flash>
+      ) : autoDests.length > 0 ? (
+        <Flash>
+          À l’envoi, le rapport partira aussi automatiquement (e-mails déjà encodés) à :
+          {' '}
+          {autoDests.map(d => `${d.label} <${d.email}>`).join(' · ')}
+        </Flash>
+      ) : (
+        <p style={{ fontSize: 13.5, color: 'var(--text-muted)' }}>
+          Aucun e-mail encodé pour le Dr Goffin ou l’équipe de soins sur ce souhait : pas d’envoi automatique complémentaire.
+        </p>
+      )}
       {err && <Flash kind="err">{err}</Flash>}
       {info && <Flash>{info}</Flash>}
       {!peutExporter ? (

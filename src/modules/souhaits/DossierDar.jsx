@@ -17,6 +17,10 @@ import MedicamentsMAR from './MedicamentsMAR'
 import StupefiantsMission from './StupefiantsMission'
 import ModalNouveauDar from './ModalNouveauDar'
 import { BESOINS_HENDERSON } from './hendersonBesoins'
+import {
+  collecterDestinatairesAutoRapport,
+  estSouhaitTestPourRapport,
+} from './destinatairesAutoRapport'
 
 function bytesToBase64(bytes) {
   let bin = ''
@@ -356,10 +360,39 @@ export default function DossierDar({
       texte: texteEmailRapportMedical(mailOpts),
       pieces,
     })
+    if (!res.ok) { setBusy(false); setErr(res.error); return }
+
+    const deja = new Set([String(dest.email || '').trim().toLowerCase()])
+    const autoOk = []
+    if (!estSouhaitTestPourRapport(souhait)) {
+      const auto = await collecterDestinatairesAutoRapport(souhaitId, souhait)
+      for (const d of auto) {
+        const em = String(d.email || '').trim().toLowerCase()
+        if (!em || deja.has(em)) continue
+        deja.add(em)
+        const r = await envoyerRapportMedical({
+          souhaitId,
+          email: d.email,
+          destinatairePrenom: d.prenom,
+          destinataireNom: d.nom,
+          sujet,
+          html: htmlEmailRapportMedical({ ...payloadRapport(d), nPieces: pieces.length }),
+          texte: texteEmailRapportMedical({ ...payloadRapport(d), nPieces: pieces.length }),
+          pieces,
+        })
+        if (r.ok) autoOk.push(d)
+      }
+    }
+
     setBusy(false)
-    if (!res.ok) { setErr(res.error); return }
     const qui = [dest.prenom, dest.nom].filter(Boolean).join(' ')
-    setInfo(`Rapport envoyé à ${qui} <${dest.email.trim()}>.`)
+    let msg = `Rapport envoyé à ${qui} <${dest.email.trim()}>.`
+    if (estSouhaitTestPourRapport(souhait)) {
+      msg += ' Souhait de test : pas d’envoi automatique au Dr Goffin ni à l’équipe de soins.'
+    } else if (autoOk.length) {
+      msg += ` Envoi automatique aussi à : ${autoOk.map(d => `${d.label} <${d.email}>`).join(', ')}.`
+    }
+    setInfo(msg)
     setEnvoi({ prenom: '', nom: '', email: '', sauverAnnuaire: true })
     charger()
   }
@@ -460,6 +493,7 @@ export default function DossierDar({
           <h2 style={{ marginTop: 0, fontSize: '1.05rem' }}>Exporter le rapport médical</h2>
           <p style={{ fontSize: 13.5, color: 'var(--text-muted)' }}>
             Résumé du souhait, traitements prévus et administrés, DAR. Envoi depuis app@heartsangels.be.
+            Sur un vrai souhait, si un e-mail est encodé pour le Dr Goffin ou l’équipe de soins, le rapport leur est aussi envoyé automatiquement.
           </p>
           <p style={{ color: '#A32D2D', fontWeight: 800 }}>{sujet}</p>
           <div style={{
