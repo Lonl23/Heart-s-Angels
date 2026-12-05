@@ -91,6 +91,19 @@ export default function EnvoiRapportMedical({ souhaitId, souhait, meds = [], peu
     }
   }
 
+  async function construirePieces(dest) {
+    const opts = payloadOpts(dest)
+    const pieces = []
+    const pdf = await genererPdfRapportMedical(opts)
+    pieces.push({ nom_fichier: pdf.nom_fichier, pdf_base64: bytesToBase64(pdf.bytes) })
+    const stups = stupefiantsMission(souhait?.mission)
+    if (stups.lignes.length) {
+      const bytes = await genererPdfStupefiantsInstitutions({ souhait, stups })
+      pieces.push({ nom_fichier: NOM_PDF_STUPS_INSTITUTIONS, pdf_base64: bytesToBase64(bytes) })
+    }
+    return { opts, pieces }
+  }
+
   async function envoyer(e) {
     e.preventDefault()
     if (!peutExporter) { setErr('Envoi non autorisé.'); return }
@@ -100,27 +113,15 @@ export default function EnvoiRapportMedical({ souhaitId, souhait, meds = [], peu
     const prep = await preparerDestinataireAvantEnvoi(form)
     if (!prep.ok) { setBusy(false); setErr(prep.error); return }
     const dest = prep.form
-    const opts = payloadOpts(dest)
-    const pieces = []
+    let pieces
     try {
-      const pdf = await genererPdfRapportMedical(opts)
-      pieces.push({ nom_fichier: pdf.nom_fichier, pdf_base64: bytesToBase64(pdf.bytes) })
-    } catch (e) {
+      ;({ pieces } = await construirePieces(dest))
+    } catch (errBuild) {
       setBusy(false)
-      setErr(`PDF rapport médical : ${e.message || e}`)
+      setErr(`PDF rapport médical : ${errBuild.message || errBuild}`)
       return
     }
-    const stups = stupefiantsMission(souhait?.mission)
-    if (stups.lignes.length) {
-      try {
-        const bytes = await genererPdfStupefiantsInstitutions({ souhait, stups })
-        pieces.push({ nom_fichier: NOM_PDF_STUPS_INSTITUTIONS, pdf_base64: bytesToBase64(bytes) })
-      } catch (e) {
-        setBusy(false)
-        setErr(`Registre stupéfiants : ${e.message || e}`)
-        return
-      }
-    }
+    const opts = payloadOpts(dest)
     const mailOpts = { ...opts, nPieces: pieces.length }
     const res = await envoyerRapportMedical({
       souhaitId,
@@ -150,6 +151,7 @@ export default function EnvoiRapportMedical({ souhaitId, souhait, meds = [], peu
         L’e-mail part de <strong>app@heartsangels.be</strong> avec le rapport en <strong>PDF joint</strong>
         (le contenu n’est pas dans le corps du message). Chaque envoi est tracé ; la coordination médicale et l’informatique
         reçoivent une alerte (sans le rapport).
+        À la fin du souhait, le rapport part aussi automatiquement au Dr Goffin et à l’équipe de soins si leurs e-mails sont encodés.
       </p>
       <div style={{
         background: '#FCEBEB', border: '1.5px solid #A32D2D', borderRadius: 14,

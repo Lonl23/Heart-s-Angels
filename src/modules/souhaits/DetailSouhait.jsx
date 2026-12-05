@@ -16,6 +16,7 @@ import Suivi from './Suivi'
 import { FormPinOuverture } from '@/components/PinArchive'
 import { Link } from 'react-router-dom'
 import DossierDar from './DossierDar'
+import { envoyerRapportAutoFinSouhait } from './envoyerRapportAutoFinSouhait'
 
 export default function DetailSouhait({ id, onBack, onPreparer, onVoir, preparer=false }) {
   const { peutEncoderPatientSouhait, peutProgrammerSouhait, peutOuvrirArchives, profile } = useAuth()
@@ -98,6 +99,11 @@ export default function DetailSouhait({ id, onBack, onPreparer, onVoir, preparer
     const { error } = await supabase.from('souhaits').update(patch).eq('id', id)
     if (error) { flash(error.message); return }
     setS(x => ({ ...x, ...patch })); flash('Statut mis à jour.')
+    if (v === 'terminee_terrain' || v === 'realise') {
+      envoyerRapportAutoFinSouhait(id).catch(e => {
+        console.warn('envoi auto rapport fin souhait', e)
+      })
+    }
   }
   function majStatut(v) {
     if (v === s.statut) return

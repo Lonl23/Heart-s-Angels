@@ -356,8 +356,9 @@ export default function DossierDar({
       texte: texteEmailRapportMedical(mailOpts),
       pieces,
     })
+    if (!res.ok) { setBusy(false); setErr(res.error); return }
+
     setBusy(false)
-    if (!res.ok) { setErr(res.error); return }
     const qui = [dest.prenom, dest.nom].filter(Boolean).join(' ')
     setInfo(`Rapport envoyé à ${qui} <${dest.email.trim()}>.`)
     setEnvoi({ prenom: '', nom: '', email: '', sauverAnnuaire: true })
@@ -460,6 +461,7 @@ export default function DossierDar({
           <h2 style={{ marginTop: 0, fontSize: '1.05rem' }}>Exporter le rapport médical</h2>
           <p style={{ fontSize: 13.5, color: 'var(--text-muted)' }}>
             Résumé du souhait, traitements prévus et administrés, DAR. Envoi depuis app@heartsangels.be.
+            À la fin du souhait, le rapport part aussi automatiquement au Dr Goffin et à l’équipe de soins si leurs e-mails sont encodés.
           </p>
           <p style={{ color: '#A32D2D', fontWeight: 800 }}>{sujet}</p>
           <div style={{
