@@ -255,15 +255,21 @@ export async function htmlRapportAsbl({ s, m, equipe, meds, conso, images, medic
   for (const v of vecteurs) {
     const p = (m.terrain_photos || {})[v.id] || {}
     const nom = [v.nom, v.plaque].filter(Boolean).join(' · ') || 'Véhicule'
-    const matin = p.ticket_carburant_matin?.path ? images[p.ticket_carburant_matin.path] : null
-    const soir = p.ticket_carburant?.path ? images[p.ticket_carburant.path] : null
-    if (!matin && !soir) continue
+    const matinMeta = p.ticket_carburant_matin
+    const soirMeta = p.ticket_carburant
+    const matin = matinMeta?.path ? images[matinMeta.path] : null
+    const soir = soirMeta?.path ? images[soirMeta.path] : null
+    const matinCarte = !!matinMeta?.carte_essence
+    const soirCarte = !!soirMeta?.carte_essence
+    if (!matin && !soir && !matinCarte && !soirCarte) continue
     tickets += `<div class="vec"><div class="vh">${escHtml(nom)}</div>`
-    if (matin) tickets += `<div class="cl" style="margin:6px 0 4px">Plein du matin</div><img src="${imgSrc(matin)}" alt="Ticket matin" style="max-width:70%; max-height:55mm; border-radius:6px; border:1px solid #E3EBEC">`
-    if (soir) tickets += `<div class="cl" style="margin:6px 0 4px">Plein du retour</div><img src="${imgSrc(soir)}" alt="Ticket retour" style="max-width:70%; max-height:55mm; border-radius:6px; border:1px solid #E3EBEC">`
+    if (matinCarte) tickets += `<div class="cl" style="margin:6px 0 4px">Plein du matin — carte essence (pas de ticket)</div>`
+    else if (matin) tickets += `<div class="cl" style="margin:6px 0 4px">Plein du matin</div><img src="${imgSrc(matin)}" alt="Ticket matin" style="max-width:70%; max-height:55mm; border-radius:6px; border:1px solid #E3EBEC">`
+    if (soirCarte) tickets += `<div class="cl" style="margin:6px 0 4px">Plein du retour — carte essence (pas de ticket)</div>`
+    else if (soir) tickets += `<div class="cl" style="margin:6px 0 4px">Plein du retour</div><img src="${imgSrc(soir)}" alt="Ticket retour" style="max-width:70%; max-height:55mm; border-radius:6px; border:1px solid #E3EBEC">`
     tickets += '</div>'
   }
-  if (tickets) body += sec('Tickets carburant', tickets, true)
+  if (tickets) body += sec('Carburant', tickets, true)
 
   body += `<div class="pied">Heart's Angels ASBL — rapport interne généré le ${escHtml(dt(new Date().toISOString()))}. Ne pas diffuser hors de l'association.</div>`
   body += '</div></div>'
