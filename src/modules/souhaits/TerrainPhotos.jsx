@@ -250,6 +250,11 @@ export function CoinPhotos({ coins, onCapture, onAnnotate, onDelete, disabled, h
   )
 }
 
+/** Plein justifié : photo ticket/pompe, ou carte essence ASBL utilisée (pas de photo). */
+export function pleinCarburantOk(meta) {
+  return !!(meta?.path || meta?.carte_essence)
+}
+
 export function TicketPhoto({ meta, onCapture, onMontant, disabled, hint, label }) {
   const [url, setUrl] = useState(null)
   const [montant, setMontant] = useState(meta?.montant != null ? String(meta.montant) : '')
@@ -336,6 +341,134 @@ export function TicketPhoto({ meta, onCapture, onMontant, disabled, hint, label 
   )
 }
 
+/**
+ * Choix de paiement du plein : carte essence ASBL → pas de photo ;
+ * sinon ticket ou pompe obligatoire.
+ */
+export function PleinCarburant({
+  meta, onCapture, onMontant, onChoisirCarte, onReset, disabled,
+  hintTicket, label, formation,
+}) {
+  const [forceTicket, setForceTicket] = useState(false)
+  const mode = meta?.carte_essence ? 'carte'
+    : (meta?.path || forceTicket) ? 'ticket'
+      : null
+
+  if (mode === 'carte') {
+    return (
+      <div>
+        <p style={{
+          fontSize: 14, fontWeight: 700, color: '#3B6D11', margin: '0 0 8px',
+          background: '#EAF3DE', border: '1px solid #9FE1CB', borderRadius: 12, padding: '10px 12px',
+        }}>
+          Carte essence utilisée — pas de photo de ticket ni de pompe.
+        </p>
+        {!disabled && onReset && (
+          <button
+            type="button"
+            onClick={() => { setForceTicket(false); onReset() }}
+            style={{
+              background: 'none', border: 'none', padding: 0, color: 'var(--accent)',
+              fontSize: 13.5, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit',
+            }}
+          >
+            Changer (ticket / pompe)
+          </button>
+        )}
+      </div>
+    )
+  }
+
+  if (mode === 'ticket') {
+    return (
+      <div>
+        <TicketPhoto
+          meta={meta?.path ? meta : null}
+          onCapture={onCapture}
+          onMontant={onMontant}
+          disabled={disabled}
+          hint={hintTicket || 'Photographiez le ticket de caisse, ou la pompe si le ticket est impossible. Indiquez le montant pour la flotte.'}
+          label={label || 'Ticket / pompe'}
+        />
+        {!disabled && (
+          <div style={{ marginTop: 8, display: 'flex', flexDirection: 'column', gap: 6, alignItems: 'flex-start' }}>
+            {!meta?.path && (
+              <button
+                type="button"
+                onClick={() => { setForceTicket(false); onReset?.() }}
+                style={{
+                  background: 'none', border: 'none', padding: 0, color: 'var(--text-muted)',
+                  fontSize: 13, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit',
+                }}
+              >
+                ← Autre choix (carte essence)
+              </button>
+            )}
+            {meta?.path && onChoisirCarte && (
+              <button
+                type="button"
+                onClick={async () => {
+                  setForceTicket(false)
+                  await onReset?.()
+                  await onChoisirCarte()
+                }}
+                style={{
+                  background: 'none', border: 'none', padding: 0, color: 'var(--accent)',
+                  fontSize: 13, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit',
+                }}
+              >
+                Remplacer par carte essence
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+    )
+  }
+
+  return (
+    <div>
+      <p style={{ fontSize: 13.5, color: 'var(--text-muted)', margin: '0 0 10px', lineHeight: 1.45 }}>
+        {formation
+          ? 'Formation : choisissez carte essence (pas de photo) ou ticket / pompe.'
+          : 'Photo du plein uniquement si la carte essence n’a pas été utilisée.'}
+      </p>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+        <button
+          type="button"
+          disabled={disabled}
+          onClick={() => onChoisirCarte?.()}
+          style={{
+            textAlign: 'left', padding: '12px 14px', borderRadius: 12, fontSize: 14.5, fontWeight: 700,
+            border: '1.5px solid var(--border)', background: 'var(--card)', color: 'var(--heading)',
+            cursor: disabled ? 'default' : 'pointer', fontFamily: 'inherit', opacity: disabled ? 0.6 : 1,
+          }}
+        >
+          Carte essence utilisée
+          <div style={{ fontSize: 12.5, fontWeight: 500, color: 'var(--text-muted)', marginTop: 4 }}>
+            Pas de photo ni de montant à rembourser
+          </div>
+        </button>
+        <button
+          type="button"
+          disabled={disabled}
+          onClick={() => setForceTicket(true)}
+          style={{
+            textAlign: 'left', padding: '12px 14px', borderRadius: 12, fontSize: 14.5, fontWeight: 700,
+            border: '1.5px solid var(--border)', background: 'var(--card)', color: 'var(--heading)',
+            cursor: disabled ? 'default' : 'pointer', fontFamily: 'inherit', opacity: disabled ? 0.6 : 1,
+          }}
+        >
+          Carte essence non utilisée
+          <div style={{ fontSize: 12.5, fontWeight: 500, color: 'var(--text-muted)', marginTop: 4 }}>
+            Photo du ticket ou de la pompe + montant
+          </div>
+        </button>
+      </div>
+    </div>
+  )
+}
+
 export function ticketsCarburantMission(m) {
   const photos = m?.terrain_photos || {}
   const vecteurs = Array.isArray(m?.vecteurs) && m.vecteurs.length
@@ -350,7 +483,7 @@ export function ticketsCarburantMission(m) {
       matin: p.ticket_carburant_matin,
       soir: p.ticket_carburant,
     }
-  }).filter(x => x.matin?.path || x.soir?.path)
+  }).filter(x => pleinCarburantOk(x.matin) || pleinCarburantOk(x.soir))
 }
 
 /** Galerie lecture seule des 4 côtés : les marques de dégâts restent sur la photo. */
