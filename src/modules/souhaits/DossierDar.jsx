@@ -432,6 +432,7 @@ export default function DossierDar({
                 optionnel={!!individuel}
                 souhait={souhait}
                 signaturesActives={false}
+                peutAjouter={!!peutEcrire}
               />
             </section>
           )}

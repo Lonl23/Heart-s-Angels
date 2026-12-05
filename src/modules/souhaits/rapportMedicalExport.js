@@ -313,7 +313,7 @@ function stupsHtmlFromMission(m) {
       </div>`
     }
     return `<div style="margin:10px 0 14px">
-      <p style="margin:0 0 4px"><strong>${escHtml(label)}</strong> — ${escHtml(String(bloc.date || '').slice(0, 10))}
+      <p style="margin:0 0 4px"><strong>${escHtml(label)}</strong> — ${escHtml(String(bloc.date || '').slice(0, 10))}${bloc.heure ? ` à ${escHtml(String(bloc.heure))}` : ''}
       · remettant ${escHtml(bloc.remettant_nom || '')}
       · receveur ${escHtml(bloc.receveur_nom || '')}</p>
       ${img(bloc.signature_remettant, 'Signature remettant')}

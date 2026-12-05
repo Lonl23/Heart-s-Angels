@@ -103,7 +103,7 @@ export default function MissionExecution({ souhaitId, onBack }) {
     if (voirComplet) {
       const [{ data: full, error }, { data: eq }] = await Promise.all([
         supabase.from('souhaits').select('*').eq('id', souhaitId).single(),
-        supabase.from('souhait_personnel').select('*, profiles(prenom, role, fiche)').eq('souhait_id', souhaitId),
+        supabase.from('souhait_personnel').select('*, profiles(prenom, nom, role, fiche)').eq('souhait_id', souhaitId),
       ])
       if (error) { setErr(error.message); setLoading(false); return }
       const vs = full?.mission?.vecteurs || []
@@ -746,6 +746,16 @@ export default function MissionExecution({ souhaitId, onBack }) {
   const stupsSignatures = etape === 'pec_sur_place' ? 'remise'
     : etape === 'retour_sur_place' ? 'retour'
       : false
+  // Ajout de stups uniquement sur place PEC (pas en statuts intermédiaires ni au retour).
+  const stupsPeutAjouter = stupsSignatures === 'remise'
+  const infirmierEquipageNom = (() => {
+    const crew = crewVecteur || []
+    const infis = crew.filter(e => e.role_mission === 'infirmier')
+    const pick = infis.find(e => e.user_id === user?.id) || infis[0]
+    if (!pick) return ''
+    const p = pick.profiles || {}
+    return [p.prenom || p.fiche?.prenom, p.nom || p.fiche?.nom].filter(Boolean).join(' ').trim()
+  })()
   const showRapportMedical = userMedical && vecteurMedical && complet && idxEtape(etape) >= idxEtape('depart_base')
   const showPecNotes = def.checklist === 'pec'
   const showDetresse = userMedical && complet && vecteur && etapeProtocoleDetresse(etape) && !locked
@@ -977,6 +987,8 @@ export default function MissionExecution({ souhaitId, onBack }) {
                 optionnel={jouette}
                 souhait={sh}
                 signaturesActives={stupsSignatures}
+                peutAjouter={stupsPeutAjouter}
+                infirmierEquipageNom={infirmierEquipageNom}
               />
             </Section>
           )}

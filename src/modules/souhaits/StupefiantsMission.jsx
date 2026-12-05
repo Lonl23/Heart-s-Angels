@@ -11,10 +11,26 @@ import {
 } from './stupefiantsInstitutionsPdf'
 import { analyserDocumentMedical, stupefiantsDepuisAnalyse } from './analyserDocumentMedical'
 
+function heureMaintenant() {
+  const now = new Date()
+  return `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`
+}
+
+function libelleSigneLe(bloc) {
+  const d = String(bloc?.date || '').slice(0, 10)
+  const h = String(bloc?.heure || '').trim()
+  if (d && h) return `${d} à ${h}`
+  if (bloc?.signe_le) {
+    try {
+      return new Date(bloc.signe_le).toLocaleString('fr-BE', { dateStyle: 'short', timeStyle: 'short' })
+    } catch { /* ignore */ }
+  }
+  return d || '—'
+}
+
 /**
- * Registre stupéfiants (feuille institutions) — onglet Rapport médical.
+ * Registre stupéfiants (feuille institutions).
  * mode "all" (défaut) : remise PEC + administrations + retour.
- * modes "remise" | "usages" | "retour" : vues partielles (compat).
  */
 export default function StupefiantsMission({
   value,
@@ -25,9 +41,12 @@ export default function StupefiantsMission({
   souhait,
   /**
    * Signatures : false | true | 'remise' | 'retour'
-   * (true = les deux ; 'remise'/'retour' = une seule, selon l’étape terrain).
    */
   signaturesActives = false,
+  /** Ajout / retrait / import : uniquement sur place PEC (pas en statuts intermédiaires). */
+  peutAjouter = null,
+  /** Infirmier(ère) de l’équipage HA — prérempli côté Heart’s Angels. */
+  infirmierEquipageNom = '',
 }) {
   const stups = stupefiantsMission(value)
   const all = mode === 'all'
@@ -36,6 +55,9 @@ export default function StupefiantsMission({
   const showRetour = all || mode === 'retour'
   const peutSignerRemise = !locked && (signaturesActives === true || signaturesActives === 'remise')
   const peutSignerRetour = !locked && (signaturesActives === true || signaturesActives === 'retour')
+  const ajoutOk = !locked && (peutAjouter == null ? true : !!peutAjouter)
+  // peutAjouter === false → statuts intermédiaires / retour (pas d’ajout).
+  const ajoutBloqueIntermediaire = peutAjouter === false
 
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState(null)
@@ -44,7 +66,8 @@ export default function StupefiantsMission({
   const [custom, setCustom] = useState({ produit: '', dosage: '' })
   const [sigOpen, setSigOpen] = useState(null)
   const [sigForm, setSigForm] = useState({
-    remettant_nom: '', receveur_nom: '', signature_remettant: '', signature_receveur: '', date: '',
+    remettant_nom: '', receveur_nom: '', signature_remettant: '', signature_receveur: '',
+    date: '', heure: '',
   })
 
   async function sauver(next) {
@@ -64,6 +87,7 @@ export default function StupefiantsMission({
   }
 
   function ajouterDepuisListe(item) {
+    if (!ajoutOk) return
     majLignes([...stups.lignes, nouvelleLigneStup({
       produit: item.produit,
       dosage: item.dosage || '',
@@ -92,7 +116,7 @@ export default function StupefiantsMission({
   }
 
   async function importerScan(file) {
-    if (!file || locked) return
+    if (!file || locked || !ajoutOk) return
     setBusy(true)
     setErr(null)
     setOkMsg(null)
@@ -121,6 +145,7 @@ export default function StupefiantsMission({
   }
 
   function retirerLigne(id) {
+    if (!ajoutOk) return
     if (!confirm('Retirer cette ligne du registre ?')) return
     majLignes(stups.lignes.filter(l => l.id !== id))
   }
@@ -151,12 +176,20 @@ export default function StupefiantsMission({
 
   function ouvrirSignatures(kind) {
     const cur = kind === 'remise' ? stups.remise : stups.retour
+    const infi = String(infirmierEquipageNom || '').trim()
+    // Remise : institution remet, HA (infirmier équipage) reçoit.
+    // Retour : HA (infirmier équipage) remet, institution reçoit.
+    const defautHa = {
+      remettant_nom: kind === 'retour' ? (cur?.remettant_nom || infi) : (cur?.remettant_nom || ''),
+      receveur_nom: kind === 'remise' ? (cur?.receveur_nom || infi) : (cur?.receveur_nom || ''),
+    }
     setSigForm({
-      remettant_nom: cur?.remettant_nom || '',
-      receveur_nom: cur?.receveur_nom || '',
+      remettant_nom: defautHa.remettant_nom,
+      receveur_nom: defautHa.receveur_nom,
       signature_remettant: cur?.signature_remettant || '',
       signature_receveur: cur?.signature_receveur || '',
       date: cur?.date || new Date().toISOString().slice(0, 10),
+      heure: cur?.heure || heureMaintenant(),
     })
     setSigOpen(kind)
     setErr(null)
@@ -174,6 +207,7 @@ export default function StupefiantsMission({
     const bloc = {
       ...sigForm,
       date: sigForm.date || new Date().toISOString().slice(0, 10),
+      heure: sigForm.heure || heureMaintenant(),
       signe_le: new Date().toISOString(),
     }
     const next = { ...stups, [sigOpen]: bloc }
@@ -196,7 +230,7 @@ export default function StupefiantsMission({
       <div style={{ marginTop: 12 }}>
         {ok ? (
           <Flash kind="ok">
-            Signé le {String(bloc.date || '').slice(0, 10)}
+            Signé le {libelleSigneLe(bloc)}
             {kind === 'remise'
               ? ` · institution ${bloc.remettant_nom || ''} · HA ${bloc.receveur_nom || ''}`
               : ` · HA ${bloc.remettant_nom || ''} · institution ${bloc.receveur_nom || ''}`}
@@ -233,14 +267,16 @@ export default function StupefiantsMission({
           ? 'Sur place prise en charge : encodez (y compris sacs), administrez si besoin, et faites signer le départ.'
           : peutSignerRetour
             ? 'Sur place retour : quantités rendues, administrations éventuelles, et signatures de retour.'
-            : 'Encodage et administrations (avec justification) ici ou dans Rapport médical. Signatures : sur place PEC / sur place retour.'}
+            : ajoutBloqueIntermediaire
+              ? 'Statut intermédiaire : administrations possibles, pas d’ajout de stupéfiant. Signatures : sur place PEC / sur place retour.'
+              : 'Encodage et administrations (avec justification) ici ou dans Rapport médical. Signatures : sur place PEC / sur place retour.'}
         {optionnel ? ' (facultatif en formation)' : ''}
       </p>
       {err && <Flash kind="err">{err}</Flash>}
       {okMsg && <Flash kind="ok">{okMsg}</Flash>}
 
       <div style={{ marginBottom: 10, display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-        {showRemise && !locked && (
+        {showRemise && ajoutOk && (
           <>
             <Btn kind="soft" onClick={() => setPick(true)} disabled={busy}>+ Ajouter un stupéfiant</Btn>
             <label className="ha-check-btn" style={{ display: 'inline-flex', cursor: busy ? 'wait' : 'pointer', margin: 0, opacity: busy ? 0.7 : 1 }}>
@@ -258,6 +294,11 @@ export default function StupefiantsMission({
               />
             </label>
           </>
+        )}
+        {showRemise && ajoutBloqueIntermediaire && (
+          <span style={{ fontSize: 13, color: 'var(--text-muted)' }}>
+            Ajout de stupéfiants réservé à la prise en charge (sur place PEC).
+          </span>
         )}
         {stups.lignes.length > 0 && (
           <Btn kind="soft" onClick={voirPdf} disabled={busy}>Feuille institutions (PDF)</Btn>
@@ -280,17 +321,17 @@ export default function StupefiantsMission({
                       {b.ecart !== 0 ? ` · écart ${b.ecart}` : ''}
                     </div>
                   </div>
-                  {showRemise && !locked && (
+                  {showRemise && ajoutOk && (
                     <Btn kind="soft" onClick={() => retirerLigne(l.id)}>Retirer</Btn>
                   )}
                 </div>
 
                 {showRemise && (
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(110px,1fr))', gap: 8, marginBottom: showUsages || showRetour ? 10 : 0 }}>
-                    <F label="Qté départ" type="number" value={l.qte_remise ?? ''} set={v => majLigne(l.id, { qte_remise: Number(v) || 0 })} disabled={locked} />
-                    <F label="Lot" value={l.lot || ''} set={v => majLigne(l.id, { lot: v })} disabled={locked} />
-                    <F label="DLC" type="date" value={l.dlc || ''} set={v => majLigne(l.id, { dlc: v })} disabled={locked} />
-                    <F label="Justification" value={l.justification || ''} set={v => majLigne(l.id, { justification: v })} disabled={locked} />
+                    <F label="Qté départ" type="number" value={l.qte_remise ?? ''} set={v => majLigne(l.id, { qte_remise: Number(v) || 0 })} disabled={locked || !ajoutOk} />
+                    <F label="Lot" value={l.lot || ''} set={v => majLigne(l.id, { lot: v })} disabled={locked || !ajoutOk} />
+                    <F label="DLC" type="date" value={l.dlc || ''} set={v => majLigne(l.id, { dlc: v })} disabled={locked || !ajoutOk} />
+                    <F label="Justification" value={l.justification || ''} set={v => majLigne(l.id, { justification: v })} disabled={locked || !ajoutOk} />
                   </div>
                 )}
 
@@ -388,7 +429,51 @@ export default function StupefiantsMission({
               ? 'Départ : l’infirmier institution remet, Heart’s Angels reçoit (feuille officielle).'
               : 'Retour : Heart’s Angels remet le non utilisé, l’infirmier institution reçoit.'}
           </p>
-          <F label="Date" type="date" value={sigForm.date || ''} set={v => setSigForm(s => ({ ...s, date: v }))} />
+
+          {stups.lignes.length > 0 && (
+            <div style={{
+              marginBottom: 14, border: '1px solid var(--border)', borderRadius: 12,
+              padding: '10px 12px', background: 'var(--card)',
+            }}>
+              <div style={{ fontWeight: 700, fontSize: 13.5, marginBottom: 8, color: 'var(--heading)' }}>
+                Quantités concernées
+              </div>
+              <div style={{ overflowX: 'auto' }}>
+                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
+                  <thead>
+                    <tr style={{ textAlign: 'left', color: 'var(--text-muted)', fontSize: 12 }}>
+                      <th style={{ padding: '4px 6px 6px 0', fontWeight: 600 }}>Produit</th>
+                      <th style={{ padding: '4px 6px', fontWeight: 600 }}>Départ</th>
+                      <th style={{ padding: '4px 6px', fontWeight: 600 }}>Utilisé</th>
+                      <th style={{ padding: '4px 0 6px 6px', fontWeight: 600 }}>Retour</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {stups.lignes.map(l => {
+                      const b = bilanLigne(l)
+                      return (
+                        <tr key={l.id} style={{ borderTop: '1px solid var(--border)' }}>
+                          <td style={{ padding: '6px 6px 6px 0' }}>
+                            {l.produit}{l.dosage ? ` · ${l.dosage}` : ''}
+                          </td>
+                          <td style={{ padding: '6px' }}>{b.remise}</td>
+                          <td style={{ padding: '6px' }}>{b.utilisee}</td>
+                          <td style={{ padding: '6px 0 6px 6px' }}>
+                            {sigOpen === 'retour' ? (l.qte_retour ?? b.retour) : b.retour}
+                          </td>
+                        </tr>
+                      )
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+            <F label="Date" type="date" value={sigForm.date || ''} set={v => setSigForm(s => ({ ...s, date: v }))} />
+            <F label="Heure de signature" type="time" value={sigForm.heure || ''} set={v => setSigForm(s => ({ ...s, heure: v }))} />
+          </div>
           <F
             label={sigOpen === 'remise' ? 'Infirmier institution (remettant)' : 'Infirmier Heart’s Angels (remettant)'}
             value={sigForm.remettant_nom}
@@ -401,6 +486,11 @@ export default function StupefiantsMission({
             value={sigForm.receveur_nom}
             set={v => setSigForm(s => ({ ...s, receveur_nom: v }))}
           />
+          {infirmierEquipageNom && (
+            <p style={{ fontSize: 12.5, color: 'var(--text-muted)', margin: '0 0 8px' }}>
+              Infirmier(ère) équipage par défaut : {infirmierEquipageNom}
+            </p>
+          )}
           <div style={{ fontSize: 12.5, color: 'var(--text-muted)', margin: '4px 0 8px' }}>Signature receveur</div>
           <SignaturePad value={sigForm.signature_receveur} onChange={v => setSigForm(s => ({ ...s, signature_receveur: v }))} />
         </Modal>
