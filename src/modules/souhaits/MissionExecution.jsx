@@ -16,7 +16,10 @@ import { signedDocSejour } from './sejour'
 import { personneEstMedicale, vecteurAEquipageMedical, lblRoleMission } from '@/modules/fiche/ficheSchema'
 import { fmtDatesSouhait } from './datesSouhait'
 import MedicamentsMAR from './MedicamentsMAR'
-import { COTES, CoinPhotos, PhotoAnnotator, PhotosCotesVue, TicketPhoto, uploadMissionPhoto, aDesPhotosCotes } from './TerrainPhotos'
+import {
+  COTES, CoinPhotos, PhotoAnnotator, PhotosCotesVue, TicketPhoto, PleinCarburant,
+  JaugeEssence, pleinCarburantOk, uploadMissionPhoto, aDesPhotosCotes,
+} from './TerrainPhotos'
 import CheckCarrosserie, { aSchemaCarrosserie, CarrosserieVue } from './CheckCarrosserie'
 import ScanConso from '@/modules/stock/ScanConso'
 import ScanEmport from '@/modules/stock/ScanEmport'
@@ -265,8 +268,9 @@ export default function MissionExecution({ souhaitId, onBack }) {
     if (!locked && quitteBase && (n === 'depart_pec' || (depuis === 'a_la_base' && n !== 'a_la_base' && n !== 'depart_plein')) && !opts.apresTicket) {
       const essenceMaintenant = Number(String(vecteur?.essence_pct ?? '').replace(',', '.'))
       const besoinPlein = Number.isFinite(essenceMaintenant) && essenceMaintenant < 100
-      // Formation : on montre la page plein, mais on ne reboucle pas dessus (pas de blocage ticket).
-      const rebouclePlein = besoinPlein && !photos?.ticket_carburant_matin?.path
+      // Formation : on montre la page plein, mais on ne reboucle pas dessus.
+      // Photo ticket/pompe seulement si carte essence non utilisée (pleinCarburantOk).
+      const rebouclePlein = besoinPlein && !pleinCarburantOk(photos?.ticket_carburant_matin)
         && !(jouette && depuis === 'depart_plein')
       if (rebouclePlein) n = 'depart_plein'
     }
@@ -415,13 +419,10 @@ export default function MissionExecution({ souhaitId, onBack }) {
   async function saveKms(patch) {
     if (!vecteurId) return
     const next = { ...patch }
-    // Formation : interdire 100 % pour forcer le passage par l’écran « départ partiel ».
-    if (jouette && next.essence_pct != null && next.essence_pct !== '') {
+    if (next.essence_pct != null && next.essence_pct !== '') {
       const n = Number(String(next.essence_pct).replace(',', '.'))
-      if (Number.isFinite(n) && n >= 100) {
-        next.essence_pct = '99'
-        setErr('Formation : indiquez moins de 100 % pour voir l’écran plein (ticket ou photo pompe).')
-      }
+      if (Number.isFinite(n) && n > 100) next.essence_pct = '100'
+      if (Number.isFinite(n) && n < 0) next.essence_pct = '0'
     }
     setRpc(x => x?.vecteur ? { ...x, vecteur: { ...x.vecteur, ...next } } : x)
     if (complet) {
@@ -432,6 +433,28 @@ export default function MissionExecution({ souhaitId, onBack }) {
     }
     const { error } = await supabase.rpc('maj_releves_vehicule', { p_souhait: souhaitId, p_patch: next })
     if (error) setErr(error.message); else flash()
+  }
+
+  async function choisirCarteEssence(slot) {
+    if (!vecteurId) return
+    const meta = { carte_essence: true, confirme_le: new Date().toISOString() }
+    await persistPhoto(slot, meta, 'set', slot === 'ticket_carburant_matin' ? 'ticket_matin' : 'ticket')
+    // Plein fait : réservoir à 100 % (modifiable ensuite si besoin).
+    if (slot === 'ticket_carburant_matin') {
+      const essenceMaintenant = Number(String(vecteur?.essence_pct ?? '').replace(',', '.'))
+      if (!Number.isFinite(essenceMaintenant) || essenceMaintenant < 100) {
+        await saveKms({ essence_pct: '100' })
+      }
+    }
+  }
+
+  async function resetPleinCarburant(slot) {
+    if (!vecteurId) return
+    const prev = photos?.[slot]
+    try {
+      if (prev?.path) await supabase.storage.from('mission-photos').remove([prev.path])
+    } catch { /* ignore */ }
+    await persistPhoto(slot, null, 'set', slot === 'ticket_carburant_matin' ? 'ticket_matin' : 'ticket')
   }
 
   async function sauverSnapshotCarrosserie(slot, snap) {
@@ -494,11 +517,14 @@ export default function MissionExecution({ souhaitId, onBack }) {
       const meta = await uploadMissionPhoto(souhaitId, vecteurId, slot, file)
       await persistPhoto(slot, meta, 'set', slot === 'ticket_carburant_matin' ? 'ticket_matin' : 'ticket')
       if (slot === 'ticket_carburant_matin') {
+        const essenceMaintenant = Number(String(vecteur?.essence_pct ?? '').replace(',', '.'))
+        if (!Number.isFinite(essenceMaintenant) || essenceMaintenant < 100) {
+          await saveKms({ essence_pct: '100' })
+        }
         const suite = async () => {
           const { error } = await supabase.rpc('notifier_ticket_plein', { p_souhait: souhaitId })
           if (error) setErr(error.message)
-          const essenceMaintenant = Number(String(vecteur?.essence_pct ?? '').replace(',', '.'))
-          const partiel = (Number.isFinite(essenceMaintenant) && essenceMaintenant < 100) || normaliserEtape(etape) === 'depart_plein'
+          const partiel = normaliserEtape(etape) === 'depart_plein'
           if (partiel) await aller('depart_pec', { apresTicket: true, apresFormation: true, apresRappel: true })
         }
         if (jouette) setRappel({ kind: 'formation', suite })
@@ -700,8 +726,8 @@ export default function MissionExecution({ souhaitId, onBack }) {
   const essenceN = Number(String(vecteur?.essence_pct ?? '').replace(',', '.'))
   const essenceConnue = vecteur && vecteur.essence_pct !== '' && vecteur.essence_pct != null && Number.isFinite(essenceN)
   const besoinPleinMatin = !!(essenceConnue && essenceN < 100)
-  const extrasManquants = (!jouette && aLaBase && besoinPleinMatin && !photos?.ticket_carburant_matin?.path)
-    ? ['ticket du plein du matin']
+  const extrasManquants = (!jouette && aLaBase && besoinPleinMatin && !pleinCarburantOk(photos?.ticket_carburant_matin))
+    ? ['plein du matin (carte essence ou photo ticket/pompe)']
     : []
   const manquantsHint = jouette ? null : ([...miss, ...extrasManquants].join(', ') || null)
   /* Traitements : tant que le patient est à bord (PEC → retour inclus, y compris en route). */
@@ -902,18 +928,20 @@ export default function MissionExecution({ souhaitId, onBack }) {
                 {itemsVis.base.length > 0 && (
                   <CheckBlock items={itemsVis.base} etat={checks.base} onToggle={(it,on)=>toggleCheck('base', it, on)} />
                 )}
-                <div style={{ display:'flex', gap:10, flexWrap:'wrap' }}>
+                <div style={{ display:'flex', gap:10, flexWrap:'wrap', alignItems:'flex-end' }}>
                   <MiniNum l="KMs départ" v={vecteur.kms_depart} set={val=>saveKms({ kms_depart: val })} />
-                  <MiniNum
-                    l="Essence %"
-                    v={vecteur.essence_pct}
-                    set={val=>saveKms({ essence_pct: val })}
-                    max={jouette ? 99 : undefined}
+                </div>
+                <div style={{ marginTop: 14 }}>
+                  <JaugeEssence
+                    value={vecteur.essence_pct}
+                    onChange={val => saveKms({ essence_pct: val })}
+                    disabled={locked || !vecteurId}
+                    label="Essence"
                   />
                 </div>
                 {jouette && (
                   <p style={{ fontSize:13.5, color:'var(--text-muted)', margin:'10px 0 0' }}>
-                    Formation : mettez un % &lt; 100 pour voir l’écran « départ partiel ». Photo du ticket ou de la pompe — vous n’êtes pas bloqués sur cette page.
+                    Formation : un % &lt; 100 ouvre l’écran « départ partiel ». Vous pouvez aussi mettre 100 %.
                   </p>
                 )}
                 <PleinMatin
@@ -923,6 +951,8 @@ export default function MissionExecution({ souhaitId, onBack }) {
                   meta={photos.ticket_carburant_matin}
                   onCapture={f => captureTicket(f, 'ticket_carburant_matin')}
                   onMontant={n => sauverMontantTicket('ticket_carburant_matin', n)}
+                  onChoisirCarte={() => choisirCarteEssence('ticket_carburant_matin')}
+                  onReset={() => resetPleinCarburant('ticket_carburant_matin')}
                   disabled={locked || !vecteurId}
                   optionnel={false}
                   formation={jouette}
@@ -975,15 +1005,26 @@ export default function MissionExecution({ souhaitId, onBack }) {
             <Section titre="Départ partiel — aller faire le plein">
               <p style={{ fontSize: 15, fontWeight: 800, color: '#BA7517', marginTop: 0, lineHeight: 1.45 }}>
                 {jouette
-                  ? 'Formation : simulez un plein partiel. Photographiez le ticket ou directement la pompe si le ticket pose problème — vous pouvez aussi passer à l’étape suivante sans bloquer.'
-                  : 'Le réservoir n’est pas à 100 %. Ce départ sert à aller faire le plein. Photographiez le ticket de caisse (ou la pompe si le ticket est indisponible) : le trésorier et la présidence sont prévenus, puis le statut passe au départ vers la prise en charge.'}
+                  ? 'Formation : simulez un plein. Carte essence (pas de photo) ou ticket / pompe. Puis indiquez 100 %.'
+                  : 'Le réservoir n’est pas à 100 %. Allez faire le plein. Photo ticket ou pompe uniquement si la carte essence n’a pas été utilisée. Puis indiquez 100 %.'}
               </p>
-              <TicketPhoto
+              <div style={{ marginBottom: 14 }}>
+                <JaugeEssence
+                  value={vecteur?.essence_pct}
+                  onChange={val => saveKms({ essence_pct: val })}
+                  disabled={locked || !vecteurId}
+                  label="Essence après plein"
+                />
+              </div>
+              <PleinCarburant
                 meta={photos.ticket_carburant_matin}
                 onCapture={f => captureTicket(f, 'ticket_carburant_matin')}
                 onMontant={n => sauverMontantTicket('ticket_carburant_matin', n)}
+                onChoisirCarte={() => choisirCarteEssence('ticket_carburant_matin')}
+                onReset={() => resetPleinCarburant('ticket_carburant_matin')}
                 disabled={locked || !vecteurId}
-                hint="Ticket de caisse ou photo de la pompe (si problème de ticket). Indiquez le montant pour la flotte."
+                formation={jouette}
+                hintTicket="Ticket de caisse ou photo de la pompe (si problème de ticket). Indiquez le montant pour la flotte."
                 label="Ticket / pompe"
               />
               {jouette && (
@@ -1084,15 +1125,18 @@ export default function MissionExecution({ souhaitId, onBack }) {
                 )}
                 <PhotosLibres photos={photos.photos_supp || []} onAdd={ajouterPhotoSupp} disabled={locked || !vecteurId} />
               </Section>
-              <Section titre="Ticket de caisse — plein du retour">
-                <TicketPhoto
+              <Section titre="Plein du retour (si effectué)">
+                <PleinCarburant
                   meta={photos.ticket_carburant}
                   onCapture={f => captureTicket(f, 'ticket_carburant')}
                   onMontant={n => sauverMontantTicket('ticket_carburant', n)}
+                  onChoisirCarte={() => choisirCarteEssence('ticket_carburant')}
+                  onReset={() => resetPleinCarburant('ticket_carburant')}
                   disabled={locked || !vecteurId}
-                  hint={jouette
-                    ? 'Sur un vrai souhait : ticket ou photo pompe du plein du retour. Ici ce n’est pas obligatoire.'
-                    : 'Si vous faites le plein au retour, photographiez le ticket (ou la pompe si le ticket est indisponible). Indiquez le montant pour la flotte.'}
+                  formation={jouette}
+                  hintTicket={jouette
+                    ? 'Sur un vrai souhait : ticket ou photo pompe si carte non utilisée. Ici ce n’est pas obligatoire.'
+                    : 'Si carte essence non utilisée : photographiez le ticket (ou la pompe) et indiquez le montant.'}
                   label="Ticket / pompe retour"
                 />
               </Section>
@@ -1668,27 +1712,31 @@ function MiniNum({ l, v, set, max }) {
   )
 }
 
-function PleinMatin({ essenceConnue, essenceN, besoinPlein, meta, onCapture, onMontant, disabled, optionnel, formation }) {
+function PleinMatin({
+  essenceConnue, essenceN, besoinPlein, meta,
+  onCapture, onMontant, onChoisirCarte, onReset,
+  disabled, optionnel, formation,
+}) {
   if (optionnel && !formation) {
     return (
       <p style={{ fontSize:13.5, color:'var(--text-muted)', margin:'12px 0 0' }}>
-        Sur un vrai souhait : essence + ticket du plein du matin si le réservoir n’est pas à 100 %. Ici vous pouvez passer.
+        Sur un vrai souhait : essence + plein du matin si le réservoir n’est pas à 100 %. Ici vous pouvez passer.
       </p>
     )
   }
-  if (!essenceConnue && !meta?.path) {
+  if (!essenceConnue && !pleinCarburantOk(meta)) {
     return (
       <p style={{ fontSize:13.5, color:'var(--text-muted)', margin:'12px 0 0' }}>
         {formation
-          ? 'Indiquez un pourcentage d’essence inférieur à 100 % pour ouvrir l’écran plein (ticket ou pompe).'
-          : 'Indiquez le pourcentage d’essence. S’il n’est pas à 100 %, allez faire le plein et photographiez le ticket — ou la pompe si le ticket pose problème.'}
+          ? 'Indiquez le % d’essence. Sous 100 %, l’écran plein s’ouvre (carte essence ou ticket / pompe).'
+          : 'Indiquez le pourcentage d’essence. S’il n’est pas à 100 %, allez faire le plein. Photo uniquement si carte essence non utilisée.'}
       </p>
     )
   }
-  if (!besoinPlein && !meta?.path) {
+  if (!besoinPlein && !pleinCarburantOk(meta)) {
     return (
       <p style={{ fontSize:13.5, color:'#3B6D11', margin:'12px 0 0' }}>
-        Réservoir à {essenceN} % — pas de plein du matin, donc pas de ticket à capturer.
+        Réservoir à {essenceN} % — pas de plein du matin.
       </p>
     )
   }
@@ -1700,24 +1748,31 @@ function PleinMatin({ essenceConnue, essenceN, besoinPlein, meta, onCapture, onM
             <div style={{ fontSize:14, fontWeight:700, color:'#BA7517', marginBottom:6 }}>Plein du matin à faire</div>
             <p style={{ fontSize:13.5, color:'var(--text-2)', margin:'0 0 10px', lineHeight:1.45 }}>
               {formation
-                ? `Essence indiquée ${essenceN} % — l’écran suivant simule le plein. Photo ticket ou pompe, sans blocage.`
-                : `Le véhicule n’est pas à 100 % (${essenceN} %). Allez faire le plein, photographiez le ticket de caisse (ou la pompe), puis indiquez 100 % ci-dessus.`}
+                ? `Essence indiquée ${essenceN} % — l’écran suivant simule le plein (carte ou ticket / pompe).`
+                : `Le véhicule n’est pas à 100 % (${essenceN} %). Allez faire le plein, justifiez (carte essence ou photo ticket/pompe), puis indiquez 100 % ci-dessus.`}
             </p>
           </>
         )
         : (
           <p style={{ fontSize:13.5, color:'#3B6D11', margin:'0 0 10px' }}>
-            Ticket / pompe du matin enregistré{essenceConnue ? ` · essence indiquée ${essenceN} %` : ''}.
+            {meta?.carte_essence
+              ? `Carte essence · essence indiquée ${essenceConnue ? `${essenceN} %` : '—'}.`
+              : `Ticket / pompe du matin enregistré${essenceConnue ? ` · essence indiquée ${essenceN} %` : ''}.`}
           </p>
         )}
-      <TicketPhoto
-        meta={meta}
-        onCapture={onCapture}
-        onMontant={onMontant}
-        disabled={disabled}
-        hint="Ticket de caisse ou photo de la pompe. Indiquez le montant pour la flotte."
-        label="Ticket / pompe"
-      />
+      {(besoinPlein || pleinCarburantOk(meta)) && (
+        <PleinCarburant
+          meta={meta}
+          onCapture={onCapture}
+          onMontant={onMontant}
+          onChoisirCarte={onChoisirCarte}
+          onReset={onReset}
+          disabled={disabled}
+          formation={formation}
+          hintTicket="Ticket de caisse ou photo de la pompe. Indiquez le montant pour la flotte."
+          label="Ticket / pompe"
+        />
+      )}
     </div>
   )
 }

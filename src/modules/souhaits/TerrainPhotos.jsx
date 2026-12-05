@@ -250,6 +250,198 @@ export function CoinPhotos({ coins, onCapture, onAnnotate, onDelete, disabled, h
   )
 }
 
+/** Plein justifié : photo ticket/pompe, ou carte essence ASBL utilisée (pas de photo). */
+export function pleinCarburantOk(meta) {
+  return !!(meta?.path || meta?.carte_essence)
+}
+
+/** Labels principaux (quarts). Chaque quart est aussi coupé en 2 → pas de ⅛. */
+const JAUGE_LABELS = [
+  { f: 0, l: '0' },
+  { f: 0.25, l: '¼' },
+  { f: 0.5, l: '½' },
+  { f: 0.75, l: '¾' },
+  { f: 1, l: '1' },
+]
+const JAUGE_PAS = 8 // 0, ⅛, ¼, ⅜, ½, ⅝, ¾, ⅞, 1
+const JAUGE_CRANS = Array.from({ length: JAUGE_PAS + 1 }, (_, i) => i / JAUGE_PAS)
+
+function fractionEssence(v) {
+  if (v == null || v === '') return null
+  const n = Number(String(v).replace(',', '.'))
+  if (!Number.isFinite(n)) return null
+  return Math.max(0, Math.min(1, n / 100))
+}
+
+function pctDepuisFraction(f) {
+  const pct = Math.round(f * 1000) / 10 // 0, 12.5, 25…
+  return Number.isInteger(pct) ? String(pct) : String(pct)
+}
+
+function libellePct(frac) {
+  if (frac == null) return '—'
+  const pct = Math.round(frac * 1000) / 10
+  return Number.isInteger(pct) ? `${pct} %` : `${pct} %`
+}
+
+/**
+ * Jauge d’essence : 0 → 1, quarts labellés, chaque quart divisé en 2 (⅛).
+ * Clic / glisser accroche au cran le plus proche.
+ */
+export function JaugeEssence({ value, onChange, disabled, label = 'Essence' }) {
+  const trackRef = useRef(null)
+  const dragging = useRef(false)
+  const frac = fractionEssence(value)
+  const pctAffiche = libellePct(frac)
+
+  function poserFraction(f) {
+    if (!onChange) return
+    const snapped = Math.round(Math.max(0, Math.min(1, f)) * JAUGE_PAS) / JAUGE_PAS
+    onChange(pctDepuisFraction(snapped))
+  }
+
+  function appliquerDepuisClientX(clientX) {
+    const el = trackRef.current
+    if (!el || disabled || !onChange) return
+    const rect = el.getBoundingClientRect()
+    if (rect.width <= 0) return
+    poserFraction((clientX - rect.left) / rect.width)
+  }
+
+  function onPointerDown(e) {
+    if (disabled) return
+    dragging.current = true
+    e.currentTarget.setPointerCapture?.(e.pointerId)
+    appliquerDepuisClientX(e.clientX)
+  }
+  function onPointerMove(e) {
+    if (!dragging.current) return
+    appliquerDepuisClientX(e.clientX)
+  }
+  function onPointerUp() {
+    dragging.current = false
+  }
+
+  const fill = frac == null ? 0 : frac
+  const couleur = fill >= 0.75 ? '#3B6D11' : fill >= 0.5 ? '#8A6116' : fill >= 0.25 ? '#BA7517' : '#A32D2D'
+  const step = 1 / JAUGE_PAS
+
+  return (
+    <div style={{ width: '100%', maxWidth: 420, opacity: disabled ? 0.55 : 1 }}>
+      <div style={{
+        display: 'flex', justifyContent: 'space-between', alignItems: 'baseline',
+        marginBottom: 8, gap: 10,
+      }}>
+        <label style={{ fontSize: 12, color: 'var(--text-muted)', fontWeight: 600 }}>{label}</label>
+        <span style={{ fontSize: 15, fontWeight: 800, color: frac == null ? 'var(--text-muted)' : couleur }}>
+          {pctAffiche}
+        </span>
+      </div>
+      <div
+        ref={trackRef}
+        role="slider"
+        aria-label={label}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={frac == null ? undefined : Math.round(frac * 1000) / 10}
+        aria-disabled={disabled || undefined}
+        tabIndex={disabled ? -1 : 0}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerUp}
+        onPointerCancel={onPointerUp}
+        onKeyDown={e => {
+          if (disabled || !onChange) return
+          const cur = frac == null ? 0.5 : frac
+          if (e.key === 'ArrowRight' || e.key === 'ArrowUp') {
+            e.preventDefault()
+            poserFraction(cur + step)
+          } else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') {
+            e.preventDefault()
+            poserFraction(cur - step)
+          }
+        }}
+        style={{
+          position: 'relative', height: 44, borderRadius: 12,
+          border: '1.5px solid var(--border)', background: 'var(--card)',
+          cursor: disabled ? 'default' : 'pointer', touchAction: 'none',
+          userSelect: 'none', overflow: 'hidden',
+          boxShadow: 'inset 0 1px 2px rgba(15, 23, 22, 0.06)',
+        }}
+      >
+        <div
+          aria-hidden
+          style={{
+            position: 'absolute', left: 0, top: 0, bottom: 0,
+            width: `${fill * 100}%`,
+            background: `linear-gradient(90deg, ${couleur}cc, ${couleur})`,
+            transition: dragging.current ? 'none' : 'width 120ms ease-out',
+            pointerEvents: 'none',
+          }}
+        />
+        {/* Crans : quarts (forts) + demis-quarts (légers) */}
+        {JAUGE_CRANS.filter(f => f > 0 && f < 1).map(f => {
+          const major = Number.isInteger(f * 4)
+          return (
+            <div
+              key={f}
+              aria-hidden
+              style={{
+                position: 'absolute',
+                top: major ? 4 : 10,
+                bottom: major ? 4 : 10,
+                left: `${f * 100}%`,
+                width: major ? 1.5 : 1,
+                marginLeft: major ? -0.75 : -0.5,
+                background: major ? 'rgba(15, 23, 22, 0.22)' : 'rgba(15, 23, 22, 0.12)',
+                pointerEvents: 'none',
+              }}
+            />
+          )
+        })}
+        {frac != null && (
+          <div
+            aria-hidden
+            style={{
+              position: 'absolute', top: 4, bottom: 4,
+              left: `calc(${fill * 100}% - 7px)`,
+              width: 14, borderRadius: 8,
+              background: '#fff', border: `2px solid ${couleur}`,
+              boxShadow: '0 1px 3px rgba(15,23,22,0.2)',
+              pointerEvents: 'none',
+            }}
+          />
+        )}
+      </div>
+      <div style={{
+        display: 'flex', justifyContent: 'space-between', marginTop: 6,
+        fontSize: 12.5, fontWeight: 700, color: 'var(--text-muted)',
+      }}>
+        {JAUGE_LABELS.map(r => (
+          <button
+            key={r.f}
+            type="button"
+            disabled={disabled}
+            onClick={() => onChange?.(pctDepuisFraction(r.f))}
+            style={{
+              background: 'none', border: 'none', padding: '4px 2px', minWidth: 28,
+              font: 'inherit', fontWeight: 700, color: 'inherit',
+              cursor: disabled ? 'default' : 'pointer',
+            }}
+          >
+            {r.l}
+          </button>
+        ))}
+      </div>
+      {!disabled && frac == null && (
+        <p style={{ fontSize: 12.5, color: 'var(--text-muted)', margin: '4px 0 0' }}>
+          Touchez la jauge (0 · ⅛ · ¼ · … · 1) — chaque quart est coupé en deux.
+        </p>
+      )}
+    </div>
+  )
+}
+
 export function TicketPhoto({ meta, onCapture, onMontant, disabled, hint, label }) {
   const [url, setUrl] = useState(null)
   const [montant, setMontant] = useState(meta?.montant != null ? String(meta.montant) : '')
@@ -336,6 +528,134 @@ export function TicketPhoto({ meta, onCapture, onMontant, disabled, hint, label 
   )
 }
 
+/**
+ * Choix de paiement du plein : carte essence ASBL → pas de photo ;
+ * sinon ticket ou pompe obligatoire.
+ */
+export function PleinCarburant({
+  meta, onCapture, onMontant, onChoisirCarte, onReset, disabled,
+  hintTicket, label, formation,
+}) {
+  const [forceTicket, setForceTicket] = useState(false)
+  const mode = meta?.carte_essence ? 'carte'
+    : (meta?.path || forceTicket) ? 'ticket'
+      : null
+
+  if (mode === 'carte') {
+    return (
+      <div>
+        <p style={{
+          fontSize: 14, fontWeight: 700, color: '#3B6D11', margin: '0 0 8px',
+          background: '#EAF3DE', border: '1px solid #9FE1CB', borderRadius: 12, padding: '10px 12px',
+        }}>
+          Carte essence utilisée — pas de photo de ticket ni de pompe.
+        </p>
+        {!disabled && onReset && (
+          <button
+            type="button"
+            onClick={() => { setForceTicket(false); onReset() }}
+            style={{
+              background: 'none', border: 'none', padding: 0, color: 'var(--accent)',
+              fontSize: 13.5, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit',
+            }}
+          >
+            Changer (ticket / pompe)
+          </button>
+        )}
+      </div>
+    )
+  }
+
+  if (mode === 'ticket') {
+    return (
+      <div>
+        <TicketPhoto
+          meta={meta?.path ? meta : null}
+          onCapture={onCapture}
+          onMontant={onMontant}
+          disabled={disabled}
+          hint={hintTicket || 'Photographiez le ticket de caisse, ou la pompe si le ticket est impossible. Indiquez le montant pour la flotte.'}
+          label={label || 'Ticket / pompe'}
+        />
+        {!disabled && (
+          <div style={{ marginTop: 8, display: 'flex', flexDirection: 'column', gap: 6, alignItems: 'flex-start' }}>
+            {!meta?.path && (
+              <button
+                type="button"
+                onClick={() => { setForceTicket(false); onReset?.() }}
+                style={{
+                  background: 'none', border: 'none', padding: 0, color: 'var(--text-muted)',
+                  fontSize: 13, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit',
+                }}
+              >
+                ← Autre choix (carte essence)
+              </button>
+            )}
+            {meta?.path && onChoisirCarte && (
+              <button
+                type="button"
+                onClick={async () => {
+                  setForceTicket(false)
+                  await onReset?.()
+                  await onChoisirCarte()
+                }}
+                style={{
+                  background: 'none', border: 'none', padding: 0, color: 'var(--accent)',
+                  fontSize: 13, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit',
+                }}
+              >
+                Remplacer par carte essence
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+    )
+  }
+
+  return (
+    <div>
+      <p style={{ fontSize: 13.5, color: 'var(--text-muted)', margin: '0 0 10px', lineHeight: 1.45 }}>
+        {formation
+          ? 'Formation : choisissez carte essence (pas de photo) ou ticket / pompe.'
+          : 'Photo du plein uniquement si la carte essence n’a pas été utilisée.'}
+      </p>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+        <button
+          type="button"
+          disabled={disabled}
+          onClick={() => onChoisirCarte?.()}
+          style={{
+            textAlign: 'left', padding: '12px 14px', borderRadius: 12, fontSize: 14.5, fontWeight: 700,
+            border: '1.5px solid var(--border)', background: 'var(--card)', color: 'var(--heading)',
+            cursor: disabled ? 'default' : 'pointer', fontFamily: 'inherit', opacity: disabled ? 0.6 : 1,
+          }}
+        >
+          Carte essence utilisée
+          <div style={{ fontSize: 12.5, fontWeight: 500, color: 'var(--text-muted)', marginTop: 4 }}>
+            Pas de photo ni de montant à rembourser
+          </div>
+        </button>
+        <button
+          type="button"
+          disabled={disabled}
+          onClick={() => setForceTicket(true)}
+          style={{
+            textAlign: 'left', padding: '12px 14px', borderRadius: 12, fontSize: 14.5, fontWeight: 700,
+            border: '1.5px solid var(--border)', background: 'var(--card)', color: 'var(--heading)',
+            cursor: disabled ? 'default' : 'pointer', fontFamily: 'inherit', opacity: disabled ? 0.6 : 1,
+          }}
+        >
+          Carte essence non utilisée
+          <div style={{ fontSize: 12.5, fontWeight: 500, color: 'var(--text-muted)', marginTop: 4 }}>
+            Photo du ticket ou de la pompe + montant
+          </div>
+        </button>
+      </div>
+    </div>
+  )
+}
+
 export function ticketsCarburantMission(m) {
   const photos = m?.terrain_photos || {}
   const vecteurs = Array.isArray(m?.vecteurs) && m.vecteurs.length
@@ -350,7 +670,7 @@ export function ticketsCarburantMission(m) {
       matin: p.ticket_carburant_matin,
       soir: p.ticket_carburant,
     }
-  }).filter(x => x.matin?.path || x.soir?.path)
+  }).filter(x => pleinCarburantOk(x.matin) || pleinCarburantOk(x.soir))
 }
 
 /** Galerie lecture seule des 4 côtés : les marques de dégâts restent sur la photo. */

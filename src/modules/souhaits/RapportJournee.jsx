@@ -392,15 +392,17 @@ export default function RapportJournee({ s, souhaitId, flash, onMission }) {
           )}
 
           <Card>
-            <div style={{ fontWeight: 700, color: 'var(--heading)', marginBottom: 4 }}>Tickets carburant — remboursement</div>
+            <div style={{ fontWeight: 700, color: 'var(--heading)', marginBottom: 4 }}>Carburant — tickets à rembourser / carte</div>
             <p style={{ fontSize: 12.5, color: 'var(--text-muted)', margin: '0 0 12px' }}>
-              À envoyer à la société qui prête l’ambulance.
+              Tickets (carte essence non utilisée) à envoyer à la société qui prête l’ambulance. Carte essence : pas de photo.
             </p>
-            {tickets.length === 0 && <div style={{ fontSize: 13, color: 'var(--text-muted)' }}>Aucun ticket capturé.</div>}
+            {tickets.length === 0 && <div style={{ fontSize: 13, color: 'var(--text-muted)' }}>Aucun plein enregistré.</div>}
             {tickets.map(t => (
               <div key={t.id} style={{ marginBottom: 12 }}>
                 <div style={{ fontSize: 13.5, fontWeight: 600, marginBottom: 6 }}>{t.nom}{t.essence != null && t.essence !== '' ? ` · essence au départ ${t.essence} %` : ''}</div>
+                {t.matin?.carte_essence && <div style={{ fontSize: 13, color: '#3B6D11', marginBottom: 6 }}>Plein du matin — carte essence</div>}
                 {t.matin?.path && <TicketVue meta={t.matin} titre="Plein du matin" />}
+                {t.soir?.carte_essence && <div style={{ fontSize: 13, color: '#3B6D11', marginBottom: 6 }}>Plein du retour — carte essence</div>}
                 {t.soir?.path && <TicketVue meta={t.soir} titre="Plein du retour" />}
               </div>
             ))}
