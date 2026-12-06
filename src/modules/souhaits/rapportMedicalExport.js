@@ -102,14 +102,18 @@ function tableauCible(c) {
   return `${besoin}<h3>${escHtml(c.probleme || 'Problème')}</h3>${pied}<table><tbody>${lignes}</tbody></table>`
 }
 
-/** Normalise prises → liste { heure, prevue? }. */
+/** Normalise prises → liste { heure, prevue?, stock? }. */
 export function administrationsDepuisMed(md) {
   const p = md?.prises
   const out = []
   if (Array.isArray(p)) {
     for (const x of p) {
       if (x?.donne && (x.heure || x.reelle || x.prevue)) {
-        out.push({ heure: x.heure || x.reelle || x.prevue, prevue: x.prevue || '' })
+        out.push({
+          heure: x.heure || x.reelle || x.prevue,
+          prevue: x.prevue || '',
+          stock: x.stock || '',
+        })
       }
     }
     return out
@@ -117,13 +121,15 @@ export function administrationsDepuisMed(md) {
   if (!p || typeof p !== 'object') return out
   if (Array.isArray(p.events)) {
     for (const h of p.events) {
-      if (h) out.push({ heure: String(h), prevue: '' })
+      if (!h) continue
+      if (typeof h === 'string') out.push({ heure: h, prevue: '', stock: '' })
+      else out.push({ heure: String(h.heure || h.reelle || ''), prevue: '', stock: h.stock || '' })
     }
   }
   for (const [k, v] of Object.entries(p)) {
     if (k === 'events') continue
     if (v && typeof v === 'object' && v.donne) {
-      out.push({ heure: v.reelle || k, prevue: k })
+      out.push({ heure: v.reelle || k, prevue: k, stock: v.stock || '' })
     }
   }
   return out.sort((a, b) => String(a.heure).localeCompare(String(b.heure)))
@@ -354,7 +360,14 @@ export function htmlRapportMedical({ souhait, dar, cibles, meds, injections }) {
   for (const md of meds || []) {
     const acts = administrationsDepuisMed(md)
     for (const a of acts) {
-      adminLignes.push(`<li>${escHtml([a.heure, md.medicament, md.dosage, md.voie, a.prevue && a.prevue !== a.heure ? `(prévu ${a.prevue})` : ''].filter(Boolean).join(' · '))}</li>`)
+      adminLignes.push(`<li>${escHtml([
+        a.heure,
+        md.medicament,
+        md.dosage,
+        md.voie,
+        a.prevue && a.prevue !== a.heure ? `(prévu ${a.prevue})` : '',
+        a.stock === 'patient' ? 'stock patient' : a.stock === 'ambulance' ? 'stock ambulance' : '',
+      ].filter(Boolean).join(' · '))}</li>`)
     }
   }
   return `<article class="ha-rapport-medical">

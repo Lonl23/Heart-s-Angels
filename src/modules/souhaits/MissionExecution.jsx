@@ -8,6 +8,7 @@ import {
   estALaBase, NB_ECRANS_TERRAIN, numEcranTerrain,
   marquerHeureEtape, marquerHeurePersonnel, injectionsDetresse,
   medecinPluri, nomPluri, telPluri, telGardePluri, personneDeGarde, lblRolePluri,
+  equipePluri, personnePluriRemplie,
   etapeProtocoleDetresse, etapeDuVecteur,
   lieuxAnnexes, prochainsTransports, documentsSejourVisibles, lblTypeLieu,
   parseEtapeActivite,
@@ -25,6 +26,7 @@ import ScanConso from '@/modules/stock/ScanConso'
 import ScanEmport from '@/modules/stock/ScanEmport'
 import StupefiantsMission from './StupefiantsMission'
 import { stupefiantsMission, nomInfirmierEquipage } from './stupefiantsSchema'
+import { synchroniserProtocoleVersTraitements } from './traitementsMission'
 import { PopupDetresse } from './ProtocoleDetresse'
 import { BandeauMedecin } from './EquipePluri'
 import { fusionMissionDemo, fusionRpcDemo } from './formationSession'
@@ -135,7 +137,14 @@ export default function MissionExecution({ souhaitId, onBack }) {
           const { data: pm } = await supabase.from('souhait_medicaments').select('*').eq('demande_id', dem[0].id)
           all = [...all, ...(pm || [])]
         }
-        setMeds(all)
+        await synchroniserProtocoleVersTraitements(supabase, souhaitId, mission)
+        const { data: ints2 } = await supabase.from('souhait_medicaments').select('*').eq('souhait_id', souhaitId)
+        let all2 = ints2 || []
+        if (dem?.[0]) {
+          const { data: pm2 } = await supabase.from('souhait_medicaments').select('*').eq('demande_id', dem[0].id)
+          all2 = [...all2, ...(pm2 || [])]
+        }
+        setMeds(all2.length ? all2 : all)
       }
       const { data: ap } = await supabase.rpc('coordonnees_appel', { p_souhait: souhaitId })
       setAppel(ap?.ok ? ap : null)
@@ -598,6 +607,24 @@ export default function MissionExecution({ souhaitId, onBack }) {
     flash()
   }
 
+  async function ajouterTraitementMission(payload) {
+    const { data, error } = await supabase.from('souhait_medicaments').insert({
+      souhait_id: souhaitId,
+      medicament: payload.medicament,
+      dosage: payload.dosage,
+      voie: payload.voie,
+      type_admin: payload.type_admin || 'si_necessaire',
+      horaires: payload.horaires,
+      posologie_max: payload.posologie_max,
+      notes: payload.notes,
+      meta: payload.meta || {},
+      prises: {},
+    }).select('*').single()
+    if (error) throw new Error(error.message)
+    setMeds(list => [...list, data])
+    flash()
+  }
+
   async function saveStupefiants(next) {
     setM(prev => ({ ...(prev || {}), stupefiants: next }))
     const { error, data } = await supabase.rpc('patch_mission_cle', {
@@ -972,7 +999,20 @@ export default function MissionExecution({ souhaitId, onBack }) {
             </>
           )}
 
-          {showMAR && <MedicamentsMAR meds={meds} onSavePrises={saveMed} />}
+          {showMAR && (
+            <MedicamentsMAR
+              meds={meds}
+              onSavePrises={saveMed}
+              peutAjouter={!locked}
+              onAjouterTraitement={ajouterTraitementMission}
+              medecinsSuggestions={(equipePluri(complet ? m : null) || [])
+                .filter(r => r.role === 'medecin' && personnePluriRemplie(r))
+                .map(r => ({ v: nomPluri(r), l: nomPluri(r) }))
+                .filter(x => x.l)}
+              stups={stupefiantsMission(m || rpc)}
+              onSaveStups={saveStupefiants}
+            />
+          )}
           {showStups && (
             <Section titre="Stupéfiants">
               <StupefiantsMission
