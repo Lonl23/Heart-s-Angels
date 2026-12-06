@@ -110,7 +110,21 @@ export function itemsChecklistTous(section, mission) {
   const def = CHECKLISTS[section]
   if (!def) return []
   const seen = new Set(def.items)
-  const extra = extrasChecklist(mission, section).map(x => x.libelle).filter(l => !seen.has(l))
+  const extra = extrasChecklist(mission, section).map(x => x.libelle).filter(l => {
+    if (!l || seen.has(l)) return false
+    seen.add(l)
+    return true
+  })
+  // Matériel « libre » prévu en préparation → cases à cocher au départ (statuts).
+  if (section === 'base') {
+    for (const r of (Array.isArray(mission?.materiel_requis) ? mission.materiel_requis : [])) {
+      const libre = !r?.kind || r.kind === 'libre'
+      const libelle = String(r?.libelle || '').trim()
+      if (!libre || !libelle || seen.has(libelle)) continue
+      seen.add(libelle)
+      extra.push(libelle)
+    }
+  }
   return [...def.items, ...extra]
 }
 

@@ -238,16 +238,21 @@ export default function MissionExecution({ souhaitId, onBack }) {
   const rolesVecteurMedicaux = (vecteur?.roles_requis || []).some(r =>
     r === 'ambulancier' || r === 'infirmier' || r === 'medecin'
   )
-  const vecteurMedical = jouette
-    ? (vecteurAEquipageMedical(crewVecteur) || rolesVecteurMedicaux || !!rpc?.equipage_medical)
-    : complet
-      ? vecteurAEquipageMedical(crewVecteur)
-      : (rpc?.equipage_medical != null ? !!rpc.equipage_medical : vecteurAEquipageMedical(crewVecteur))
+  // Véhicule médical si l’équipage l’est, ou si les rôles requis / RPC l’indiquent
+  // (sinon la checklist matériel disparaissait des statuts).
+  const vecteurMedical = vecteurAEquipageMedical(crewVecteur)
+    || rolesVecteurMedicaux
+    || !!rpc?.equipage_medical
   const userMedical = medicalDeCetteMission(aff || rpc)
   const clOpts = {
     userMedical,
     vecteurMedical,
-    mission: complet ? m : { checklist_extras: rpc?.checklist_extras },
+    mission: complet
+      ? m
+      : {
+        checklist_extras: rpc?.checklist_extras,
+        materiel_requis: rpc?.materiel_requis,
+      },
   }
   const vecteurStatut = (vecteurId && m?.vecteur_statuts?.[vecteurId]) || rpc?.vecteur_statut || null
   const vecteursEquipes = new Set(
@@ -779,8 +784,10 @@ export default function MissionExecution({ souhaitId, onBack }) {
   const manquantsHint = jouette ? null : ([...miss, ...extrasManquants].join(', ') || null)
   /* Traitements : tant que le patient est à bord (PEC → retour inclus, y compris en route). */
   const showMAR = userMedical && vecteurMedical && complet && !!def.patient
-  /* Matériel consommé : du départ base jusqu’au rentré base. L’emport reste à la base. */
+  /* Matériel consommé (conso + O₂) : dès qu’on n’est plus au check véhicule initial. */
   const showScanConso = userMedical && vecteurMedical && !aLaBase
+  /* Checklist / emport matériel : aussi pendant le départ partiel plein (sinon elle « disparaît »). */
+  const showChecklistDepart = aLaBase || etape === 'depart_plein'
   const showCloture = etape === 'base_rentre'
   /* Stups : uniquement de sur place PEC → sur place retour.
      Signatures : départ sur place PEC, retour sur place retour.
@@ -973,49 +980,66 @@ export default function MissionExecution({ souhaitId, onBack }) {
                 )}
                 <PhotosLibres photos={photos.photos_supp || []} onAdd={ajouterPhotoSupp} disabled={locked || !vecteurId} />
               </Section>
-              <Section titre={vecteurMedical ? 'Checklist départ' : 'Kilomètres et essence'}>
-                {userMedical && vecteurMedical && (
-                  <ScanEmport souhaitId={souhaitId} locked={locked} onFlash={flash} onErr={setErr}
-                    checksBase={checks.base} onToggleLibre={(it,on)=>toggleCheck('base', it, on)} optionnel={jouette} />
-                )}
-                {itemsVis.base.length > 0 && (
-                  <CheckBlock items={itemsVis.base} etat={checks.base} onToggle={(it,on)=>toggleCheck('base', it, on)} />
-                )}
-                <div style={{ display:'flex', gap:10, flexWrap:'wrap', alignItems:'flex-end' }}>
-                  <MiniNum l="KMs départ" v={vecteur.kms_depart} set={val=>saveKms({ kms_depart: val })} />
-                </div>
-                <div style={{ marginTop: 14 }}>
-                  <JaugeEssence
-                    value={vecteur.essence_pct}
-                    onChange={val => saveKms({ essence_pct: val })}
-                    disabled={locked || !vecteurId}
-                    label="Essence"
-                  />
-                </div>
-                {essenceConnue && besoinPleinMatin && (
-                  <p style={{ fontSize: 13.5, color: '#BA7517', margin: '10px 0 0', lineHeight: 1.45, fontWeight: 600 }}>
-                    {jouette
-                      ? `Formation : ${essenceN} % — l’écran suivant simule le plein à la pompe (carte ou ticket).`
-                      : `Réservoir à ${essenceN} % — au suivant : départ partiel pour faire le plein (carte ou ticket à la pompe).`}
-                  </p>
-                )}
-                {essenceConnue && !besoinPleinMatin && (
-                  <p style={{ fontSize: 13.5, color: '#3B6D11', margin: '10px 0 0' }}>
-                    Réservoir à {essenceN} % — pas de plein du matin.
-                  </p>
-                )}
-                {!essenceConnue && (
-                  <p style={{ fontSize: 13.5, color: 'var(--text-muted)', margin: '10px 0 0' }}>
-                    Indiquez le niveau d’essence sur la jauge (check véhicule).
-                  </p>
-                )}
-              </Section>
               {docsSejour.length > 0 && (
                 <Section titre="Documents (hôtel, parking…)">
                   <ListeDocsSejour docs={docsSejour} onErr={setErr} />
                 </Section>
               )}
             </>
+          )}
+
+          {showChecklistDepart && (
+            <Section titre={vecteurMedical ? 'Checklist matériel / départ' : 'Kilomètres et essence'}>
+              {etape === 'depart_plein' && (
+                <p style={{ fontSize: 13.5, color: 'var(--text-muted)', marginTop: 0, lineHeight: 1.45 }}>
+                  Checklist toujours disponible pendant le plein — O₂, sacs et cases à cocher.
+                </p>
+              )}
+              {userMedical && vecteurMedical && (
+                <ScanEmport souhaitId={souhaitId} locked={locked} onFlash={flash} onErr={setErr}
+                  checksBase={checks.base} onToggleLibre={(it,on)=>toggleCheck('base', it, on)} optionnel={jouette} />
+              )}
+              {itemsVis.base.length > 0 && (
+                <CheckBlock items={itemsVis.base} etat={checks.base} onToggle={(it,on)=>toggleCheck('base', it, on)} />
+              )}
+              {vecteurMedical && itemsVis.base.length === 0 && !userMedical && (
+                <p style={{ fontSize: 13.5, color: 'var(--text-muted)', margin: '0 0 8px' }}>
+                  Checklist matériel : à charge du médical de ce véhicule.
+                </p>
+              )}
+              {aLaBase && (
+                <>
+                  <div style={{ display:'flex', gap:10, flexWrap:'wrap', alignItems:'flex-end' }}>
+                    <MiniNum l="KMs départ" v={vecteur.kms_depart} set={val=>saveKms({ kms_depart: val })} />
+                  </div>
+                  <div style={{ marginTop: 14 }}>
+                    <JaugeEssence
+                      value={vecteur.essence_pct}
+                      onChange={val => saveKms({ essence_pct: val })}
+                      disabled={locked || !vecteurId}
+                      label="Essence"
+                    />
+                  </div>
+                  {essenceConnue && besoinPleinMatin && (
+                    <p style={{ fontSize: 13.5, color: '#BA7517', margin: '10px 0 0', lineHeight: 1.45, fontWeight: 600 }}>
+                      {jouette
+                        ? `Formation : ${essenceN} % — l’écran suivant simule le plein à la pompe (carte ou ticket).`
+                        : `Réservoir à ${essenceN} % — au suivant : départ partiel pour faire le plein (carte ou ticket à la pompe).`}
+                    </p>
+                  )}
+                  {essenceConnue && !besoinPleinMatin && (
+                    <p style={{ fontSize: 13.5, color: '#3B6D11', margin: '10px 0 0' }}>
+                      Réservoir à {essenceN} % — pas de plein du matin.
+                    </p>
+                  )}
+                  {!essenceConnue && (
+                    <p style={{ fontSize: 13.5, color: 'var(--text-muted)', margin: '10px 0 0' }}>
+                      Indiquez le niveau d’essence sur la jauge (check véhicule).
+                    </p>
+                  )}
+                </>
+              )}
+            </Section>
           )}
 
           {showMAR && (
@@ -1048,7 +1072,7 @@ export default function MissionExecution({ souhaitId, onBack }) {
             </Section>
           )}
           {showScanConso && (
-            <Section titre="Matériel utilisé">
+            <Section titre="Consommables et O₂ utilisés">
               <ScanConso souhaitId={souhaitId} locked={locked} onFlash={flash} onErr={setErr} optionnel={jouette} />
             </Section>
           )}

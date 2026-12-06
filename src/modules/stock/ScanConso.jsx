@@ -116,11 +116,11 @@ export default function ScanConso({ souhaitId, locked, onFlash, onErr, optionnel
     <div>
       <div style={{ display:'flex', justifyContent:'space-between', gap:10, alignItems:'center', flexWrap:'wrap', marginBottom:10 }}>
         <div>
-          <div style={{ fontWeight:600, color:'var(--heading)' }}>Matériel utilisé</div>
+          <div style={{ fontWeight:600, color:'var(--heading)' }}>Consommables + O₂</div>
           <div style={{ fontSize:12.5, color:'var(--text-muted)' }}>
             {optionnel
-              ? 'Sur un vrai souhait : scannez le sac, la pochette ou le kit, puis cochez ce qui a été utilisé. Ici ce n’est pas obligatoire.'
-              : 'Scannez le sac pour le vrac, ou le QR de la pochette ou du kit. La quantité ne peut pas dépasser ce qu’il y a à cet endroit.'}
+              ? 'Sur un vrai souhait : scannez le sac / pochette / kit pour les consommables, ou le QR O₂ pour la pression restante. Ici ce n’est pas obligatoire.'
+              : 'Scannez le sac, la pochette ou le kit pour cocher les consommables utilisés ; scannez chaque bouteille d’O₂ pour relever la pression.'}
           </div>
         </div>
         {!locked && <Btn onClick={()=>setOpen(true)}>Scanner</Btn>}
