@@ -22,6 +22,23 @@ export const TYPES_NOTIF = [
   { v: 'echeance_staff', l: 'Sélection médicale d’un volontaire', icon: '📋' },
   { v: 'acces_preparation_souhait', l: 'Accès préparation souhait (hors équipe)', icon: '🛂' },
   { v: 'souhait_pret_photographe', l: 'Souhait prêt (photographes)', icon: '📷' },
+  { v: 'souhait_pret_staff', l: 'Souhait prêt à réaliser', icon: '✅' },
+  { v: 'mission_demarree', l: 'Mission démarrée', icon: '🚐' },
+  { v: 'mission_terminee', l: 'Mission terminée', icon: '🏁' },
+  { v: 'actualite_publiee', l: 'Nouvelle actualité publiée', icon: '📰' },
+  { v: 'evenement_interne_publie', l: 'Nouvel événement interne', icon: '🎉' },
+  { v: 'stup_administre', l: 'Stupéfiant administré en mission', icon: '💉' },
+  { v: 'carrosserie_degat', l: 'Dégât carrosserie signalé', icon: '🚗' },
+  { v: 'commande_vetement_nouvelle', l: 'Nouvelle commande de vêtements', icon: '👕' },
+  { v: 'commande_vetement_dispo', l: 'Ma commande de vêtements est disponible', icon: '🛍️' },
+  { v: 'helpdesk_priorite_haute', l: 'Ticket helpdesk prioritaire', icon: '🔥' },
+  { v: 'helpdesk_assigne', l: 'Ticket helpdesk qui m’est assigné', icon: '🎫' },
+  { v: 'nouvelle_adhesion', l: 'Nouvelle adhésion de volontaire', icon: '🤝' },
+  { v: 'fiche_incomplete', l: 'Fiches volontaires incomplètes', icon: '📝' },
+  { v: 'echeance_cotisation', l: 'Cotisation annuelle à renouveler', icon: '💶' },
+  { v: 'note_frais_a_valider', l: 'Note de frais à valider', icon: '🧾' },
+  { v: 'note_frais_validee', l: 'Ma note de frais est validée', icon: '✔️' },
+  { v: 'note_frais_refusee', l: 'Ma note de frais est refusée', icon: '❌' },
 ]
 
 /** Types reçus par tout le staff (affectation, rappels, agenda…). */
@@ -33,6 +50,21 @@ export const TYPES_NOTIF_PERSONNELS = new Set([
   'helpdesk_reponse',
   'echeance_perso',
   'souhait_agenda',
+  'commande_vetement_dispo',
+  'echeance_cotisation',
+  'helpdesk_assigne',
+  'note_frais_a_valider',
+  'note_frais_validee',
+  'note_frais_refusee',
+])
+
+/** Diffusés à tout le personnel (hors partenaires), comme « souhait_agenda ». */
+export const TYPES_NOTIF_BROADCAST = new Set([
+  'souhait_pret_staff',
+  'mission_demarree',
+  'mission_terminee',
+  'actualite_publiee',
+  'evenement_interne_publie',
 ])
 
 /**
@@ -60,6 +92,12 @@ export const ROLES_EQUIPE_NOTIF = {
   echeance_staff: ['coord_benevoles', 'coord_benevoles_adjoint'],
   acces_preparation_souhait: ['president', 'vice_president'],
   souhait_pret_photographe: ['photographe'],
+  stup_administre: ['coord_medical', 'coord_medical_adjoint', 'coordinateur_medical'],
+  carrosserie_degat: ['resp_logistique', 'resp_logistique_adjoint', 'coord_transport', 'coord_transport_adjoint'],
+  commande_vetement_nouvelle: ['resp_logistique', 'resp_logistique_adjoint', 'president', 'vice_president'],
+  helpdesk_priorite_haute: ['resp_informatique', 'resp_informatique_adjoint'],
+  nouvelle_adhesion: ['coord_benevoles', 'coord_benevoles_adjoint'],
+  fiche_incomplete: ['coord_benevoles', 'coord_benevoles_adjoint'],
 }
 
 export const PREFS_VIDES = Object.fromEntries(TYPES_NOTIF.map(t => [t.v, true]))
@@ -92,6 +130,7 @@ export function estPiloteNotifications(profile) {
 export function peutRecevoirTypeNotif(type, { role, rolesAsbl } = {}) {
   if (!type || role === 'partenaire') return false
   if (TYPES_NOTIF_PERSONNELS.has(type)) return true
+  if (TYPES_NOTIF_BROADCAST.has(type)) return true
   if (role === 'admin') return true
   const requis = ROLES_EQUIPE_NOTIF[type]
   if (!requis?.length) return false
