@@ -53,6 +53,72 @@ export const TYPES_VETEMENT = [
   { v: 'autre', l: 'Autre' },
 ]
 
+/** Tailles standards (polo / t-shirt / pull / veste). Pantalon et chaussures : libre. */
+export const TAILLES_STD = [
+  { v: 'XS', l: 'XS' },
+  { v: 'S', l: 'S' },
+  { v: 'M', l: 'M' },
+  { v: 'L', l: 'L' },
+  { v: 'XL', l: 'XL' },
+  { v: 'XXL', l: 'XXL' },
+]
+
+/** Prix indicatifs (€) — le volontaire paie ; la RH peut ajuster sur la commande. */
+export const PRIX_VETEMENT = {
+  polo: 28,
+  tshirt: 18,
+  pull: 42,
+  veste: 65,
+  pantalon: 45,
+  chaussures: 55,
+  autre: 0,
+}
+
+export const STATUTS_COMMANDE_VETEMENT = [
+  { v: 'demande', l: 'Demande' },
+  { v: 'payee', l: 'Payée' },
+  { v: 'commandee', l: 'Commandée chez le fournisseur' },
+  { v: 'livree', l: 'Livrée / remise' },
+  { v: 'annulee', l: 'Annulée' },
+]
+
+export function lblStatutCommandeVetement(v) {
+  return STATUTS_COMMANDE_VETEMENT.find(s => s.v === v)?.l || v || '—'
+}
+
+export function prixIndicatifVetement(type) {
+  const n = PRIX_VETEMENT[type]
+  return Number.isFinite(n) ? n : 0
+}
+
+export function taillesVides() {
+  return {
+    polo: '',
+    tshirt: '',
+    pull: '',
+    veste: '',
+    pantalon: '',
+    chaussures: '',
+  }
+}
+
+export function taillesNormalisees(raw, dotation) {
+  const base = taillesVides()
+  const src = raw && typeof raw === 'object' ? raw : {}
+  for (const k of Object.keys(base)) {
+    base[k] = String(src[k] || '').trim()
+  }
+  // Migration douce : une taille encodée dans une remise sans date → fiche tailles.
+  const vets = Array.isArray(dotation?.vetements) ? dotation.vetements : []
+  for (const v of vets) {
+    const type = v?.type
+    if (!type || !(type in base) || base[type]) continue
+    if (v.date_remise) continue
+    if (v.taille) base[type] = String(v.taille).trim()
+  }
+  return base
+}
+
 export function anneeCivile(d = new Date()) {
   return d.getFullYear()
 }
@@ -259,6 +325,8 @@ export function dotationNormalisee(raw) {
         taille: v.taille || '',
         date_remise: v.date_remise || '',
         notes: v.notes || '',
+        origine: v.origine === 'commande' ? 'commande' : 'remise',
+        commande_id: v.commande_id || null,
       }))
       : [],
     badge_nominatif: {
@@ -278,7 +346,21 @@ export function dotationNormalisee(raw) {
 }
 
 export function vetementVide() {
-  return { id: nid(), type: 'polo', libelle: '', taille: '', date_remise: '', notes: '' }
+  return { id: nid(), type: 'polo', libelle: '', taille: '', date_remise: '', notes: '', origine: 'remise' }
+}
+
+/** Ligne de remise issue d’une commande payante livrée. */
+export function vetementDepuisCommande(cmd) {
+  return {
+    id: nid(),
+    type: cmd?.type || 'autre',
+    libelle: cmd?.libelle || '',
+    taille: cmd?.taille || '',
+    date_remise: cmd?.livree_le || new Date().toISOString().slice(0, 10),
+    notes: cmd?.notes || (cmd?.id ? `Commande ${String(cmd.id).slice(0, 8)}` : ''),
+    origine: 'commande',
+    commande_id: cmd?.id || null,
+  }
 }
 
 export function badgeInstitutionVide() {

@@ -20,10 +20,18 @@ import {
   pillStatutMembre, autorisationsEffectives,
   STATUTS_SITUATION, DOC_AUTORISATION_PHOTOS, DOC_AUTORISATION_DIFFUSION,
   dotationVide, dotationNormalisee, vetementVide, badgeInstitutionVide,
-  TYPES_VETEMENT, lblTypeVetement,
+  TYPES_VETEMENT, TAILLES_STD, lblTypeVetement,
+  taillesVides, taillesNormalisees, prixIndicatifVetement,
   SERVICES_ADHESION, servicesAdhesionVides, servicesAdhesionNormalises,
   adresseDetailVide, adresseDetailNormalisee, adresseLigne,
 } from './adhesionFiche'
+import {
+  chargerCommandesVetements,
+  creerCommandeVetement,
+  fmtEuro,
+  pillStatut,
+  lblStatutCommandeVetement,
+} from '@/modules/rh/commandesVetements'
 
 const vide = {
   date_naissance:'', lieu_naissance:'', adresse:'', adresse_detail: adresseDetailVide(),
@@ -40,6 +48,7 @@ const vide = {
   contacts_urgence:[],
   cotisations: [],
   appartenance: appartenanceVide(),
+  tailles: taillesVides(),
   dotation: dotationVide(),
   notif_prefs: prefsDepuisFiche(null),
 }
@@ -61,6 +70,7 @@ function ficheDepuisProfil(dataFiche) {
     contacts_urgence: src.contacts_urgence || [],
     cotisations: cotisationsNormalisees(src.cotisations),
     appartenance: appartenanceNormalisee(src.appartenance, src.cotisations),
+    tailles: taillesNormalisees(src.tailles, src.dotation),
     dotation: dotationNormalisee(src.dotation),
     adresse_detail,
     adresse: adresseLigne(adresse_detail) || src.adresse || '',
@@ -275,6 +285,7 @@ export default function FicheVolontaire({ userId, onBack }) {
       services: servicesAdhesionNormalises(f.services),
       cotisations: cotisationsNormalisees(f.cotisations),
       appartenance: appartenanceNormalisee(f.appartenance, f.cotisations),
+      tailles: taillesNormalisees(f.tailles, f.dotation),
       dotation: dotationNormalisee(f.dotation),
       administrateur: !!f.administrateur,
       ...autorisationsEffectives(f),
@@ -612,7 +623,10 @@ export default function FicheVolontaire({ userId, onBack }) {
         <DotationRh
           f={f}
           set={set}
-          peutEcrire={gestionQualif}
+          peutEcrireRemises={gestionQualif}
+          peutEcrireTailles={gestionQualif || maFiche}
+          uid={uid}
+          maFiche={maFiche}
         />
       )}
 
@@ -915,10 +929,10 @@ export default function FicheVolontaire({ userId, onBack }) {
       {(onglet === 'info' || onglet === 'adhesion' || onglet === 'dotation' || onglet === 'compte' || (onglet === 'competence' && gestionQualif)) && (
         <Btn
           onClick={save}
-          disabled={saving || ((onglet === 'adhesion' || onglet === 'dotation') && !gestionQualif)}
+          disabled={saving || (onglet === 'adhesion' && !gestionQualif) || (onglet === 'dotation' && !gestionQualif && !maFiche)}
           style={{ width: '100%', marginTop: 14 }}
         >
-          {saving ? 'Enregistrement…' : (seulementCoordonnees && onglet !== 'adhesion' && onglet !== 'dotation' ? '✓ Enregistrer mes coordonnées' : '✓ Enregistrer la fiche')}
+          {saving ? 'Enregistrement…' : (seulementCoordonnees && onglet === 'dotation' ? '✓ Enregistrer mes tailles' : (seulementCoordonnees && onglet !== 'adhesion' ? '✓ Enregistrer mes coordonnées' : '✓ Enregistrer la fiche'))}
         </Btn>
       )}
     </Page>
@@ -1345,11 +1359,28 @@ function AutorisationAvecDoc({
   )
 }
 
-function DotationRh({ f, set, peutEcrire }) {
+function DotationRh({ f, set, peutEcrireRemises, peutEcrireTailles, uid, maFiche }) {
+  const { user } = useAuth()
   const dotation = dotationNormalisee(f.dotation)
+  const tailles = taillesNormalisees(f.tailles, f.dotation)
+  const [cmds, setCmds] = useState([])
+  const [cmdErr, setCmdErr] = useState(null)
+  const [cmdBusy, setCmdBusy] = useState(false)
+  const [cmdForm, setCmdForm] = useState(null)
+
+  useEffect(() => {
+    if (!uid) return
+    chargerCommandesVetements({ profileId: uid })
+      .then(setCmds)
+      .catch(e => setCmdErr(e.message))
+  }, [uid])
 
   function majDotation(patch) {
     set('dotation', { ...dotation, ...patch })
+  }
+
+  function majTaille(type, val) {
+    set('tailles', { ...tailles, [type]: val })
   }
 
   function majVetement(id, patch) {
@@ -1364,22 +1395,166 @@ function DotationRh({ f, set, peutEcrire }) {
     })
   }
 
+  function ouvrirCmd() {
+    setCmdForm({
+      type: 'polo',
+      libelle: '',
+      taille: tailles.polo || 'M',
+      quantite: 1,
+      prix_unitaire: prixIndicatifVetement('polo'),
+      notes: '',
+    })
+  }
+
+  async function envoyerCmd() {
+    if (!cmdForm || cmdBusy) return
+    setCmdBusy(true)
+    setCmdErr(null)
+    try {
+      const row = await creerCommandeVetement({
+        profile_id: uid,
+        ...cmdForm,
+        created_by: user?.id,
+      })
+      setCmds(c => [row, ...c])
+      setCmdForm(null)
+    } catch (e) {
+      setCmdErr(e.message || 'Commande impossible.')
+    }
+    setCmdBusy(false)
+  }
+
+  const champsTaille = [
+    { k: 'polo', std: true },
+    { k: 'tshirt', std: true },
+    { k: 'pull', std: true },
+    { k: 'veste', std: true },
+    { k: 'pantalon', std: false },
+    { k: 'chaussures', std: false },
+  ]
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
       <Card style={{ marginBottom: 0 }}>
+        <Sec noMargin>Mes tailles</Sec>
+        <p style={{ margin: '8px 0 10px', fontSize: 13, color: 'var(--text-muted)' }}>
+          Encoder les tailles ne signifie pas qu’un vêtement a été remis. Les tenues remises sont plus bas ; les commandes payantes passent par le flux dédié.
+        </p>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(150px,1fr))', gap: '0 12px' }}>
+          {champsTaille.map(({ k, std }) => (
+            std ? (
+              <Sel
+                key={k}
+                label={lblTypeVetement(k)}
+                value={tailles[k] || ''}
+                set={v => majTaille(k, v)}
+                options={[{ v: '', l: '—' }, ...TAILLES_STD]}
+                disabled={!peutEcrireTailles}
+              />
+            ) : (
+              <F
+                key={k}
+                label={lblTypeVetement(k)}
+                value={tailles[k] || ''}
+                set={v => majTaille(k, v)}
+                disabled={!peutEcrireTailles}
+                placeholder={k === 'chaussures' ? '42…' : 'Taille / coupe'}
+              />
+            )
+          ))}
+        </div>
+        {!peutEcrireTailles && (
+          <p style={{ fontSize: 12.5, color: 'var(--text-muted)', margin: '8px 0 0' }}>
+            Consultation seule.
+          </p>
+        )}
+      </Card>
+
+      <Card style={{ marginBottom: 0 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
-          <Sec noMargin>Vêtements</Sec>
-          {peutEcrire && (
+          <Sec noMargin>Commandes (payantes)</Sec>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            {(maFiche || peutEcrireRemises) && (
+              <Btn kind="soft" onClick={ouvrirCmd}>+ Commander</Btn>
+            )}
+            <Link to="/app/rh/commandes-vetements" style={{ fontSize: 13.5, alignSelf: 'center' }}>
+              Voir les commandes ›
+            </Link>
+          </div>
+        </div>
+        <p style={{ margin: '8px 0 10px', fontSize: 13, color: 'var(--text-muted)' }}>
+          Les vêtements sont à la charge du volontaire. Demande → paiement → commande fournisseur → remise.
+        </p>
+        {cmdErr && <div style={{ color: '#A32D2D', fontSize: 13, marginBottom: 8 }}>{cmdErr}</div>}
+        {cmdForm && (
+          <div style={{ border: '1px solid var(--border)', borderRadius: 10, padding: '10px 12px', marginBottom: 10 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(140px,1fr))', gap: '0 12px' }}>
+              <Sel
+                label="Article"
+                value={cmdForm.type}
+                set={v => setCmdForm(c => ({
+                  ...c,
+                  type: v,
+                  prix_unitaire: prixIndicatifVetement(v),
+                  taille: tailles[v] || c.taille,
+                }))}
+                options={TYPES_VETEMENT}
+              />
+              {['pantalon', 'chaussures', 'autre'].includes(cmdForm.type) ? (
+                <F label="Taille" value={cmdForm.taille} set={v => setCmdForm(c => ({ ...c, taille: v }))} />
+              ) : (
+                <Sel label="Taille" value={cmdForm.taille} set={v => setCmdForm(c => ({ ...c, taille: v }))} options={TAILLES_STD} />
+              )}
+              <F label="Qté" type="number" value={cmdForm.quantite} set={v => setCmdForm(c => ({ ...c, quantite: v }))} />
+              <F label="Prix u. (€)" type="number" value={cmdForm.prix_unitaire} set={v => setCmdForm(c => ({ ...c, prix_unitaire: v }))} />
+            </div>
+            <p style={{ fontSize: 13, margin: '8px 0' }}>
+              Total : <strong>{fmtEuro((Number(cmdForm.prix_unitaire) || 0) * Math.max(1, Number(cmdForm.quantite) || 1))}</strong>
+            </p>
+            <div style={{ display: 'flex', gap: 8 }}>
+              <Btn onClick={envoyerCmd} disabled={cmdBusy}>{cmdBusy ? 'Envoi…' : 'Envoyer'}</Btn>
+              <Btn kind="soft" onClick={() => setCmdForm(null)} disabled={cmdBusy}>Fermer</Btn>
+            </div>
+          </div>
+        )}
+        {cmds.length === 0 ? (
+          <div style={{ fontSize: 13.5, color: 'var(--text-muted)' }}>Aucune commande pour cette fiche.</div>
+        ) : (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            {cmds.slice(0, 8).map(c => {
+              const pill = pillStatut(c.statut)
+              return (
+                <div key={c.id} style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap', alignItems: 'center', padding: '6px 0', borderTop: '1px solid var(--border)' }}>
+                  <div style={{ fontSize: 13.5 }}>
+                    <strong>{lblTypeVetement(c.type)}</strong>
+                    {c.taille ? ` · ${c.taille}` : ''}
+                    {c.quantite > 1 ? ` ×${c.quantite}` : ''}
+                    {' · '}{fmtEuro(c.montant)}
+                  </div>
+                  <span style={{ fontSize: 12, fontWeight: 700, padding: '3px 8px', borderRadius: 999, background: pill.bg, color: pill.fg }}>
+                    {lblStatutCommandeVetement(c.statut)}
+                  </span>
+                </div>
+              )
+            })}
+          </div>
+        )}
+      </Card>
+
+      <Card style={{ marginBottom: 0 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+          <Sec noMargin>Tenues remises</Sec>
+          {peutEcrireRemises && (
             <Btn kind="soft" onClick={() => majDotation({ vetements: [...dotation.vetements, vetementVide()] })}>
-              + Vêtement
+              + Remise
             </Btn>
           )}
         </div>
         <p style={{ margin: '8px 0 10px', fontSize: 13, color: 'var(--text-muted)' }}>
-          Tenues remises au volontaire (polo, veste, etc.).
+          Uniquement les pièces déjà remises au volontaire (pas une simple taille).
         </p>
         {dotation.vetements.length === 0 && (
-          <div style={{ fontSize: 13.5, color: 'var(--text-muted)' }}>Aucun vêtement encodé.</div>
+          <div style={{ fontSize: 13.5, color: 'var(--text-muted)' }}>Aucune tenue remise.</div>
         )}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
           {dotation.vetements.map(v => (
@@ -1390,14 +1565,17 @@ function DotationRh({ f, set, peutEcrire }) {
                   value={v.type || 'autre'}
                   set={val => majVetement(v.id, { type: val })}
                   options={TYPES_VETEMENT}
-                  disabled={!peutEcrire}
+                  disabled={!peutEcrireRemises}
                 />
-                <F label="Précision" value={v.libelle || ''} set={val => majVetement(v.id, { libelle: val })} disabled={!peutEcrire} placeholder={lblTypeVetement(v.type)} />
-                <F label="Taille" value={v.taille || ''} set={val => majVetement(v.id, { taille: val })} disabled={!peutEcrire} placeholder="M / 42…" />
-                <F label="Date de remise" type="date" value={v.date_remise || ''} set={val => majVetement(v.id, { date_remise: val })} disabled={!peutEcrire} />
-                <F label="Notes" value={v.notes || ''} set={val => majVetement(v.id, { notes: val })} disabled={!peutEcrire} />
+                <F label="Précision" value={v.libelle || ''} set={val => majVetement(v.id, { libelle: val })} disabled={!peutEcrireRemises} placeholder={lblTypeVetement(v.type)} />
+                <F label="Taille" value={v.taille || ''} set={val => majVetement(v.id, { taille: val })} disabled={!peutEcrireRemises} placeholder="M / 42…" />
+                <F label="Date de remise" type="date" value={v.date_remise || ''} set={val => majVetement(v.id, { date_remise: val })} disabled={!peutEcrireRemises} />
+                <F label="Notes" value={v.notes || ''} set={val => majVetement(v.id, { notes: val })} disabled={!peutEcrireRemises} />
               </div>
-              {peutEcrire && (
+              {v.origine === 'commande' && (
+                <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 4 }}>Issue d’une commande payante.</div>
+              )}
+              {peutEcrireRemises && (
                 <Btn kind="danger" style={{ padding: '4px 10px', marginTop: 6 }} onClick={() => majDotation({ vetements: dotation.vetements.filter(x => x.id !== v.id) })}>
                   Retirer
                 </Btn>
@@ -1412,7 +1590,7 @@ function DotationRh({ f, set, peutEcrire }) {
         <Toggle
           label={dotation.badge_nominatif.recu ? 'Reçu' : 'Pas encore reçu'}
           on={!!dotation.badge_nominatif.recu}
-          onClick={() => peutEcrire && majDotation({
+          onClick={() => peutEcrireRemises && majDotation({
             badge_nominatif: { recu: !dotation.badge_nominatif.recu },
           })}
         />
@@ -1421,7 +1599,7 @@ function DotationRh({ f, set, peutEcrire }) {
       <Card style={{ marginBottom: 0 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
           <Sec noMargin>Badges d’accès institution</Sec>
-          {peutEcrire && (
+          {peutEcrireRemises && (
             <Btn kind="soft" onClick={() => majDotation({ badges_institution: [...dotation.badges_institution, badgeInstitutionVide()] })}>
               + Badge institution
             </Btn>
@@ -1437,13 +1615,13 @@ function DotationRh({ f, set, peutEcrire }) {
           {dotation.badges_institution.map(b => (
             <div key={b.id} style={{ border: '1px solid var(--border)', borderRadius: 10, padding: '10px 12px' }}>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(150px,1fr))', gap: '0 12px' }}>
-                <F label="Institution" value={b.institution || ''} set={v => majBadgeInst(b.id, { institution: v })} disabled={!peutEcrire} />
-                <F label="N° badge" value={b.numero || ''} set={v => majBadgeInst(b.id, { numero: v })} disabled={!peutEcrire} />
-                <F label="Remis le" type="date" value={b.date_remise || ''} set={v => majBadgeInst(b.id, { date_remise: v })} disabled={!peutEcrire} />
-                <F label="Valable jusqu’au / retour" type="date" value={b.date_fin || ''} set={v => majBadgeInst(b.id, { date_fin: v })} disabled={!peutEcrire} />
-                <F label="Notes" value={b.notes || ''} set={v => majBadgeInst(b.id, { notes: v })} disabled={!peutEcrire} />
+                <F label="Institution" value={b.institution || ''} set={v => majBadgeInst(b.id, { institution: v })} disabled={!peutEcrireRemises} />
+                <F label="N° badge" value={b.numero || ''} set={v => majBadgeInst(b.id, { numero: v })} disabled={!peutEcrireRemises} />
+                <F label="Remis le" type="date" value={b.date_remise || ''} set={v => majBadgeInst(b.id, { date_remise: v })} disabled={!peutEcrireRemises} />
+                <F label="Valable jusqu’au / retour" type="date" value={b.date_fin || ''} set={v => majBadgeInst(b.id, { date_fin: v })} disabled={!peutEcrireRemises} />
+                <F label="Notes" value={b.notes || ''} set={v => majBadgeInst(b.id, { notes: v })} disabled={!peutEcrireRemises} />
               </div>
-              {peutEcrire && (
+              {peutEcrireRemises && (
                 <Btn kind="danger" style={{ padding: '4px 10px', marginTop: 6 }} onClick={() => majDotation({ badges_institution: dotation.badges_institution.filter(x => x.id !== b.id) })}>
                   Retirer
                 </Btn>
@@ -1452,9 +1630,9 @@ function DotationRh({ f, set, peutEcrire }) {
           ))}
         </div>
       </Card>
-      {!peutEcrire && (
+      {!peutEcrireRemises && (
         <p style={{ fontSize: 12.5, color: 'var(--text-muted)', margin: 0 }}>
-          Consultation seule — la RH encode les dotations.
+          Les remises et badges sont encodés par la RH. Vous pouvez enregistrer vos tailles et passer commande.
         </p>
       )}
     </div>

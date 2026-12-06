@@ -30,6 +30,7 @@ const MesMissions = lazy(() => import('@/modules/MesMissions'))
 const Annuaire = lazy(() => import('@/modules/annuaire/Annuaire'))
 const Departement = lazy(() => import('@/pages/Departement'))
 const Organigramme = lazy(() => import('@/modules/rh/Organigramme'))
+const CommandesVetements = lazy(() => import('@/modules/rh/CommandesVetements'))
 const OrganigrammeEdition = lazy(() => import('@/modules/it/OrganigrammeEdition'))
 const ConfigurationSouhaits = lazy(() => import('@/modules/it/ConfigurationSouhaits'))
 const AccesBlocages = lazy(() => import('@/modules/acces/AccesBlocages'))
@@ -103,6 +104,7 @@ export default function App() {
           <Route path="volontaires"    element={<RequireAcces feature="fiches"><Volontaires /></RequireAcces>} />
           <Route path="rh/candidatures" element={<RequireAcces feature="candidatures_volontariat"><DemandesVolontariat /></RequireAcces>} />
           <Route path="rh/organigramme" element={<RequireAcces feature="organigramme"><Organigramme /></RequireAcces>} />
+          <Route path="rh/commandes-vetements" element={<RequireAcces feature="commandes_vetements"><CommandesVetements /></RequireAcces>} />
           <Route path="it/organigramme" element={<RequireAcces feature="organigramme_edition"><OrganigrammeEdition /></RequireAcces>} />
           <Route path="it/configuration" element={<RequireAcces feature="config_souhaits"><ConfigurationSouhaits /></RequireAcces>} />
           <Route path="acces-blocages" element={<RequireStaff><AccesBlocages /></RequireStaff>} />
