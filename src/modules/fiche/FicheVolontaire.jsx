@@ -304,6 +304,12 @@ export default function FicheVolontaire({ userId, onBack }) {
       ...autorisationsEffectives(f),
     }
     const patch = { prenom:prof.prenom, nom:prof.nom, fiche }
+    // Si pas d’e-mail de connexion, reprendre l’e-mail perso.
+    const emailConnexion = (prof.email || '').trim()
+    const emailPerso = (fiche.email_perso || '').trim().toLowerCase()
+    if (!emailConnexion && emailPerso) {
+      patch.email = emailPerso
+    }
     // Aligne le rôle de compte sur le type médical / non médical (coordinateurs inclus).
     let roleSauve = prof.role
     if (
