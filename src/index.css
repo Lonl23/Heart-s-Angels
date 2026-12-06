@@ -344,7 +344,8 @@ input:focus, select:focus, textarea:focus {
 }
 
 .ha-tabs {
-  display: flex; gap: 2px; flex-wrap: wrap; align-items: flex-end;
+  display: flex; gap: 2px; flex-wrap: nowrap; align-items: flex-end;
+  overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: thin;
   border-bottom: 1px solid var(--border); margin-bottom: 16px;
 }
 .ha-dept-onglets {
@@ -373,9 +374,10 @@ main:has(.ha-dept-onglets) > .ha-fondu-page {
   flex: 1 1 auto;
 }
 .ha-tab {
+  flex: 0 0 auto;
   padding: 8px 14px; border: none; border-bottom: 2px solid transparent;
   background: transparent; color: var(--text-2); font-weight: 600; font-size: 13.5px;
-  margin-bottom: -1px;
+  margin-bottom: -1px; white-space: nowrap;
 }
 .ha-tab:hover { color: var(--text); }
 .ha-tab.is-on { color: var(--accent); border-bottom-color: var(--accent); }

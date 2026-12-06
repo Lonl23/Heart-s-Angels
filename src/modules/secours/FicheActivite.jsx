@@ -1153,17 +1153,23 @@ const CSS = `
 .ha-dps-temps button.is-on { border-color: var(--accent); color: var(--heading); }
 .ha-dps-temps button.is-on span { background: var(--accent); color: #fff; }
 .ha-dps-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 16px; }
-.ha-afiche-onglets { display: flex; gap: 6px; border-bottom: 1px solid var(--border); }
+.ha-afiche-onglets {
+  display: flex; gap: 2px; flex-wrap: nowrap; align-items: flex-end;
+  overflow-x: auto; -webkit-overflow-scrolling: touch;
+  border-bottom: 1px solid var(--border); scrollbar-width: thin;
+}
 .ha-afiche-onglets button {
+  flex: 0 0 auto;
   border: none;
   background: transparent;
   color: var(--text-muted);
   font: inherit;
   font-weight: 700;
-  font-size: 14px;
+  font-size: 13.5px;
   padding: 8px 12px 10px;
   border-bottom: 2px solid transparent;
   cursor: pointer;
+  white-space: nowrap;
 }
 .ha-afiche-onglets button.is-on { color: var(--accent-blue); border-bottom-color: var(--accent); }
 .ha-afiche-grille {

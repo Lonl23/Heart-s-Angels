@@ -2005,9 +2005,21 @@ const CSS_FICHE = `
 }
 .ha-fiche-livret, .ha-fiche-vide-carte button { border: 1px solid var(--border); background: var(--card); color: var(--heading); }
 .ha-fiche-contact { background: var(--accent); color: #fff; border: none; }
-.ha-fiche-onglets { display: flex; gap: 4px; overflow: auto; border-bottom: 1px solid var(--border); margin-bottom: 12px; }
-.ha-fiche-onglets button { border: none; background: transparent; color: var(--text-muted); font: inherit; font-weight: 700; font-size: 14px; padding: 8px 12px 10px; border-bottom: 2px solid transparent; cursor: pointer; white-space: nowrap; }
-.ha-fiche-onglets button.is-on { color: var(--accent-blue); border-bottom-color: var(--accent); }
+.ha-fiche-onglets {
+  display: flex; gap: 2px; flex-wrap: nowrap; align-items: flex-end;
+  overflow-x: auto; overflow-y: hidden; -webkit-overflow-scrolling: touch;
+  border-bottom: 1px solid var(--border); margin: 0 0 12px; padding: 0 2px 0 0;
+  scrollbar-width: thin;
+}
+.ha-fiche-onglets button {
+  flex: 0 0 auto; border: none; background: transparent; color: var(--text-muted);
+  font: inherit; font-weight: 700; font-size: 13.5px; line-height: 1.2;
+  padding: 8px 12px 10px; border-bottom: 2px solid transparent; cursor: pointer;
+  white-space: nowrap; position: relative; z-index: 0;
+}
+.ha-fiche-onglets button.is-on {
+  color: var(--accent-blue); border-bottom-color: var(--accent); z-index: 1;
+}
 .ha-fiche-info { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 12px; align-items: start; position: relative; z-index: 1; }
 .ha-fiche-panneau { min-width: 0; display: flex; flex-direction: column; gap: 0; }
 .ha-fiche-grille { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 4px 20px; }
