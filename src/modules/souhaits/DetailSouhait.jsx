@@ -56,11 +56,18 @@ export default function DetailSouhait({ id, onBack, onPreparer, onVoir, preparer
   useEffect(() => {
     if (!dossier || !id) return
     let stop = false
-    supabase.from('souhait_medicaments').select('*').eq('souhait_id', id).then(({ data }) => {
-      if (!stop) setMedsDar(data || [])
-    })
+    ;(async () => {
+      const { data } = await supabase.from('souhait_medicaments').select('*').eq('souhait_id', id)
+      if (stop) return
+      const jouette = !!(s?.fictif && s?.mission?.demo_cle)
+      if (!jouette) { setMedsDar(data || []); return }
+      const { fusionMedsDemo } = await import('./formationSession')
+      const { data: sess } = await supabase.rpc('lire_session_formation', { p_souhait: id })
+      if (stop) return
+      setMedsDar(fusionMedsDemo(data || [], sess?.etat))
+    })()
     return () => { stop = true }
-  }, [dossier, id])
+  }, [dossier, id, s?.fictif, s?.mission?.demo_cle])
   async function load() {
     const { data } = await supabase.from('souhaits').select('*').eq('id', id).maybeSingle()
     if (data) { setS(data); setArchive(null); setManque(false); return }

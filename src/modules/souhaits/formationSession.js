@@ -4,6 +4,16 @@ export function sessionVide(etat) {
   return !etat || (typeof etat === 'object' && !Object.keys(etat).length)
 }
 
+/** Superpose les prises personnelles (fiche test) sur la liste médicaments partagée. */
+export function fusionMedsDemo(meds, etat) {
+  const map = etat?.med_prises && typeof etat.med_prises === 'object' ? etat.med_prises : {}
+  return (meds || []).map(m => {
+    if (Object.prototype.hasOwnProperty.call(map, m.id)) return { ...m, prises: map[m.id] }
+    // Ne pas montrer les prises partagées d’un autre passage / compte.
+    return { ...m, prises: {} }
+  })
+}
+
 export function fusionMissionDemo(mission, etat, vecteurId, userId) {
   const e = etat && typeof etat === 'object' ? etat : {}
   const next = { ...(mission || {}) }
