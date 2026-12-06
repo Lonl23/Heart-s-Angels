@@ -10,7 +10,7 @@ export const STATUTS_NOTE = {
   soumise:     { l: 'Demandée',         c: '#BA7517', bg: '#FAEEDA' },
   verifiee:    { l: 'En cours N+1',     c: '#185FA5', bg: '#E6F1FB' },
   approuve_n1: { l: 'Validée N+1',      c: '#185FA5', bg: '#E6F1FB' },
-  approuve_n2: { l: 'Validée N+2',      c: '#0E4A5A', bg: '#E6F1FB' },
+  approuve_n2: { l: 'Validée N+2 (président)', c: '#0E4A5A', bg: '#E6F1FB' },
   refuse:      { l: 'Refusée',          c: '#A32D2D', bg: '#FCEBEB' },
   paye:        { l: 'Payée',            c: '#3B6D11', bg: '#EAF3DE' },
 }
