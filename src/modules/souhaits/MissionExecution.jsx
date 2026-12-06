@@ -24,7 +24,7 @@ import CheckCarrosserie, { aSchemaCarrosserie, CarrosserieVue } from './CheckCar
 import ScanConso from '@/modules/stock/ScanConso'
 import ScanEmport from '@/modules/stock/ScanEmport'
 import StupefiantsMission from './StupefiantsMission'
-import { stupefiantsMission } from './stupefiantsSchema'
+import { stupefiantsMission, nomInfirmierEquipage } from './stupefiantsSchema'
 import { PopupDetresse } from './ProtocoleDetresse'
 import { BandeauMedecin } from './EquipePluri'
 import { fusionMissionDemo, fusionRpcDemo } from './formationSession'
@@ -749,14 +749,10 @@ export default function MissionExecution({ souhaitId, onBack }) {
       : false
   // Ajout de stups uniquement sur place PEC (pas en statuts intermédiaires ni au retour).
   const stupsPeutAjouter = stupsSignatures === 'remise'
-  const infirmierEquipageNom = (() => {
-    const crew = crewVecteur || []
-    const infis = crew.filter(e => e.role_mission === 'infirmier')
-    const pick = infis.find(e => e.user_id === user?.id) || infis[0]
-    if (!pick) return ''
-    const p = pick.profiles || {}
-    return [p.prenom || p.fiche?.prenom, p.nom || p.fiche?.nom].filter(Boolean).join(' ').trim()
-  })()
+  // Toujours l’infirmier affecté au vecteur / souhait — pas l’utilisateur connecté.
+  const infirmierEquipageNom = nomInfirmierEquipage(crewVecteur?.length ? crewVecteur : equipe)
+    || nomInfirmierEquipage(equipe)
+    || nomInfirmierEquipage(rpc?.equipage || [])
   const showRapportMedical = userMedical && vecteurMedical && complet && idxEtape(etape) >= idxEtape('depart_base')
   const showPecNotes = def.checklist === 'pec'
   const showDetresse = userMedical && complet && vecteur && etapeProtocoleDetresse(etape) && !locked

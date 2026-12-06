@@ -177,15 +177,12 @@ export default function StupefiantsMission({
   function ouvrirSignatures(kind) {
     const cur = kind === 'remise' ? stups.remise : stups.retour
     const infi = String(infirmierEquipageNom || '').trim()
-    // Remise : institution remet, HA (infirmier équipage) reçoit.
-    // Retour : HA (infirmier équipage) remet, institution reçoit.
-    const defautHa = {
-      remettant_nom: kind === 'retour' ? (cur?.remettant_nom || infi) : (cur?.remettant_nom || ''),
-      receveur_nom: kind === 'remise' ? (cur?.receveur_nom || infi) : (cur?.receveur_nom || ''),
-    }
+    // Remise : institution remet, HA = infirmier équipage (toujours).
+    // Retour : HA = infirmier équipage (toujours), institution reçoit.
+    const haNom = infi || (kind === 'retour' ? (cur?.remettant_nom || '') : (cur?.receveur_nom || ''))
     setSigForm({
-      remettant_nom: defautHa.remettant_nom,
-      receveur_nom: defautHa.receveur_nom,
+      remettant_nom: kind === 'retour' ? haNom : (cur?.remettant_nom || ''),
+      receveur_nom: kind === 'remise' ? haNom : (cur?.receveur_nom || ''),
       signature_remettant: cur?.signature_remettant || '',
       signature_receveur: cur?.signature_receveur || '',
       date: cur?.date || new Date().toISOString().slice(0, 10),
@@ -478,6 +475,7 @@ export default function StupefiantsMission({
             label={sigOpen === 'remise' ? 'Infirmier institution (remettant)' : 'Infirmier Heart’s Angels (remettant)'}
             value={sigForm.remettant_nom}
             set={v => setSigForm(s => ({ ...s, remettant_nom: v }))}
+            disabled={sigOpen === 'retour' && !!String(infirmierEquipageNom || '').trim()}
           />
           <div style={{ fontSize: 12.5, color: 'var(--text-muted)', margin: '4px 0 8px' }}>Signature remettant</div>
           <SignaturePad value={sigForm.signature_remettant} onChange={v => setSigForm(s => ({ ...s, signature_remettant: v }))} />
@@ -485,10 +483,11 @@ export default function StupefiantsMission({
             label={sigOpen === 'remise' ? 'Infirmier Heart’s Angels (receveur)' : 'Infirmier institution (receveur)'}
             value={sigForm.receveur_nom}
             set={v => setSigForm(s => ({ ...s, receveur_nom: v }))}
+            disabled={sigOpen === 'remise' && !!String(infirmierEquipageNom || '').trim()}
           />
           {infirmierEquipageNom && (
             <p style={{ fontSize: 12.5, color: 'var(--text-muted)', margin: '0 0 8px' }}>
-              Infirmier(ère) équipage par défaut : {infirmierEquipageNom}
+              Côté Heart’s Angels : infirmier(ère) affecté(e) à l’équipage — {infirmierEquipageNom}
             </p>
           )}
           <div style={{ fontSize: 12.5, color: 'var(--text-muted)', margin: '4px 0 8px' }}>Signature receveur</div>
