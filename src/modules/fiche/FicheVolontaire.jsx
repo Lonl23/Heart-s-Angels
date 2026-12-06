@@ -12,6 +12,12 @@ import {
   fmtDate, fmtHeures, ouvrirLivret, telechargerLivret, civiliteLibelle,
 } from './bilanFiche'
 import { prefsDepuisFiche, typesNotifPourProfil } from '@/lib/notifications'
+import {
+  COMPETENCES_DEFAUT,
+  chargerCompetencesReferentiel,
+  competenceParCle,
+  labelNumeroCompetence,
+} from '@/lib/competencesReferentiel'
 import { FormPinFiche } from '@/components/PinArchive'
 import { FormPinSiteProdFiche } from '@/components/PinSiteProd'
 import { ReglageDeuxFacteurs } from '@/components/DeuxFacteurs'
@@ -132,6 +138,7 @@ export default function FicheVolontaire({ userId, onBack }) {
   const [parts, setParts] = useState([])
   const [periode, setPeriode] = useState('passe')
   const [qAct, setQAct] = useState('')
+  const [refCompetences, setRefCompetences] = useState(COMPETENCES_DEFAUT)
   const rolesAvantNon = useRef([])
   const fileRef = useRef()
   const typesNotifVisibles = useMemo(
@@ -172,6 +179,14 @@ export default function FicheVolontaire({ userId, onBack }) {
       setAPinSite(!!pinSite)
     }
   })() }, [uid, user?.id])
+
+  useEffect(() => {
+    let stop = false
+    chargerCompetencesReferentiel().then(rows => {
+      if (!stop) setRefCompetences(rows)
+    })
+    return () => { stop = true }
+  }, [])
 
   useEffect(() => {
     if (!uid) return
@@ -269,7 +284,10 @@ export default function FicheVolontaire({ userId, onBack }) {
   const estAmbu = f.qualifications.includes('ambulancier')
   const estInfi = f.qualifications.includes('infirmier')
   const estMed = f.qualifications.includes('medecin')
-  const competences = useMemo(() => lignesCompetence(f), [f])
+  const refAmbu = useMemo(() => competenceParCle(refCompetences, 'ambulancier'), [refCompetences])
+  const refAmu = useMemo(() => competenceParCle(refCompetences, 'amu'), [refCompetences])
+  const refInfi = useMemo(() => competenceParCle(refCompetences, 'infirmier'), [refCompetences])
+  const competences = useMemo(() => lignesCompetence(f, refCompetences), [f, refCompetences])
   const comptesComp = compterCompetences(competences)
   const manques = prof ? manquesProfil(prof, f) : []
   const complet = manques.length ? Math.round(((8 - manques.length) / 8) * 100) : 100
@@ -871,15 +889,43 @@ export default function FicheVolontaire({ userId, onBack }) {
       {/* Ambulancier */}
       {onglet === 'competence' && gestionQualif && estAmbu && (
         <Card style={{ marginBottom:14 }}>
-          <Sec>Ambulancier(ère)</Sec>
+          <Sec>{refAmbu?.libelle || 'Ambulancier(ère)'}</Sec>
           <div style={{ display:'grid', gridTemplateColumns:'repeat(auto-fit,minmax(200px,1fr))', gap:'0 20px' }}>
-            <F label="N° visa ATNUP (optionnel)" value={f.ambulancier.visa_atnup} set={v=>setIn('ambulancier','visa_atnup',v)} />
-            <F label="ATNUP — valide jusqu’au" type="date" value={f.ambulancier.atnup_validite || ''} set={v=>setIn('ambulancier','atnup_validite',v)} />
-            <F label="N° AMU (optionnel)" value={f.ambulancier.badge_112} set={v=>setIn('ambulancier','badge_112',v)} />
-            <F label="AMU — valide jusqu’au" type="date" value={f.ambulancier.badge_112_validite || ''} set={v=>setIn('ambulancier','badge_112_validite',v)} />
+            {(refAmbu?.besoin_numero ?? true) && (
+              <>
+                <F
+                  label={labelNumeroCompetence(refAmbu || { categorie: 'ATNUP', label_numero: 'visa', besoin_numero: true })}
+                  value={f.ambulancier.visa_atnup}
+                  set={v=>setIn('ambulancier','visa_atnup',v)}
+                  required={!!(refAmbu?.besoin_numero ?? true)}
+                />
+                <F
+                  label={`${refAmbu?.categorie || 'ATNUP'} — valide jusqu’au`}
+                  type="date"
+                  value={f.ambulancier.atnup_validite || ''}
+                  set={v=>setIn('ambulancier','atnup_validite',v)}
+                />
+              </>
+            )}
+            {refAmu?.besoin_numero && (
+              <>
+                <F
+                  label={labelNumeroCompetence(refAmu)}
+                  value={f.ambulancier.badge_112}
+                  set={v=>setIn('ambulancier','badge_112',v)}
+                  required
+                />
+                <F
+                  label={`${refAmu?.categorie || 'AMU'} — valide jusqu’au`}
+                  type="date"
+                  value={f.ambulancier.badge_112_validite || ''}
+                  set={v=>setIn('ambulancier','badge_112_validite',v)}
+                />
+              </>
+            )}
           </div>
           <div style={{ fontSize:12.5, color:'var(--text-muted)', marginTop:8 }}>
-            Secours : sans AMU = rang ATNUP (2) ; avec AMU = rang AMU (3).
+            Secours : sans {refAmu?.categorie || 'AMU'} = rang {refAmbu?.categorie || 'ATNUP'} (2) ; avec {refAmu?.categorie || 'AMU'} = rang {refAmu?.categorie || 'AMU'} (3).
           </div>
         </Card>
       )}
@@ -887,10 +933,19 @@ export default function FicheVolontaire({ userId, onBack }) {
       {/* Infirmier */}
       {onglet === 'competence' && gestionQualif && estInfi && (
         <Card style={{ marginBottom:14 }}>
-          <Sec>Infirmier(ère)</Sec>
+          <Sec>{refInfi?.libelle || 'Infirmier(ère)'}</Sec>
           <div style={{ display:'grid', gridTemplateColumns:'repeat(auto-fit,minmax(200px,1fr))', gap:'0 20px', maxWidth:560 }}>
-            <F label="N° visa infirmier" value={f.infirmier.visa} set={v=>setIn('infirmier','visa',v)} />
-            <F label="Visa — valide jusqu’au" type="date" value={f.infirmier.visa_validite || ''} set={v=>setIn('infirmier','visa_validite',v)} />
+            {(refInfi?.besoin_numero ?? true) && (
+              <>
+                <F
+                  label={labelNumeroCompetence(refInfi || { categorie: 'Soins', label_numero: 'visa', besoin_numero: true }, { obligatoire: true })}
+                  value={f.infirmier.visa}
+                  set={v=>setIn('infirmier','visa',v)}
+                  required={!!(refInfi?.besoin_numero ?? true)}
+                />
+                <F label="Visa — valide jusqu’au" type="date" value={f.infirmier.visa_validite || ''} set={v=>setIn('infirmier','visa_validite',v)} />
+              </>
+            )}
           </div>
           <label style={lbl}>Spécialisation(s)</label>
           <Chips options={SPECIALISATIONS_INF} selected={f.infirmier.specialisations} onToggle={toggleSpec} />

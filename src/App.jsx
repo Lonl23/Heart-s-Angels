@@ -33,6 +33,7 @@ const Organigramme = lazy(() => import('@/modules/rh/Organigramme'))
 const CommandesVetements = lazy(() => import('@/modules/rh/CommandesVetements'))
 const OrganigrammeEdition = lazy(() => import('@/modules/it/OrganigrammeEdition'))
 const ConfigurationSouhaits = lazy(() => import('@/modules/it/ConfigurationSouhaits'))
+const ConfigurationCompetences = lazy(() => import('@/modules/it/ConfigurationCompetences'))
 const AccesBlocages = lazy(() => import('@/modules/acces/AccesBlocages'))
 const Tresorerie = lazy(() => import('@/modules/Tresorerie'))
 const Actualites = lazy(() => import('@/modules/actualites/Actualites'))
@@ -107,6 +108,7 @@ export default function App() {
           <Route path="rh/commandes-vetements" element={<RequireAcces feature="commandes_vetements"><CommandesVetements /></RequireAcces>} />
           <Route path="it/organigramme" element={<RequireAcces feature="organigramme_edition"><OrganigrammeEdition /></RequireAcces>} />
           <Route path="it/configuration" element={<RequireAcces feature="config_souhaits"><ConfigurationSouhaits /></RequireAcces>} />
+          <Route path="it/competences" element={<RequireAcces feature="config_competences"><ConfigurationCompetences /></RequireAcces>} />
           <Route path="acces-blocages" element={<RequireStaff><AccesBlocages /></RequireStaff>} />
           <Route path="tresorerie"     element={<RequireAcces feature="tresorerie"><Tresorerie /></RequireAcces>} />
           <Route path="admin"          element={<RequireAcces feature="admin"><Admin /></RequireAcces>} />
