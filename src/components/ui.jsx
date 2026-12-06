@@ -278,7 +278,11 @@ export function urlItineraireMaps(etapes) {
   return `https://www.google.com/maps/dir/?api=1&origin=${origin}&destination=${destination}&travelmode=driving${waypoints}`
 }
 
-export function LiensTrajet({ etapes, wazeMode = 'naviguer' }) {
+/**
+ * Temps / km estimés entre étapes (OSRM).
+ * @param {boolean} [boutons=true] — si false, n’affiche que les durées (ex. terrain déjà navigable via NavMission).
+ */
+export function LiensTrajet({ etapes, wazeMode = 'naviguer', boutons = true }) {
   const pts = (etapes || []).map(e => ({ label: e.label, q: texteGps(e.adresse || e.texte) })).filter(e => e.q)
   const cle = pts.map(p => p.q).join('\n')
   const [legs, setLegs] = useState(null)
@@ -304,7 +308,7 @@ export function LiensTrajet({ etapes, wazeMode = 'naviguer' }) {
     <div style={{ display: 'flex', flexDirection: 'column', gap: 8, margin: '8px 0 12px' }}>
       {pts.slice(0, -1).map((p, i) => {
         const dest = pts[i + 1]
-        const leg = urlItineraireMaps([p.q, dest.q])
+        const leg = boutons ? urlItineraireMaps([p.q, dest.q]) : ''
         const mesure = Array.isArray(legs) ? fmtMesure(legs[i]) : ''
         return (
           <div key={`${p.label}-${dest.label}-${i}`} style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
@@ -315,15 +319,17 @@ export function LiensTrajet({ etapes, wazeMode = 'naviguer' }) {
               </span>
             )}
             {attente && !mesure && <span style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>…</span>}
-            {leg && <a className="ha-gps-btn" href={leg} target="_blank" rel="noopener noreferrer">Google Maps</a>}
-            <a className="ha-gps-btn is-waze" href={hrefWaze(dest.q, wazeMode)} target="_blank" rel="noopener noreferrer" title={wazeMode === 'planifier' ? 'Planifier sur Waze Live Map' : 'Ouvrir dans Waze'}>Waze</a>
+            {boutons && leg && <a className="ha-gps-btn" href={leg} target="_blank" rel="noopener noreferrer">Google Maps</a>}
+            {boutons && (
+              <a className="ha-gps-btn is-waze" href={hrefWaze(dest.q, wazeMode)} target="_blank" rel="noopener noreferrer" title={wazeMode === 'planifier' ? 'Planifier sur Waze Live Map' : 'Ouvrir dans Waze'}>Waze</a>
+            )}
           </div>
         )
       })}
       {total && pts.length > 2 && (
         <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--heading)' }}>Total {fmtMesure(total)} · Conditions normales</div>
       )}
-      {pts.length > 2 && (
+      {boutons && pts.length > 2 && (
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           {maps && <a className="ha-gps-btn" href={maps} target="_blank" rel="noopener noreferrer">Itinéraire complet</a>}
           {wazeMode === 'planifier' ? null : (

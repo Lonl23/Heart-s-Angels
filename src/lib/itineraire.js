@@ -71,12 +71,31 @@ export function totalMesures(legs) {
   }), { metres: 0, secondes: 0 })
 }
 
-async function fetchGeo(q) {
+async function fetchGeoPhoton(q) {
   const url = `${GEO}?q=${encodeURIComponent(q)}&limit=5&lang=fr&lat=50.5&lon=4.7`
   const res = await fetch(url)
   if (!res.ok) return null
   const data = await res.json()
   return choisirLieu(data.features, q)
+}
+
+/** Secours Nominatim (Belgique) si Photon ne renvoie rien d’exploitable. */
+async function fetchGeoNominatim(q) {
+  const url = `https://nominatim.openstreetmap.org/search?format=json&limit=5&countrycodes=be&q=${encodeURIComponent(q)}`
+  const res = await fetch(url, { headers: { Accept: 'application/json' } })
+  if (!res.ok) return null
+  const rows = await res.json()
+  const best = Array.isArray(rows) ? rows[0] : null
+  const lat = Number(best?.lat)
+  const lon = Number(best?.lon)
+  if (!Number.isFinite(lat) || !Number.isFinite(lon)) return null
+  return { lat, lon }
+}
+
+async function fetchGeo(q) {
+  const photon = await fetchGeoPhoton(q).catch(() => null)
+  if (photon) return photon
+  return fetchGeoNominatim(q).catch(() => null)
 }
 
 function geocoder(q) {

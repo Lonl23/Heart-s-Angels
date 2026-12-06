@@ -1563,6 +1563,7 @@ function NavMission({ nav }) {
   if (!nav?.titre) return null
   const adr = nav.adresse
   const txt = fmtAdresse(adr)
+  const depuisTxt = fmtAdresse(nav.depuis)
   return (
     <div className="ha-nav-mission">
       <div className="ha-nav-mission-kicker">Navigation</div>
@@ -1574,6 +1575,15 @@ function NavMission({ nav }) {
       {nav.heure ? <div className="ha-nav-mission-meta">⏰ {fmtHeureNav(nav.heure)}</div> : null}
       {nav.telephone ? (
         <a className="ha-nav-mission-tel" href={`tel:${String(nav.telephone).replace(/\s/g, '')}`}>📞 {nav.telephone}</a>
+      ) : null}
+      {depuisTxt && txt ? (
+        <LiensTrajet
+          boutons={false}
+          etapes={[
+            { label: nav.depuisLabel || 'Départ', adresse: nav.depuis },
+            { label: nav.titre.replace(/^Vers\s+/i, '').replace(/^Ensuite\s*:\s*/i, '') || 'Arrivée', adresse: adr },
+          ]}
+        />
       ) : null}
       {txt ? (
         <div className="ha-nav-mission-actions">
@@ -1614,6 +1624,10 @@ function Itineraire({ d, compact, only, sansGps }) {
   if (!d) return <div style={{ fontSize:13.5, color:'var(--text-muted)' }}>Trajet non renseigné.</div>
   const show = k => !only || only === k
   const liens = !sansGps
+  const acts = Array.isArray(d.activites) ? d.activites : []
+  const derniereAct = acts.length ? acts[acts.length - 1] : null
+  const depuisRetour = derniereAct?.adresse || d.destination?.adresse || d.pec?.adresse
+  const labelRetour = derniereAct?.nom || (fmtAdresse(d.destination?.adresse) ? 'Destination' : 'Prise en charge')
   return (
     <div style={{ display:'flex', flexDirection:'column', gap: compact ? 8 : 12 }}>
       {show('base') && <Bloc titre="Base">
@@ -1622,6 +1636,13 @@ function Itineraire({ d, compact, only, sansGps }) {
         <Ligne k="Rendez-vous" v={fmtDt(d.base?.rdv)} />
         <Ligne k="Départ" v={fmtDt(d.base?.depart)} />
         {d.consignes_equipage && <Ligne k="Consignes" v={d.consignes_equipage} />}
+        <LiensTrajet
+          boutons={!sansGps}
+          etapes={[
+            { label: 'Base', adresse: d.base?.adresse },
+            { label: 'Prise en charge', adresse: d.pec?.adresse },
+          ]}
+        />
       </Bloc>}
       {show('pec') && <Bloc titre="Détails prise en charge">
         <Ligne k="Lieu" v={d.pec?.type} />
@@ -1632,28 +1653,38 @@ function Itineraire({ d, compact, only, sansGps }) {
         <Ligne k="Heure souhaitée" v={fmtDt(d.pec?.heure)} />
         <Ligne k="Départ souhaité" v={fmtDt(d.pec?.depart)} />
         {d.pec?.precisions && <Ligne k="Précisions" v={d.pec.precisions} />}
-        {!sansGps && (
-          <LiensTrajet etapes={[
+        <LiensTrajet
+          boutons={!sansGps}
+          etapes={[
             { label: 'Base', adresse: d.base?.adresse },
             { label: 'Prise en charge', adresse: d.pec?.adresse },
-          ]} />
-        )}
+          ]}
+        />
       </Bloc>}
       {show('destination') && <Bloc titre="Détails destination">
         {fmtAdresse(d.destination?.adresse) ? <Ligne k="Adresse" v={<AdresseAffichee value={d.destination.adresse} liens={liens} />} /> : null}
         {d.destination?.precisions && <Ligne k="Précisions" v={d.destination.precisions} />}
         <Ligne k="Heure souhaitée" v={fmtDt(d.destination?.heure)} />
-        {!sansGps && (
-          <LiensTrajet etapes={[
+        <LiensTrajet
+          boutons={!sansGps}
+          etapes={[
             { label: 'Prise en charge', adresse: d.pec?.adresse },
             { label: 'Destination', adresse: d.destination?.adresse },
-          ]} />
-        )}
+          ]}
+        />
       </Bloc>}
       {show('retour') && <Bloc titre="Détails retour">
         <Ligne k="Type" v={d.retour?.type} />
         {d.retour?.heure && <Ligne k="Heure attendue" v={fmtDt(d.retour.heure)} />}
         {d.retour?.precisions && <Ligne k="Précisions" v={d.retour.precisions} />}
+        <LiensTrajet
+          boutons={!sansGps}
+          etapes={[
+            { label: labelRetour, adresse: depuisRetour },
+            { label: 'Prise en charge', adresse: d.pec?.adresse },
+            { label: 'Base', adresse: d.base?.adresse },
+          ]}
+        />
       </Bloc>}
     </div>
   )
