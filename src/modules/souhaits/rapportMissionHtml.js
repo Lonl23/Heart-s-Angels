@@ -133,6 +133,14 @@ export const CSS_RAPPORT_A4 = `
   .pied { margin-top:18px; font-size:9px; color:#8CA0A3; border-top:1px solid #E3EBEC; padding-top:8px; }
 `
 
+function cheminsCarrosserie(snap) {
+  const out = []
+  for (const mk of snap?.marks || []) {
+    if (mk?.photo?.path) out.push(mk.photo.path)
+  }
+  return out
+}
+
 export function cheminsPhotosMission(m) {
   const out = []
   for (const v of m?.vecteurs || []) {
@@ -143,8 +151,50 @@ export function cheminsPhotosMission(m) {
     }
     if (p.ticket_carburant_matin?.path) out.push(p.ticket_carburant_matin.path)
     if (p.ticket_carburant?.path) out.push(p.ticket_carburant.path)
+    out.push(...cheminsCarrosserie(p.carrosserie_depart))
+    out.push(...cheminsCarrosserie(p.carrosserie_retour))
   }
   return [...new Set(out)]
+}
+
+/** Photos utiles au rapport logistique (véhicule, carburant, dégâts). */
+export function cheminsPhotosLogistique(m) {
+  return cheminsPhotosMission(m)
+}
+
+function deltaKm(depart, retour) {
+  const a = Number(depart)
+  const b = Number(retour)
+  if (!Number.isFinite(a) || !Number.isFinite(b)) return ''
+  const d = Math.round(b - a)
+  if (!Number.isFinite(d)) return ''
+  return String(d)
+}
+
+function blocCarrosserie(titre, snap, images) {
+  const marks = (snap?.marks || []).filter(mk => mk && !mk.ancien)
+  const n = marks.length
+  let html = `<div class="sec-h" style="margin-top:8px"><span class="t">${escHtml(titre)}</span></div>`
+  if (snap?.confirme && !n) {
+    html += '<p class="muted">Confirmé sans dégât nouveau.</p>'
+    return html
+  }
+  if (!n && !snap?.confirme) {
+    html += '<p class="muted">Non renseigné.</p>'
+    return html
+  }
+  html += `<p><strong>${n} zone${n > 1 ? 's' : ''} endommagée${n > 1 ? 's' : ''}</strong></p>`
+  html += marks.map((mk) => {
+    const lbl = mk.zoneLabel || mk.zoneId || mk.vue || 'Zone'
+    const url = mk.photo?.path ? images[mk.photo.path] : null
+    return `<div style="margin:6px 0 10px">`
+      + `<div>${escHtml(lbl)}${mk.vue ? ` · ${escHtml(mk.vue)}` : ''}</div>`
+      + (url
+        ? `<img src="${imgSrc(url)}" alt="${escHtml(lbl)}" style="max-width:55%; max-height:45mm; border-radius:6px; border:1px solid #E3EBEC; margin-top:4px">`
+        : '<div class="muted">Sans photo</div>')
+      + '</div>'
+  }).join('')
+  return html
 }
 
 export async function htmlRapportAsbl({ s, m, equipe, meds, conso, images, medical, notes }) {
@@ -321,4 +371,125 @@ export async function htmlRapportPartenaire({ s, images: _images, vecteursHorair
 export function nomFichierRapport(s, kind) {
   const qui = ([s?.beneficiaire_prenom, s?.beneficiaire_nom].filter(Boolean).join(' ') || 'mission').replace(/[^\p{L}\p{N}]+/gu, '-')
   return `Rapport-mission-${kind}-${qui}.html`
+}
+
+/** Rapport logistique fin de mission : km, checklists, conso/O₂, dégâts, essence — sans volet médical. */
+export async function htmlRapportLogistique({ s, m, equipe, conso, images, notes }) {
+  const patient = `${s?.beneficiaire_prenom || ''} ${s?.beneficiaire_nom || ''}`.trim() || 'Bénéficiaire'
+  const vecteurs = Array.isArray(m?.vecteurs) ? m.vecteurs : []
+  const titre = `Rapport logistique — ${patient}`
+
+  let body = '<div class="page"><div class="wm"><span>LOGISTIQUE</span></div><div class="content">'
+  body += masthead({
+    kicker: "Heart's Angels — Rapport logistique",
+    nom: patient,
+    wish: s?.description || '',
+    dateTxt: fmtDatesSouhait(s),
+    face: 'LOGISTIQUE',
+    sous: 'Fin de mission — km, véhicule, checklists, conso, O₂, essence',
+  })
+
+  body += sec('Mission', [
+    fld('Bénéficiaire', patient),
+    fld('Date', fmtDatesSouhait(s) !== 'Date à définir' ? fmtDatesSouhait(s) : ''),
+    fld('Mission démarrée', dt(m?.demarre_le)),
+    fld('Mission clôturée', dt(m?.cloture_le)),
+  ].join(''))
+
+  const lignesCrew = (equipe || []).map(e => {
+    const vec = vecteurs.find(v => v.id === e.vecteur_id)
+    const role = lblRoleMission(e.role_mission) || e.role_mission || ''
+    const nom = `${e.profiles?.prenom || ''} ${e.profiles?.nom || ''}`.trim()
+    return [
+      escHtml(nom || '—'),
+      escHtml(role),
+      escHtml([vec?.nom, vec?.plaque].filter(Boolean).join(' · ') || '—'),
+    ]
+  })
+  body += sec('Équipage', tbl(['Volontaire', 'Rôle', 'Véhicule'], lignesCrew))
+
+  for (const v of vecteurs) {
+    const photos = (m.terrain_photos || {})[v.id] || {}
+    const crew = (equipe || []).filter(e => e.vecteur_id === v.id)
+    const vc = (m.vecteur_checklists || {})[v.id] || {}
+    const kmDelta = deltaKm(v.kms_depart, v.kms_retour)
+    const checks = Object.entries(CHECKLISTS).map(([secId, def]) => {
+      const faits = itemsChecklistTous(secId, m).filter(it => vc[secId]?.[it])
+      const tous = itemsChecklistTous(secId, m)
+      if (!tous.length) return ''
+      return `<div style="margin-bottom:6px"><strong>${escHtml(def.titre)}</strong>`
+        + ` — ${faits.length}/${tous.length} : `
+        + (faits.length ? escHtml(faits.join(', ')) : '<span class="muted">aucune case</span>')
+        + '</div>'
+    }).join('')
+
+    body += `<div class="vec">
+      <div class="vh">${escHtml([v.nom, v.type_transport, v.plaque].filter(Boolean).join(' · ') || 'Véhicule')}</div>
+      <div class="crew">${escHtml(crew.map(e => `${e.profiles?.prenom || ''} ${e.profiles?.nom || ''}`.trim()).filter(Boolean).join(' · '))}</div>
+      ${fld('KM départ', v.kms_depart != null && v.kms_depart !== '' ? String(v.kms_depart) : '')}
+      ${fld('KM retour', v.kms_retour != null && v.kms_retour !== '' ? String(v.kms_retour) : '')}
+      ${fld('KM parcourus', kmDelta)}
+      ${fld('Essence au départ', v.essence_pct != null && v.essence_pct !== '' ? `${v.essence_pct} %` : '')}
+      ${checks ? `<div class="sec-h" style="margin-top:8px"><span class="t">Checklists</span></div>${checks}` : ''}
+      ${blocCarrosserie('Carrosserie — départ', photos.carrosserie_depart, images || {})}
+      ${blocCarrosserie('Carrosserie — retour', photos.carrosserie_retour, images || {})}
+      <div class="sec-h" style="margin-top:8px"><span class="t">Photos des 4 côtés — départ</span></div>
+      ${grilleCotes(photos.coins || {}, images || {})}
+      <div class="sec-h" style="margin-top:8px"><span class="t">Photos des 4 côtés — retour</span></div>
+      ${grilleCotes(photos.coins_retour || {}, images || {})}
+    </div>`
+  }
+
+  const oxy = (conso || []).filter(it => it.mode === 'oxygene')
+  const mat = (conso || []).filter(it => it.mode !== 'oxygene')
+  if (mat.length || oxy.length) {
+    let bloc = ''
+    if (mat.length) {
+      bloc += '<div class="sec-h"><span class="t">Consommables</span></div>'
+      bloc += mat.map(it => {
+        const q = it.quantite != null ? ` · qté ${it.quantite}` : ''
+        return `<div>${escHtml(it.nom || '')}${escHtml(q)}</div>`
+      }).join('')
+    }
+    if (oxy.length) {
+      bloc += '<div class="sec-h" style="margin-top:8px"><span class="t">O₂ utilisés</span></div>'
+      bloc += oxy.map(it => {
+        const bar = it.pression_bar != null ? ` · ${it.pression_bar} bar` : ''
+        return `<div>${escHtml(it.nom || 'Oxygène')}${escHtml(bar)}</div>`
+      }).join('')
+    }
+    body += sec('Consommables et O₂', bloc)
+  } else {
+    body += sec('Consommables et O₂', '<p class="muted">Aucun consommable / O₂ enregistré.</p>')
+  }
+
+  let tickets = ''
+  for (const v of vecteurs) {
+    const p = (m.terrain_photos || {})[v.id] || {}
+    const nom = [v.nom, v.plaque].filter(Boolean).join(' · ') || 'Véhicule'
+    const matinMeta = p.ticket_carburant_matin
+    const soirMeta = p.ticket_carburant
+    const matin = matinMeta?.path ? images?.[matinMeta.path] : null
+    const soir = soirMeta?.path ? images?.[soirMeta.path] : null
+    const matinCarte = !!matinMeta?.carte_essence
+    const soirCarte = !!soirMeta?.carte_essence
+    const matinMontant = matinMeta?.montant != null && matinMeta.montant !== '' ? ` · ${matinMeta.montant} €` : ''
+    const soirMontant = soirMeta?.montant != null && soirMeta.montant !== '' ? ` · ${soirMeta.montant} €` : ''
+    if (!matin && !soir && !matinCarte && !soirCarte) continue
+    tickets += `<div class="vec"><div class="vh">${escHtml(nom)}</div>`
+    if (matinCarte) tickets += `<div class="cl" style="margin:6px 0 4px">Plein du matin — carte essence</div>`
+    else if (matin) tickets += `<div class="cl" style="margin:6px 0 4px">Plein du matin${escHtml(matinMontant)}</div><img src="${imgSrc(matin)}" alt="Ticket matin" style="max-width:70%; max-height:55mm; border-radius:6px; border:1px solid #E3EBEC">`
+    if (soirCarte) tickets += `<div class="cl" style="margin:6px 0 4px">Plein du retour — carte essence</div>`
+    else if (soir) tickets += `<div class="cl" style="margin:6px 0 4px">Plein du retour${escHtml(soirMontant)}</div><img src="${imgSrc(soir)}" alt="Ticket retour" style="max-width:70%; max-height:55mm; border-radius:6px; border:1px solid #E3EBEC">`
+    tickets += '</div>'
+  }
+  if (tickets) body += sec('Essence — plein / carte / tickets', tickets, true)
+  else body += sec('Essence — plein / carte / tickets', '<p class="muted">Aucun plein enregistré.</p>')
+
+  if (notes) body += sec('Notes logistiques', `<div class="recit">${escHtml(notes)}</div>`, true)
+
+  body += `<div class="pied">Heart's Angels ASBL — rapport logistique généré le ${escHtml(dt(new Date().toISOString()))}. Usage interne (logistique / flotte).</div>`
+  body += '</div></div>'
+
+  return { titre, html: await htmlDocumentA4(titre, body, CSS_RAPPORT_A4) }
 }

@@ -853,6 +853,95 @@ Deno.serve(async (req) => {
       })
     }
 
+    // Rapport logistique fin de mission → coords logistique / transport.
+    if (action === 'rapport_logistique') {
+      const souhaitId = String(body?.souhait_id || '').trim()
+      const dest = String(body?.email || '').trim()
+      const destinatairePrenom = String(body?.destinataire_prenom || '').trim()
+      const destinataireNom = String(body?.destinataire_nom || '').trim()
+      const htmlBrut = String(body?.html || '')
+      const texteBrut = String(body?.texte || '').trim() || 'Rapport logistique — Heart’s Angels.'
+      if (!souhaitId) return json({ error: 'Souhait manquant.' }, 400)
+      if (!dest.includes('@')) return json({ error: 'Adresse e-mail manquante.' }, 400)
+      if (!destinatairePrenom || !destinataireNom) {
+        return json({ error: 'Indiquez le prénom et le nom du destinataire.' }, 400)
+      }
+      if (!htmlBrut) return json({ error: 'Message vide.' }, 400)
+      const { data: autorise, error: authz } = await admin.rpc('autoriser_envoi_rapport_logistique', {
+        p_souhait: souhaitId,
+        p_user: user.id,
+      })
+      if (authz || autorise !== true) return json({ error: 'Envoi non autorisé.' }, 403)
+
+      const { data: souch } = await admin
+        .from('souhaits')
+        .select('beneficiaire_prenom, beneficiaire_nom, date_souhaitee, date_fin')
+        .eq('id', souhaitId)
+        .maybeSingle()
+      const nomBenef = [souch?.beneficiaire_prenom, souch?.beneficiaire_nom].filter(Boolean).join(' ').trim()
+        || 'Bénéficiaire'
+      const rawDate = String(souch?.date_souhaitee || souch?.date_fin || '').slice(0, 10)
+      let dateLib = 'date non précisée'
+      if (/^\d{4}-\d{2}-\d{2}$/.test(rawDate)) {
+        const [y, mo, d] = rawDate.split('-').map(Number)
+        dateLib = new Date(Date.UTC(y, mo - 1, d, 12)).toLocaleDateString('fr-BE', { timeZone: 'Europe/Brussels' })
+      }
+      const sujetClient = String(body?.sujet || '').trim()
+      const sujet = sujetClient || `Rapport logistique — ${nomBenef} (${dateLib})`
+
+      const attachments: { filename: string; content: Uint8Array; contentType?: string }[] = []
+      const piecesBrutes = Array.isArray(body?.pieces) ? body.pieces : []
+      for (const pe of piecesBrutes.slice(0, 4)) {
+        const nomFichier = String(pe?.nom_fichier || 'rapport-logistique.pdf').replace(/[^\w.\- ()àâäéèêëïîôùûüç]+/gi, '_')
+        const pdfB64 = String(pe?.pdf_base64 || '').replace(/^data:application\/pdf;base64,/, '')
+        if (!pdfB64) continue
+        try {
+          const bin = atob(pdfB64)
+          const bytes = new Uint8Array(bin.length)
+          for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i)
+          if (bytes.byteLength < 100 || bytes.byteLength > 8_000_000) continue
+          attachments.push({
+            filename: nomFichier.endsWith('.pdf') ? nomFichier : `${nomFichier}.pdf`,
+            content: bytes,
+            contentType: 'application/pdf',
+          })
+        } catch {
+          /* ignore pièce invalide */
+        }
+      }
+      if (!attachments.length) {
+        return json({ error: 'Le rapport PDF est obligatoire en pièce jointe.' }, 400)
+      }
+
+      await envoyer({
+        smtp,
+        to: dest,
+        sujet,
+        texte: texteBrut,
+        html: htmlBrut,
+        bcc: false,
+        attachments,
+      })
+
+      const { error: traceErr } = await admin.from('envois_rapport_logistique').insert({
+        souhait_id: souhaitId,
+        expediteur_id: user.id,
+        email: dest,
+        destinataire_prenom: destinatairePrenom,
+        destinataire_nom: destinataireNom,
+      })
+      if (traceErr) {
+        console.error('envois_rapport_logistique', traceErr.message)
+        // Le mail est parti : ne pas échouer l’appel pour la trace seule.
+      }
+
+      return json({
+        ok: true,
+        action: 'rapport_logistique',
+        pieces: attachments.length,
+      })
+    }
+
     // Consentement / droit à l’image — PDF en pièce jointe (souvent sans signature).
     if (action === 'document_rencontre') {
       const souhaitId = String(body?.souhait_id || '').trim()
