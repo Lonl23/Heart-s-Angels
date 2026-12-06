@@ -2,10 +2,10 @@ import { supabase } from '@/lib/supabase'
 
 /** Valeurs de secours si la table n’est pas encore déployée. */
 export const COMPETENCES_DEFAUT = [
-  { cle: 'ambulancier', categorie: 'ATNUP', libelle: 'Ambulancier(ère)', besoin_numero: true, label_numero: 'visa', detection: 'qualification', valeur: 'ambulancier', champ_numero: 'ambulancier.visa_atnup', champ_validite: 'ambulancier.atnup_validite', ordre: 10, actif: true },
-  { cle: 'amu', categorie: 'AMU', libelle: 'AMU', besoin_numero: true, label_numero: '', detection: 'champ_rempli', valeur: '', champ_numero: 'ambulancier.badge_112', champ_validite: 'ambulancier.badge_112_validite', ordre: 20, actif: true },
+  { cle: 'ambulancier', categorie: 'Secourisme', libelle: 'ATNUP', besoin_numero: true, label_numero: 'visa', detection: 'qualification', valeur: 'ambulancier', champ_numero: 'ambulancier.visa_atnup', champ_validite: 'ambulancier.atnup_validite', ordre: 10, actif: true },
+  { cle: 'amu', categorie: 'Secourisme', libelle: 'AMU', besoin_numero: true, label_numero: '', detection: 'champ_rempli', valeur: '', champ_numero: 'ambulancier.badge_112', champ_validite: 'ambulancier.badge_112_validite', ordre: 20, actif: true },
   { cle: 'secouriste', categorie: 'Secourisme', libelle: 'Secouriste', besoin_numero: false, label_numero: '', detection: 'qualification', valeur: 'secouriste', champ_numero: '', champ_validite: '', ordre: 30, actif: true },
-  { cle: 'infirmier', categorie: 'Soins', libelle: 'Infirmier(ère)', besoin_numero: true, label_numero: 'visa', detection: 'qualification', valeur: 'infirmier', champ_numero: 'infirmier.visa', champ_validite: 'infirmier.visa_validite', ordre: 40, actif: true },
+  { cle: 'infirmier', categorie: 'Secourisme', libelle: 'Infirmiers', besoin_numero: true, label_numero: 'visa', detection: 'qualification', valeur: 'infirmier', champ_numero: 'infirmier.visa', champ_validite: 'infirmier.visa_validite', ordre: 40, actif: true },
   { cle: 'medecin', categorie: 'Soins', libelle: 'Médecin', besoin_numero: false, label_numero: '', detection: 'qualification', valeur: 'medecin', champ_numero: '', champ_validite: '', ordre: 50, actif: true },
   { cle: 'kine', categorie: 'Soins', libelle: 'Kiné', besoin_numero: false, label_numero: '', detection: 'qualification', valeur: 'kine', champ_numero: '', champ_validite: '', ordre: 60, actif: true },
   { cle: 'psychologue', categorie: 'Soins', libelle: 'Psychologue', besoin_numero: false, label_numero: '', detection: 'qualification', valeur: 'psychologue', champ_numero: '', champ_validite: '', ordre: 70, actif: true },
@@ -45,11 +45,11 @@ export function competenceParCle(referentiel, cle) {
 
 export function labelNumeroCompetence(def, { obligatoire = false } = {}) {
   if (!def) return ''
-  const cat = (def.categorie || '').trim()
+  const nom = (def.libelle || def.categorie || '').trim()
   const prefix = (def.label_numero || '').trim()
   const base = prefix
-    ? `N° ${prefix}${cat ? ` ${cat}` : ''}`
-    : `N° ${cat || 'badge / visa'}`
+    ? `N° ${prefix}${nom ? ` ${nom}` : ''}`
+    : `N° ${nom || 'badge / visa'}`
   if (obligatoire || def.besoin_numero) return base
   return `${base} (optionnel)`
 }

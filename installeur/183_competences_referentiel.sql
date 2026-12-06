@@ -40,10 +40,10 @@ grant insert, update, delete on public.competences_referentiel to authenticated;
 insert into public.competences_referentiel
   (cle, categorie, libelle, besoin_numero, label_numero, detection, valeur, champ_numero, champ_validite, ordre, actif)
 values
-  ('ambulancier', 'ATNUP', 'Ambulancier(ère)', true, 'visa', 'qualification', 'ambulancier', 'ambulancier.visa_atnup', 'ambulancier.atnup_validite', 10, true),
-  ('amu', 'AMU', 'AMU', true, '', 'champ_rempli', '', 'ambulancier.badge_112', 'ambulancier.badge_112_validite', 20, true),
+  ('ambulancier', 'Secourisme', 'ATNUP', true, 'visa', 'qualification', 'ambulancier', 'ambulancier.visa_atnup', 'ambulancier.atnup_validite', 10, true),
+  ('amu', 'Secourisme', 'AMU', true, '', 'champ_rempli', '', 'ambulancier.badge_112', 'ambulancier.badge_112_validite', 20, true),
   ('secouriste', 'Secourisme', 'Secouriste', false, '', 'qualification', 'secouriste', '', '', 30, true),
-  ('infirmier', 'Soins', 'Infirmier(ère)', true, 'visa', 'qualification', 'infirmier', 'infirmier.visa', 'infirmier.visa_validite', 40, true),
+  ('infirmier', 'Secourisme', 'Infirmiers', true, 'visa', 'qualification', 'infirmier', 'infirmier.visa', 'infirmier.visa_validite', 40, true),
   ('medecin', 'Soins', 'Médecin', false, '', 'qualification', 'medecin', '', '', 50, true),
   ('kine', 'Soins', 'Kiné', false, '', 'qualification', 'kine', '', '', 60, true),
   ('psychologue', 'Soins', 'Psychologue', false, '', 'qualification', 'psychologue', '', '', 70, true),

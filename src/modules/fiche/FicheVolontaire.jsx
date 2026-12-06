@@ -889,18 +889,18 @@ export default function FicheVolontaire({ userId, onBack }) {
       {/* Ambulancier */}
       {onglet === 'competence' && gestionQualif && estAmbu && (
         <Card style={{ marginBottom:14 }}>
-          <Sec>{refAmbu?.libelle || 'Ambulancier(ère)'}</Sec>
+          <Sec>{refAmbu?.libelle || 'ATNUP'}</Sec>
           <div style={{ display:'grid', gridTemplateColumns:'repeat(auto-fit,minmax(200px,1fr))', gap:'0 20px' }}>
             {(refAmbu?.besoin_numero ?? true) && (
               <>
                 <F
-                  label={labelNumeroCompetence(refAmbu || { categorie: 'ATNUP', label_numero: 'visa', besoin_numero: true })}
+                  label={labelNumeroCompetence(refAmbu || { libelle: 'ATNUP', label_numero: 'visa', besoin_numero: true })}
                   value={f.ambulancier.visa_atnup}
                   set={v=>setIn('ambulancier','visa_atnup',v)}
                   required={!!(refAmbu?.besoin_numero ?? true)}
                 />
                 <F
-                  label={`${refAmbu?.categorie || 'ATNUP'} — valide jusqu’au`}
+                  label={`${refAmbu?.libelle || 'ATNUP'} — valide jusqu’au`}
                   type="date"
                   value={f.ambulancier.atnup_validite || ''}
                   set={v=>setIn('ambulancier','atnup_validite',v)}
@@ -916,7 +916,7 @@ export default function FicheVolontaire({ userId, onBack }) {
                   required
                 />
                 <F
-                  label={`${refAmu?.categorie || 'AMU'} — valide jusqu’au`}
+                  label={`${refAmu?.libelle || 'AMU'} — valide jusqu’au`}
                   type="date"
                   value={f.ambulancier.badge_112_validite || ''}
                   set={v=>setIn('ambulancier','badge_112_validite',v)}
@@ -925,7 +925,7 @@ export default function FicheVolontaire({ userId, onBack }) {
             )}
           </div>
           <div style={{ fontSize:12.5, color:'var(--text-muted)', marginTop:8 }}>
-            Secours : sans {refAmu?.categorie || 'AMU'} = rang {refAmbu?.categorie || 'ATNUP'} (2) ; avec {refAmu?.categorie || 'AMU'} = rang {refAmu?.categorie || 'AMU'} (3).
+            Secours : sans {refAmu?.libelle || 'AMU'} = rang {refAmbu?.libelle || 'ATNUP'} (2) ; avec {refAmu?.libelle || 'AMU'} = rang {refAmu?.libelle || 'AMU'} (3).
           </div>
         </Card>
       )}
@@ -933,17 +933,17 @@ export default function FicheVolontaire({ userId, onBack }) {
       {/* Infirmier */}
       {onglet === 'competence' && gestionQualif && estInfi && (
         <Card style={{ marginBottom:14 }}>
-          <Sec>{refInfi?.libelle || 'Infirmier(ère)'}</Sec>
+          <Sec>{refInfi?.libelle || 'Infirmiers'}</Sec>
           <div style={{ display:'grid', gridTemplateColumns:'repeat(auto-fit,minmax(200px,1fr))', gap:'0 20px', maxWidth:560 }}>
             {(refInfi?.besoin_numero ?? true) && (
               <>
                 <F
-                  label={labelNumeroCompetence(refInfi || { categorie: 'Soins', label_numero: 'visa', besoin_numero: true }, { obligatoire: true })}
+                  label={labelNumeroCompetence(refInfi || { libelle: 'Infirmiers', label_numero: 'visa', besoin_numero: true }, { obligatoire: true })}
                   value={f.infirmier.visa}
                   set={v=>setIn('infirmier','visa',v)}
                   required={!!(refInfi?.besoin_numero ?? true)}
                 />
-                <F label="Visa — valide jusqu’au" type="date" value={f.infirmier.visa_validite || ''} set={v=>setIn('infirmier','visa_validite',v)} />
+                <F label={`${refInfi?.libelle || 'Infirmiers'} — valide jusqu’au`} type="date" value={f.infirmier.visa_validite || ''} set={v=>setIn('infirmier','visa_validite',v)} />
               </>
             )}
           </div>
