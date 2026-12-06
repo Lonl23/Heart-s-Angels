@@ -323,6 +323,29 @@ export function AuthProvider({ children }) {
     const roles = profile?.fiche?.roles_asbl || []
     return roles.some(r => ['president', 'vice_president', 'tresorier', 'tresorier_adjoint'].includes(r))
   }
+  /**
+   * Encoder une note pour un autre volontaire : trésorerie / présidence,
+   * plus Yves Jourdain, Carine Carlier et Ludovic Whenham (demande Ludovic).
+   */
+  function peutEncoderDefraiementsAutrui() {
+    if (!role || role === 'partenaire') return false
+    if (peutGererDefraiements()) return true
+    const id = String(profile?.id || '')
+    const ids = new Set([
+      'f66320ba-40ec-4175-bf5f-2249c65e4056', // Yves
+      'c65277a7-305b-43e5-8e7f-5f8f60088899', // Carine
+      '2630edce-7503-424d-80aa-d5c140b7aca1', // Ludovic
+    ])
+    if (ids.has(id)) return true
+    const prenom = String(profile?.prenom || '').trim().toLowerCase()
+    const nom = String(profile?.nom || '').trim().toLowerCase()
+    const cle = `${prenom} ${nom}`
+    return (
+      cle === 'yves jourdain'
+      || cle === 'carine carlier'
+      || cle === 'ludovic whenham'
+    )
+  }
   /** Photos de fond : responsable informatique et son adjoint. */
   function peutPersonnaliser() {
     return peutGererHelpdesk()
@@ -393,7 +416,7 @@ export function AuthProvider({ children }) {
     can, canAccess, accesTotal, estInformatique, peutGererApp, estMedical, peutGererSouhaits,
     estEquipePreparationSouhait, peutPreparerSouhait, peutBloquerAcces,
     peutProgrammerSouhait, peutEncoderPatientSouhait,
-    peutGererFiches, peutVoirToutesDispos, peutGererDispos, peutEncoderDisposPourAutrui, peutPublierActualites, peutGererEvenementsInternes, peutVoirInscritsEvenements, peutGererStock, peutGererDefraiements, peutSupprimerNoteFrais, peutGererHelpdesk, peutPersonnaliser, peutOuvrirArchives, peutReglerNotifications, estVolontaireNonMedical, estRecolteurSouhait, peutVoirJournalAuditSouhait,
+    peutGererFiches, peutVoirToutesDispos, peutGererDispos, peutEncoderDisposPourAutrui, peutPublierActualites, peutGererEvenementsInternes, peutVoirInscritsEvenements, peutGererStock, peutGererDefraiements, peutEncoderDefraiementsAutrui, peutSupprimerNoteFrais, peutGererHelpdesk, peutPersonnaliser, peutOuvrirArchives, peutReglerNotifications, estVolontaireNonMedical, estRecolteurSouhait, peutVoirJournalAuditSouhait,
     modulesMaintenance, moduleEnMaintenance, messageMaintenance,
     reloadMatrix: loadMatrix, reloadModulesMaintenance: loadModulesMaintenance,
     signOut, reload: () => session && loadProfile(session.user.id),

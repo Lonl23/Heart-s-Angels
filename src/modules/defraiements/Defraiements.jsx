@@ -36,8 +36,9 @@ function msgRpc(error, fallback) {
 }
 
 export default function Defraiements() {
-  const { profile, peutGererDefraiements, peutSupprimerNoteFrais } = useAuth()
+  const { profile, peutGererDefraiements, peutEncoderDefraiementsAutrui, peutSupprimerNoteFrais } = useAuth()
   const tresorier = peutGererDefraiements()
+  const encoderAutrui = peutEncoderDefraiementsAutrui()
   const peutSupprimer = peutSupprimerNoteFrais()
   const [notes, setNotes] = useState([])
   const [profils, setProfils] = useState({})
@@ -47,20 +48,21 @@ export default function Defraiements() {
   const [recherche, setRecherche] = useState('')
   const [edition, setEdition] = useState(null)
 
-  useEffect(() => { charger() }, [profile?.id, tresorier])
+  useEffect(() => { charger() }, [profile?.id, tresorier, encoderAutrui])
 
   async function charger() {
     if (!profile?.id) return
     setLoading(true)
     setErr(null)
     let q = supabase.from('notes_frais').select('*').order('periode_annee', { ascending: false }).order('periode_mois', { ascending: false })
-    if (!tresorier) q = q.eq('user_id', profile.id)
+    // Trésorerie + Yves/Carine/Ludo : voir toutes les notes (pour encoder/corriger celles des autres).
+    if (!tresorier && !encoderAutrui) q = q.eq('user_id', profile.id)
     const { data, error } = await q
     if (error) setErr(error.message)
     const rows = data || []
     setNotes(rows)
     const ids = [...new Set(rows.map(n => n.user_id).filter(Boolean))]
-    if (tresorier && ids.length) {
+    if ((tresorier || encoderAutrui) && ids.length) {
       const { data: ps } = await supabase.from('profiles').select('id,prenom,nom,email,role,fiche').in('id', ids)
       setProfils(Object.fromEntries((ps || []).map(p => [p.id, p])))
     } else {
@@ -97,6 +99,7 @@ export default function Defraiements() {
       <EditeurNote
         initiale={edition}
         tresorier={tresorier}
+        encoderAutrui={encoderAutrui}
         peutSupprimer={peutSupprimer}
         moi={profile}
         onClose={() => { setEdition(null); charger() }}
@@ -107,7 +110,9 @@ export default function Defraiements() {
   return (
     <Page
       title="Défraiements"
-      subtitle="Une seule fiche par mois civil. Encodage pendant le mois, validation d’ensemble dès le 1er du mois suivant (N+1 puis N+2)."
+      subtitle={encoderAutrui
+        ? 'Chacun encode sa note. Yves, Carine et Ludovic (et la trésorerie) peuvent aussi encoder pour un autre volontaire.'
+        : 'Une seule fiche par mois civil. Encodage pendant le mois, validation d’ensemble dès le 1er du mois suivant (N+1 puis N+2).'}
       action={<Btn onClick={() => setEdition({ nouveau: true, periode_mois: now.getMonth() + 1, periode_annee: now.getFullYear() })}>Note du mois</Btn>}
     >
       {err && <Flash kind="err">{err}</Flash>}
@@ -127,7 +132,19 @@ export default function Defraiements() {
           ))}
         </div>
       )}
-      {tresorier && (
+      {!tresorier && encoderAutrui && (
+        <div className="ha-tabs" style={{ marginBottom: 12 }}>
+          {[
+            { v: 'miennes', l: 'Mes notes' },
+            { v: 'toutes', l: 'Toutes' },
+          ].map(f => (
+            <button key={f.v} type="button" className={'ha-tab' + (filtre === f.v ? ' is-on' : '')} onClick={() => setFiltre(f.v)}>
+              {f.l}
+            </button>
+          ))}
+        </div>
+      )}
+      {(tresorier || encoderAutrui) && (
         <div style={{ marginBottom: 14 }}>
           <input
             value={recherche}
@@ -179,7 +196,7 @@ export default function Defraiements() {
   )
 }
 
-function EditeurNote({ initiale, tresorier, peutSupprimer, moi, onClose }) {
+function EditeurNote({ initiale, tresorier, encoderAutrui, peutSupprimer, moi, onClose }) {
   const [userId, setUserId] = useState(initiale.user_id || moi.id)
   const [mois, setMois] = useState(String(initiale.periode_mois || (now.getMonth() + 1)))
   const [annee, setAnnee] = useState(String(initiale.periode_annee || now.getFullYear()))
@@ -214,10 +231,10 @@ function EditeurNote({ initiale, tresorier, peutSupprimer, moi, onClose }) {
   }, [apercu])
 
   useEffect(() => {
-    if (!tresorier) return
+    if (!encoderAutrui) return
     supabase.from('profiles').select('id,prenom,nom,email,fiche').neq('role', 'partenaire').eq('actif', true).order('nom')
       .then(({ data }) => setVolontaires(data || []))
-  }, [tresorier])
+  }, [encoderAutrui])
 
   useEffect(() => { preparer() }, [userId, mois, annee])
 
@@ -353,7 +370,7 @@ function EditeurNote({ initiale, tresorier, peutSupprimer, moi, onClose }) {
     const row = res.data
     poserNote(row)
     const fiche = { ...(profilNote?.fiche || {}), iban: normaliserIban(iban) }
-    if (userId === moi.id || tresorier) {
+    if (userId === moi.id || encoderAutrui) {
       await supabase.from('profiles').update({ fiche }).eq('id', userId)
     }
     setMsg({ t: 'Note enregistrée.', ok: true })
@@ -490,7 +507,7 @@ function EditeurNote({ initiale, tresorier, peutSupprimer, moi, onClose }) {
 
       <Card style={{ marginBottom: 14 }}>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(180px,1fr))', gap: '0 16px' }}>
-          {tresorier && initiale.nouveau && !idNote && (
+          {encoderAutrui && initiale.nouveau && !idNote && (
             <Sel
               label="Volontaire"
               value={userId}
@@ -521,8 +538,10 @@ function EditeurNote({ initiale, tresorier, peutSupprimer, moi, onClose }) {
           Pas d’encodage à l’avance. Si une note existe déjà pour ce mois, elle est rouverte (une seule fiche).
           {noteCoord ? ' Coordinateur : validation directe par le N+2 après soumission.' : ' Circuit : N+1 puis N+2.'}
         </div>
-        {tresorier && !initiale.nouveau && (
-          <div style={{ fontSize: 13, color: 'var(--text-muted)' }}>{nomProfil(profilNote)}</div>
+        {(tresorier || encoderAutrui) && userId !== moi.id && (
+          <div style={{ fontSize: 13, color: 'var(--text-muted)', marginTop: 6 }}>
+            Note pour {nomProfil(profilNote)}
+          </div>
         )}
       </Card>
 
