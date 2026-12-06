@@ -16,8 +16,9 @@ import { FormPinSiteProdFiche } from '@/components/PinSiteProd'
 import { ReglageDeuxFacteurs } from '@/components/DeuxFacteurs'
 import {
   anneeCivile, cotisationsNormalisees, estMembreEffectif, upsertCotisation,
-  appartenanceVide, appartenanceNormalisee, appliquerStatutMembre, pillStatutMembre,
-  STATUTS_MEMBRE,
+  appartenanceVide, appartenanceNormalisee, appliquerStatutMembre, appliquerCotisationAg,
+  pillStatutMembre, autorisationsEffectives,
+  STATUTS_SITUATION, DOC_AUTORISATION_PHOTOS, DOC_AUTORISATION_DIFFUSION,
   dotationVide, dotationNormalisee, vetementVide, badgeInstitutionVide,
   TYPES_VETEMENT, lblTypeVetement,
   SERVICES_ADHESION, servicesAdhesionVides, servicesAdhesionNormalises,
@@ -65,8 +66,12 @@ function ficheDepuisProfil(dataFiche) {
     adresse: adresseLigne(adresse_detail) || src.adresse || '',
     services: servicesAdhesionNormalises(src.services),
     administrateur: !!src.administrateur,
-    autorisation_photos: !!src.autorisation_photos,
-    autorisation_diffusion_interne: !!src.autorisation_diffusion_interne,
+    ...autorisationsEffectives({
+      ...src,
+      autorisation_photos: !!src.autorisation_photos,
+      autorisation_diffusion_interne: !!src.autorisation_diffusion_interne,
+      documents: Array.isArray(src.documents) ? src.documents : [],
+    }),
     notif_prefs: prefsDepuisFiche(src),
   }
 }
@@ -272,8 +277,7 @@ export default function FicheVolontaire({ userId, onBack }) {
       appartenance: appartenanceNormalisee(f.appartenance, f.cotisations),
       dotation: dotationNormalisee(f.dotation),
       administrateur: !!f.administrateur,
-      autorisation_photos: !!f.autorisation_photos,
-      autorisation_diffusion_interne: !!f.autorisation_diffusion_interne,
+      ...autorisationsEffectives(f),
     }
     const patch = { prenom:prof.prenom, nom:prof.nom, fiche }
     // Aligne le rôle de compte sur le type médical / non médical (coordinateurs inclus).
@@ -598,6 +602,9 @@ export default function FicheVolontaire({ userId, onBack }) {
           peutEcrire={gestionQualif}
           annee={anneeCotis}
           membreEffectif={membreEffectif}
+          uid={uid}
+          onFiche={nf => setF(nf)}
+          onMsg={setMsg}
         />
       )}
 
@@ -918,7 +925,8 @@ export default function FicheVolontaire({ userId, onBack }) {
   )
 }
 
-function AdhesionRh({ f, set, peutEcrire, annee, membreEffectif }) {
+function AdhesionRh({ f, set, peutEcrire, annee, membreEffectif, uid, onFiche, onMsg }) {
+  const [mailBusy, setMailBusy] = useState(false)
   const cotisations = cotisationsNormalisees(f.cotisations)
   const courante = cotisations.find(c => c.annee === annee) || {
     annee, en_ordre: false, date_paiement: '', montant: '', notes: '',
@@ -928,22 +936,40 @@ function AdhesionRh({ f, set, peutEcrire, annee, membreEffectif }) {
   const anneesListe = [...new Set([annee, annee - 1, annee - 2, ...cotisations.map(c => c.annee)])]
     .filter((y, i, a) => a.indexOf(y) === i)
     .sort((a, b) => b - a)
-  const actifAnnee = appartenance.statut === 'effectif' || appartenance.statut === 'benevole'
   const besoinJustif = appartenance.statut === 'suspendu' || appartenance.statut === 'exclu'
+  const situationSel = appartenance.statut === 'effectif' ? '' : (appartenance.statut || '')
+  const auth = autorisationsEffectives(f)
+  const docs = Array.isArray(f.documents) ? f.documents : []
 
   function majFiche(patch) {
-    // Plusieurs clés d’un coup (appartenance + cotisations) pour éviter l’écrasement.
     Object.entries(patch).forEach(([k, v]) => set(k, v))
   }
 
   function majCotis(patch) {
-    set('cotisations', upsertCotisation(f.cotisations, { ...courante, ...patch, annee }))
+    const next = appliquerCotisationAg(f, { ...courante, ...patch, annee, en_ordre: courante.en_ordre })
+    majFiche({ appartenance: next.appartenance, cotisations: next.cotisations })
   }
 
-  function majStatut(patch) {
+  function majSituation(patch) {
     if (!peutEcrire) return
     const next = appliquerStatutMembre(f, { ...appartenance, annee, ...patch })
     majFiche({ appartenance: next.appartenance, cotisations: next.cotisations })
+  }
+
+  async function envoyerRenouvellementTest() {
+    if (!peutEcrire || mailBusy) return
+    setMailBusy(true)
+    try {
+      const { envoyerRenouvellementAdhesion } = await import('@/lib/envoyerInvitation')
+      const r = await envoyerRenouvellementAdhesion({ userId: uid, annee, force: true })
+      if (r.ok) onMsg?.({ t: 'Mail de renouvellement envoyé.', ok: true })
+      else onMsg?.({ t: r.error || 'Envoi impossible.', ok: false })
+      setTimeout(() => onMsg?.(null), 3500)
+    } catch (e) {
+      onMsg?.({ t: e.message || 'Envoi impossible.', ok: false })
+    } finally {
+      setMailBusy(false)
+    }
   }
 
   return (
@@ -989,92 +1015,30 @@ function AdhesionRh({ f, set, peutEcrire, annee, membreEffectif }) {
       </Card>
 
       <Card style={{ marginBottom: 0 }}>
-        <Sec>Statut cotisation / appartenance</Sec>
+        <Sec>Cotisation — membre effectif AG {annee}</Sec>
         <p style={{ margin: '0 0 12px', fontSize: 13, color: 'var(--text-muted)', lineHeight: 1.45 }}>
-          Effectif ou bénévole pour l’année civile, membre inactif, suspendu (justification + dates)
-          ou exclu (justification + date).
-        </p>
-        <Sel
-          label="Statut"
-          value={appartenance.statut || ''}
-          set={v => majStatut({
-            statut: v,
-            annee: (v === 'effectif' || v === 'benevole') ? annee : appartenance.annee,
-            justification: (v === 'suspendu' || v === 'exclu') ? appartenance.justification : '',
-            date_debut: (v === 'suspendu' || v === 'exclu') ? appartenance.date_debut : '',
-            date_fin: v === 'suspendu' ? appartenance.date_fin : '',
-          })}
-          options={[{ v: '', l: '— À définir —' }, ...STATUTS_MEMBRE.map(s => ({ v: s.v, l: s.l }))]}
-          disabled={!peutEcrire}
-        />
-        {actifAnnee && (
-          <p style={{ margin: '8px 0 0', fontSize: 13, color: '#3B6D11', fontWeight: 650 }}>
-            {appartenance.statut === 'effectif'
-              ? `Membre effectif ${annee}${membreEffectif ? '' : ''}.`
-              : `Bénévole de l’année ${annee}.`}
-          </p>
-        )}
-        {appartenance.statut === 'inactif' && (
-          <p style={{ margin: '8px 0 0', fontSize: 13, color: 'var(--text-muted)' }}>
-            Membre inactif — hors activité pour l’association.
-          </p>
-        )}
-        {besoinJustif && (
-          <div style={{ marginTop: 10, display: 'flex', flexDirection: 'column', gap: 8 }}>
-            <F
-              label="Justification"
-              value={appartenance.justification || ''}
-              set={v => majStatut({ justification: v })}
-              disabled={!peutEcrire}
-              placeholder={appartenance.statut === 'exclu' ? 'Motif d’exclusion…' : 'Motif de suspension…'}
-            />
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(180px,1fr))', gap: '0 16px' }}>
-              <F
-                label={appartenance.statut === 'exclu' ? 'Date d’exclusion' : 'Début de suspension'}
-                type="date"
-                value={appartenance.date_debut || ''}
-                set={v => majStatut({ date_debut: v })}
-                disabled={!peutEcrire}
-              />
-              {appartenance.statut === 'suspendu' && (
-                <F
-                  label="Fin de suspension"
-                  type="date"
-                  value={appartenance.date_fin || ''}
-                  set={v => majStatut({ date_fin: v })}
-                  disabled={!peutEcrire}
-                />
-              )}
-            </div>
-          </div>
-        )}
-        {!peutEcrire && (
-          <p style={{ fontSize: 12.5, color: 'var(--text-muted)', margin: '10px 0 0' }}>
-            Consultation seule — la RH encode le statut.
-          </p>
-        )}
-      </Card>
-
-      <Card style={{ marginBottom: 0 }}>
-        <Sec>Cotisation — année civile {annee}</Sec>
-        <p style={{ margin: '0 0 12px', fontSize: 13, color: 'var(--text-muted)', lineHeight: 1.45 }}>
-          Paiement de la cotisation (historique). Passer en <strong>membre effectif</strong> coche automatiquement « en ordre » pour {annee}.
+          La cotisation annuelle confère le statut de <strong>membre effectif de l’assemblée générale</strong>.
+          Le 1<sup>er</sup> décembre, un mail de renouvellement part automatiquement à tous ceux
+          en ordre pour l’année en cours (adhésion {annee + 1}).
         </p>
         <Toggle
-          label={`En ordre de cotisation ${annee}`}
-          on={!!courante.en_ordre}
+          label={`En ordre de cotisation ${annee} (membre effectif AG)`}
+          on={!!courante.en_ordre && appartenance.statut !== 'suspendu' && appartenance.statut !== 'exclu'}
           onClick={() => {
             if (!peutEcrire) return
-            const next = !courante.en_ordre
-            const cotis = upsertCotisation(f.cotisations, { ...courante, en_ordre: next, annee })
-            if (next && appartenance.statut !== 'effectif') {
-              const applied = appliquerStatutMembre({ ...f, cotisations: cotis }, { statut: 'effectif', annee })
-              majFiche({ appartenance: applied.appartenance, cotisations: applied.cotisations })
-            } else {
-              set('cotisations', cotis)
-            }
+            const next = appliquerCotisationAg(f, {
+              ...courante,
+              annee,
+              en_ordre: !courante.en_ordre,
+            })
+            majFiche({ appartenance: next.appartenance, cotisations: next.cotisations })
           }}
         />
+        {membreEffectif && (
+          <p style={{ margin: '8px 0 0', fontSize: 13, color: '#3B6D11', fontWeight: 650 }}>
+            Membre effectif de l’assemblée générale — {annee}.
+          </p>
+        )}
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(180px,1fr))', gap: '0 16px', marginTop: 10 }}>
           <F
             label="Date de paiement"
@@ -1098,7 +1062,7 @@ function AdhesionRh({ f, set, peutEcrire, annee, membreEffectif }) {
             placeholder="Référence, mode de paiement…"
           />
         </div>
-        {anneesListe.length > 1 && (
+        {anneesListe.length > 0 && (
           <div style={{ marginTop: 14 }}>
             <div style={{ fontSize: 12.5, fontWeight: 650, color: 'var(--text-muted)', marginBottom: 6 }}>Historique</div>
             <ul style={{ listStyle: 'none', margin: 0, padding: 0 }}>
@@ -1124,13 +1088,26 @@ function AdhesionRh({ f, set, peutEcrire, annee, membreEffectif }) {
                   <Btn
                     key={y}
                     kind="soft"
-                    onClick={() => set('cotisations', upsertCotisation(f.cotisations, { annee: y, en_ordre: true, date_paiement: `${y}-01-01` }))}
+                    onClick={() => {
+                      const next = appliquerCotisationAg(f, {
+                        annee: y, en_ordre: true, date_paiement: `${y}-01-01`,
+                      })
+                      // Historique d’une autre année : ne pas écraser le statut de l’année en cours.
+                      set('cotisations', next.cotisations)
+                    }}
                   >
                     Marquer {y} en ordre
                   </Btn>
                 ))}
               </div>
             )}
+          </div>
+        )}
+        {peutEcrire && courante.en_ordre && (
+          <div style={{ marginTop: 12 }}>
+            <Btn kind="soft" onClick={envoyerRenouvellementTest} disabled={mailBusy}>
+              {mailBusy ? 'Envoi…' : 'Envoyer le mail de renouvellement (test)'}
+            </Btn>
           </div>
         )}
         {!peutEcrire && (
@@ -1141,17 +1118,107 @@ function AdhesionRh({ f, set, peutEcrire, annee, membreEffectif }) {
       </Card>
 
       <Card style={{ marginBottom: 0 }}>
+        <Sec>Situation du membre</Sec>
+        <p style={{ margin: '0 0 12px', fontSize: 13, color: 'var(--text-muted)', lineHeight: 1.45 }}>
+          Hors cotisation AG : bénévole de l’année, inactif, suspendu (justification + dates)
+          ou exclu (justification + date). Le membre effectif AG se pose via la cotisation ci-dessus.
+        </p>
+        {appartenance.statut === 'effectif' && (
+          <p style={{ margin: '0 0 10px', fontSize: 13, color: '#3B6D11', fontWeight: 650 }}>
+            Actuellement membre effectif AG {annee} (cotisation en ordre).
+          </p>
+        )}
+        <Sel
+          label="Situation"
+          value={situationSel}
+          set={v => majSituation({
+            statut: v,
+            annee: v === 'benevole' ? annee : appartenance.annee,
+            justification: (v === 'suspendu' || v === 'exclu') ? appartenance.justification : '',
+            date_debut: (v === 'suspendu' || v === 'exclu') ? appartenance.date_debut : '',
+            date_fin: v === 'suspendu' ? appartenance.date_fin : '',
+          })}
+          options={[{ v: '', l: appartenance.statut === 'effectif' ? '— Effectif AG (cotisation) —' : '— À définir —' }, ...STATUTS_SITUATION.map(s => ({ v: s.v, l: s.l }))]}
+          disabled={!peutEcrire}
+        />
+        {appartenance.statut === 'benevole' && (
+          <p style={{ margin: '8px 0 0', fontSize: 13, color: '#3B6D11', fontWeight: 650 }}>
+            Bénévole de l’année {annee} (sans cotisation AG).
+          </p>
+        )}
+        {appartenance.statut === 'inactif' && (
+          <p style={{ margin: '8px 0 0', fontSize: 13, color: 'var(--text-muted)' }}>
+            Membre inactif — hors activité pour l’association.
+          </p>
+        )}
+        {besoinJustif && (
+          <div style={{ marginTop: 10, display: 'flex', flexDirection: 'column', gap: 8 }}>
+            <F
+              label="Justification"
+              value={appartenance.justification || ''}
+              set={v => majSituation({ justification: v })}
+              disabled={!peutEcrire}
+              placeholder={appartenance.statut === 'exclu' ? 'Motif d’exclusion…' : 'Motif de suspension…'}
+            />
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(180px,1fr))', gap: '0 16px' }}>
+              <F
+                label={appartenance.statut === 'exclu' ? 'Date d’exclusion' : 'Début de suspension'}
+                type="date"
+                value={appartenance.date_debut || ''}
+                set={v => majSituation({ date_debut: v })}
+                disabled={!peutEcrire}
+              />
+              {appartenance.statut === 'suspendu' && (
+                <F
+                  label="Fin de suspension"
+                  type="date"
+                  value={appartenance.date_fin || ''}
+                  set={v => majSituation({ date_fin: v })}
+                  disabled={!peutEcrire}
+                />
+              )}
+            </div>
+          </div>
+        )}
+        {!peutEcrire && (
+          <p style={{ fontSize: 12.5, color: 'var(--text-muted)', margin: '10px 0 0' }}>
+            Consultation seule — la RH encode la situation.
+          </p>
+        )}
+      </Card>
+
+      <Card style={{ marginBottom: 0 }}>
         <Sec>Autorisations</Sec>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-          <Toggle
+        <p style={{ margin: '0 0 12px', fontSize: 13, color: 'var(--text-muted)', lineHeight: 1.45 }}>
+          Une case n’est valide que si le <strong>document signé</strong> est joint.
+          Sans document : rien n’est considéré comme autorisé.
+        </p>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <AutorisationAvecDoc
             label="Autorisation photos"
-            on={!!f.autorisation_photos}
-            onClick={() => peutEcrire && set('autorisation_photos', !f.autorisation_photos)}
+            flagKey="autorisation_photos"
+            docType={DOC_AUTORISATION_PHOTOS}
+            on={auth.autorisation_photos}
+            docs={docs}
+            f={f}
+            uid={uid}
+            peutEcrire={peutEcrire}
+            set={set}
+            onFiche={onFiche}
+            onMsg={onMsg}
           />
-          <Toggle
+          <AutorisationAvecDoc
             label="Autorisation diffusion des coordonnées en interne"
-            on={!!f.autorisation_diffusion_interne}
-            onClick={() => peutEcrire && set('autorisation_diffusion_interne', !f.autorisation_diffusion_interne)}
+            flagKey="autorisation_diffusion_interne"
+            docType={DOC_AUTORISATION_DIFFUSION}
+            on={auth.autorisation_diffusion_interne}
+            docs={docs}
+            f={f}
+            uid={uid}
+            peutEcrire={peutEcrire}
+            set={set}
+            onFiche={onFiche}
+            onMsg={onMsg}
           />
         </div>
         <div style={{ marginTop: 12 }}>
@@ -1164,6 +1231,116 @@ function AdhesionRh({ f, set, peutEcrire, annee, membreEffectif }) {
           />
         </div>
       </Card>
+    </div>
+  )
+}
+
+function AutorisationAvecDoc({
+  label, flagKey, docType, on, docs, f, uid, peutEcrire, set, onFiche, onMsg,
+}) {
+  const [busy, setBusy] = useState(false)
+  const inputRef = useRef(null)
+  const fichiers = docs.filter(d => d.type === docType)
+  const aDoc = fichiers.length > 0
+
+  async function persisterDocs(liste, texte, flag) {
+    const nf = { ...f, documents: liste, [flagKey]: !!flag }
+    onFiche?.(nf)
+    set(flagKey, !!flag)
+    set('documents', liste)
+    const { error } = await supabase.from('profiles').update({ fiche: nf }).eq('id', uid)
+    if (error) { onMsg?.({ t: error.message, ok: false }); return false }
+    if (texte) {
+      onMsg?.({ t: texte, ok: true })
+      setTimeout(() => onMsg?.(null), 2500)
+    }
+    return true
+  }
+
+  async function ouvrir(doc) {
+    const { data, error } = await supabase.storage.from(BUCKET_RH).createSignedUrl(doc.path, 3600)
+    if (error || !data?.signedUrl) { onMsg?.({ t: error?.message || 'Ouverture impossible.', ok: false }); return }
+    window.open(data.signedUrl, '_blank', 'noopener')
+  }
+
+  async function telecharger(file) {
+    if (!file || !peutEcrire) return
+    if (file.size > 15 * 1024 * 1024) { onMsg?.({ t: 'Document trop lourd (max 15 Mo).', ok: false }); return }
+    if (file.type && !MIME_RH.includes(file.type)) { onMsg?.({ t: 'Format accepté : PDF, JPG ou PNG.', ok: false }); return }
+    const id = crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(16).slice(2)}`
+    const ext = (file.name.split('.').pop() || 'bin').toLowerCase().replace(/[^a-z0-9]/g, '') || 'bin'
+    setBusy(true)
+    const up = await supabase.storage.from(BUCKET_RH).upload(`${uid}/${id}.${ext}`, file, {
+      upsert: false,
+      contentType: file.type || undefined,
+    })
+    if (up.error) { setBusy(false); onMsg?.({ t: up.error.message, ok: false }); return }
+    const doc = {
+      id, type: docType, nom: label, path: `${uid}/${id}.${ext}`,
+      mime: file.type || '', taille: file.size, ajoute_le: new Date().toISOString(),
+    }
+    await persisterDocs([...docs, doc], 'Document signé enregistré — autorisation active.', true)
+    setBusy(false)
+  }
+
+  async function retirer(doc) {
+    if (!peutEcrire || !confirm(`Retirer ${doc.nom || 'ce document'} ?`)) return
+    setBusy(true)
+    await supabase.storage.from(BUCKET_RH).remove([doc.path])
+    const reste = docs.filter(d => d.id !== doc.id)
+    const encore = reste.some(d => d.type === docType)
+    await persisterDocs(reste, encore ? 'Document retiré.' : 'Document retiré — autorisation annulée.', encore)
+    setBusy(false)
+  }
+
+  function basculer() {
+    if (!peutEcrire || busy) return
+    if (on) {
+      set(flagKey, false)
+      return
+    }
+    if (aDoc) {
+      set(flagKey, true)
+      return
+    }
+    inputRef.current?.click()
+  }
+
+  return (
+    <div style={{ borderTop: '1px solid var(--border)', paddingTop: 10 }}>
+      <Toggle label={label} on={on} onClick={basculer} />
+      {!on && !aDoc && (
+        <p style={{ margin: '6px 0 0', fontSize: 12.5, color: 'var(--text-muted)' }}>
+          Aucun document signé — l’autorisation n’est pas active.
+        </p>
+      )}
+      {aDoc && (
+        <div style={{ marginTop: 8, display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+          {fichiers.map(d => (
+            <div key={d.id} style={{ border: '1px solid var(--border)', borderRadius: 10, padding: '8px 10px', background: 'var(--bg-alt)', maxWidth: 220 }}>
+              <button type="button" onClick={() => ouvrir(d)} style={{ background: 'none', border: 'none', padding: 0, color: 'var(--accent-blue)', fontWeight: 700, fontSize: 13, cursor: 'pointer', textAlign: 'left' }}>
+                {d.nom || 'Document signé'}
+              </button>
+              <div style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 2 }}>Document signé</div>
+              {peutEcrire && (
+                <Btn kind="danger" onClick={() => retirer(d)} disabled={busy} style={{ padding: '4px 10px', marginTop: 6 }}>Retirer</Btn>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+      {peutEcrire && (
+        <label className="ha-stock-photo-btn" style={{ marginTop: 8, display: 'inline-flex' }}>
+          {busy ? 'Envoi…' : (aDoc ? 'Remplacer le document signé' : 'Joindre le document signé')}
+          <input
+            ref={inputRef}
+            type="file"
+            accept="image/jpeg,image/png,image/webp,image/heic,application/pdf,.pdf"
+            disabled={busy}
+            onChange={e => { const file = e.target.files?.[0]; e.target.value = ''; if (file) telecharger(file) }}
+          />
+        </label>
+      )}
     </div>
   )
 }
@@ -1315,7 +1492,8 @@ const DOCS_RH = [
   { v: 'convention_benevolat', l: 'Convention bénévolat' },
   { v: 'carte_identite', l: 'Carte d’identité' },
   { v: 'casier_judiciaire', l: 'Casier judiciaire' },
-  { v: 'autorisation_photos', l: 'Autorisation photos' },
+  { v: DOC_AUTORISATION_PHOTOS, l: 'Autorisation photos' },
+  { v: DOC_AUTORISATION_DIFFUSION, l: 'Autorisation diffusion interne' },
   { v: 'permis', l: 'Permis de conduire' },
   { v: 'visa_atnup', l: 'Visa ATNUP' },
   { v: 'visa_infirmier', l: 'Visa infirmier' },
@@ -1353,7 +1531,28 @@ function DocumentsRh({ uid, fiche, peutEcrire, onFiche, onMsg }) {
     })
     if (up.error) { setBusy(false); onMsg({ t: up.error.message, ok: false }); return }
     const doc = { id, type, nom, path: `${uid}/${id}.${ext}`, mime: file.type || '', taille: file.size, ajoute_le: new Date().toISOString() }
-    const ok = await persister([...docs, doc], 'Document enregistré.')
+    const liste = [...docs, doc]
+    let texte = 'Document enregistré.'
+    let nfExtra = {}
+    if (type === DOC_AUTORISATION_PHOTOS) {
+      nfExtra = { autorisation_photos: true }
+      texte = 'Document signé enregistré — autorisation photos active.'
+    } else if (type === DOC_AUTORISATION_DIFFUSION) {
+      nfExtra = { autorisation_diffusion_interne: true }
+      texte = 'Document signé enregistré — autorisation diffusion active.'
+    }
+    if (Object.keys(nfExtra).length) {
+      const nf = { ...fiche, documents: liste, ...nfExtra }
+      onFiche(nf)
+      const { error } = await supabase.from('profiles').update({ fiche: nf }).eq('id', uid)
+      setBusy(false)
+      if (error) { onMsg({ t: error.message, ok: false }); return }
+      onMsg({ t: texte, ok: true })
+      setTimeout(() => onMsg(null), 2500)
+      if (type === 'autre') setNomAutre('')
+      return
+    }
+    const ok = await persister(liste, texte)
     setBusy(false)
     if (ok && type === 'autre') setNomAutre('')
   }
