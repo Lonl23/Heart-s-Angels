@@ -396,6 +396,41 @@ export function lblRoleAsbl(v) {
   return ROLES_ASBL.find(r => r.v === k)?.l || k
 }
 
+/** Formes féminines des titres ASBL (civilité Madame). */
+const ROLES_ASBL_FEMININ = {
+  president: 'Présidente',
+  vice_president: 'Vice-présidente',
+  tresorier: 'Trésorière',
+  tresorier_adjoint: 'Trésorière adjointe',
+  resp_logistique: 'Responsable logistique',
+  resp_logistique_adjoint: 'Adjointe logistique',
+  coord_transport: 'Coordinatrice transport',
+  coord_transport_adjoint: 'Adjointe coordinatrice transport',
+  coord_medical: 'Coordinatrice médicale',
+  coord_medical_adjoint: 'Adjointe coordinatrice médicale',
+  coordinateur_medical: 'Coordinatrice médicale',
+  recolteur_souhait: 'Récolteuse de souhait',
+  coord_benevoles: 'Coordinatrice bénévoles',
+  coord_benevoles_adjoint: 'Adjointe coordinatrice bénévoles',
+  relations_publiques: 'Relations publiques',
+  relations_publiques_adjoint: 'Adjointe relations publiques',
+  photographe: 'Photographe',
+  resp_informatique: 'Coordinatrice informatique',
+  resp_informatique_adjoint: 'Coordinatrice informatique adjointe',
+  resp_dps: 'Responsable DPS',
+  resp_dps_adjoint: 'Adjointe responsable DPS',
+  administrateur_asbl: "Administratrice de l'ASBL",
+}
+
+/** Titre ASBL selon la civilité de la fiche (`madame` → forme féminine). */
+export function lblRoleAsblSelonCivilite(role, civilite) {
+  const k = canonRoleAsbl(role)
+  if (String(civilite || '').toLowerCase() === 'madame' && ROLES_ASBL_FEMININ[k]) {
+    return ROLES_ASBL_FEMININ[k]
+  }
+  return lblRoleAsbl(k)
+}
+
 export function rangsDeLequipe(equipe) {
   const seen = new Set()
   const out = []
