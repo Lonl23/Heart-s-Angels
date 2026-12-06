@@ -1,4 +1,4 @@
-import { canonRoleAsbl, lblRoleAsbl } from '@/modules/fiche/ficheSchema'
+import { canonRoleAsbl, lblRoleAsblSelonCivilite } from '@/modules/fiche/ficheSchema'
 
 const ORDRE_LIBELLES = [
   'administrateur_asbl',
@@ -21,6 +21,7 @@ const ORDRE_LIBELLES = [
   'resp_informatique_adjoint',
 ]
 
+/** Libellés organigramme (masculins) — la féminisation passe par lblRoleAsblSelonCivilite. */
 const LIBELLES = {
   administrateur_asbl: 'Administrateur',
   vice_president: 'Vice-président',
@@ -37,17 +38,41 @@ const LIBELLES = {
   resp_informatique_adjoint: 'Coordinateur informatique adjoint',
 }
 
+const LIBELLES_FEMININ = {
+  administrateur_asbl: 'Administratrice',
+  vice_president: 'Vice-présidente',
+  resp_logistique: 'Coordinatrice logistique',
+  resp_logistique_adjoint: 'Coordinatrice logistique adjointe',
+  coord_transport: 'Coordinatrice transports',
+  coord_transport_adjoint: 'Coordinatrice transports adjointe',
+  coord_medical: 'Coordinatrice médicale',
+  coord_medical_adjoint: 'Coordinatrice médicale adjointe',
+  coord_benevoles: 'Coordinatrice des bénévoles',
+  coord_benevoles_adjoint: 'Adjointe coordinatrice des bénévoles',
+  tresorier: 'Trésorière',
+  tresorier_adjoint: 'Adjointe comptabilité',
+  recolteur_souhait: 'Récolteuse de souhaits',
+  resp_informatique: 'Coordinatrice informatique',
+  resp_informatique_adjoint: 'Coordinatrice informatique adjointe',
+  president: 'Présidente',
+}
+
 export function rolesDe(personne) {
   return [...new Set((personne?.fiche?.roles_asbl || []).map(canonRoleAsbl).filter(r => r && r !== 'simple_volontaire'))]
 }
 
-function libelles(roles) {
+function libelles(roles, civilite) {
+  const femme = String(civilite || '').toLowerCase() === 'madame'
   const restants = new Set(roles)
   const ordre = [
     ...ORDRE_LIBELLES.filter(r => restants.has(r)),
     ...roles.filter(r => !ORDRE_LIBELLES.includes(r)),
   ]
-  return ordre.map(r => LIBELLES[r] || lblRoleAsbl(r))
+  return ordre.map(r => {
+    if (femme && LIBELLES_FEMININ[r]) return LIBELLES_FEMININ[r]
+    if (femme) return lblRoleAsblSelonCivilite(r, 'madame')
+    return LIBELLES[r] || lblRoleAsblSelonCivilite(r, civilite)
+  })
 }
 
 function texte(v) {
@@ -60,15 +85,17 @@ export function nomPersonne(p) {
 
 export function vuePersonne(p) {
   const roles = rolesDe(p)
+  const civilite = p.fiche?.civilite || ''
   return {
     id: p.id,
     prenom: p.prenom || '',
     nom: p.nom || '',
+    civilite,
     photo: p.fiche?.photo_url || '',
     email: texte(p.email),
     telephone: texte(p.fiche?.telephone) || texte(p.telephone),
     actif: p.actif !== false,
-    labels: libelles(roles),
+    labels: libelles(roles, civilite),
     aUnRole: roles.length > 0,
   }
 }

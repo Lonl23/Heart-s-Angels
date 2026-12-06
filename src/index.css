@@ -175,8 +175,13 @@ input:focus, select:focus, textarea:focus {
 .ha-org-scroll {
   width: 100%;
   overflow-x: auto;
-  padding: 8px 4px 28px;
+  padding: 12px 8px 36px;
   -webkit-overflow-scrolling: touch;
+  --org-line: #0E4A5A;
+  --org-stem: 36px;
+}
+[data-theme="dark"] .ha-org-scroll {
+  --org-line: #4BC6DE;
 }
 .ha-org, .ha-org ul {
   display: flex;
@@ -188,7 +193,7 @@ input:focus, select:focus, textarea:focus {
 .ha-org { width: max-content; min-width: 100%; }
 .ha-org ul {
   position: relative;
-  padding-top: 28px;
+  padding-top: var(--org-stem);
 }
 .ha-org li {
   display: flex;
@@ -196,9 +201,11 @@ input:focus, select:focus, textarea:focus {
   align-items: center;
   position: relative;
   list-style: none;
-  padding: 28px 12px 0;
+  padding: var(--org-stem) 14px 0;
 }
 .ha-org > li { padding-top: 0; }
+
+/* Bras horizontaux + montants vers la carte */
 .ha-org li::before,
 .ha-org li::after {
   content: '';
@@ -206,39 +213,60 @@ input:focus, select:focus, textarea:focus {
   top: 0;
   right: 50%;
   width: 50%;
-  height: 28px;
-  border-top: 1px solid var(--border);
+  height: var(--org-stem);
+  border-top: 2px solid var(--org-line);
 }
 .ha-org li::after {
   right: auto;
   left: 50%;
-  border-left: 1px solid var(--border);
+  border-left: 2px solid var(--org-line);
 }
 .ha-org > li::before,
-.ha-org > li::after,
-.ha-org li:only-child::before,
+.ha-org > li::after { display: none; }
+
+/* Premier / dernier : couper le bras extérieur, garder le montant */
+.ha-org li:first-child::before { border-top: 0 none; }
+.ha-org li:last-child::after { border-top: 0 none; border-left: 0 none; }
+.ha-org li:last-child::before {
+  border-right: 2px solid var(--org-line);
+  border-radius: 0 2px 0 0;
+}
+.ha-org li:first-child::after {
+  border-radius: 2px 0 0 0;
+}
+
+/* Enfant unique : une seule verticale parent → carte (pas de T) */
+.ha-org li:only-child::before {
+  right: auto;
+  left: 50%;
+  width: 0;
+  height: var(--org-stem);
+  border: 0 none;
+  border-left: 2px solid var(--org-line);
+}
 .ha-org li:only-child::after { display: none; }
-.ha-org li:only-child { padding-top: 0; }
-.ha-org li:first-child::before,
-.ha-org li:last-child::after { border: 0 none; }
-.ha-org li:last-child::before { border-right: 1px solid var(--border); }
+
+/* Tige sous le parent vers le palier des enfants */
 .ha-org ul::before {
   content: '';
   position: absolute;
   top: 0;
   left: 50%;
   width: 0;
-  height: 28px;
-  border-left: 1px solid var(--border);
+  height: var(--org-stem);
+  border-left: 2px solid var(--org-line);
+  transform: translateX(-1px);
 }
-.ha-org-cartes { display: flex; gap: 12px; position: relative; z-index: 1; }
+.ha-org-cartes { display: flex; gap: 14px; position: relative; z-index: 1; }
 .ha-org-carte {
-  width: 176px;
+  width: 180px;
   background: var(--card);
-  border: 1px solid var(--border);
-  padding: 8px 8px 12px;
+  border: 1.5px solid color-mix(in srgb, var(--org-line) 28%, var(--border));
+  border-radius: 10px;
+  padding: 10px 10px 12px;
   text-align: center;
   box-sizing: border-box;
+  box-shadow: 0 1px 0 color-mix(in srgb, var(--org-line) 8%, transparent);
 }
 .ha-org-photo {
   width: 100%;
@@ -248,17 +276,28 @@ input:focus, select:focus, textarea:focus {
   margin-bottom: 8px;
   display: grid;
   place-items: center;
+  border-radius: 8px;
 }
 .ha-org-photo img { width: 100%; height: 100%; object-fit: cover; object-position: center 15%; }
 .ha-org-initiales { font-weight: 700; color: var(--text-muted); font-size: 22px; }
-.ha-org-nom { font-weight: 700; font-size: 14.5px; color: var(--text); line-height: 1.25; }
-.ha-org-role { font-size: 12.5px; color: var(--text-muted); line-height: 1.3; margin-top: 2px; }
-.ha-org-niveaux { margin-top: 6px; }
-.ha-org-niveau { font-size: 11.5px; color: var(--text-2); line-height: 1.3; margin-top: 2px; }
+.ha-org-nom { font-weight: 700; font-size: 14.5px; color: var(--heading); line-height: 1.25; }
+.ha-org-role { font-size: 12.5px; color: var(--text-2); line-height: 1.3; margin-top: 2px; }
+.ha-org-niveaux { margin-top: 8px; display: flex; justify-content: center; }
+.ha-org-niveau {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: #fff;
+  background: var(--org-line);
+  line-height: 1;
+  padding: 4px 8px;
+  border-radius: 999px;
+}
 .ha-org-contacts {
   margin-top: 8px;
   padding-top: 6px;
-  border-top: 1px solid var(--border);
+  border-top: 1px solid color-mix(in srgb, var(--org-line) 18%, var(--border));
   display: flex;
   flex-direction: column;
   align-items: center;
