@@ -24,6 +24,7 @@ import {
   taillesVides, taillesNormalisees,
   SERVICES_ADHESION, servicesAdhesionVides, servicesAdhesionNormalises,
   adresseDetailVide, adresseDetailNormalisee, adresseLigne,
+  formatRegistreNational,
 } from './adhesionFiche'
 import {
   chargerCommandesVetements,
@@ -80,6 +81,7 @@ function ficheDepuisProfil(dataFiche) {
     dotation: dotationNormalisee(src.dotation),
     adresse_detail,
     adresse: adresseLigne(adresse_detail) || src.adresse || '',
+    registre_national: formatRegistreNational(src.registre_national || ''),
     services: servicesAdhesionNormalises(src.services),
     administrateur: !!src.administrateur,
     ...autorisationsEffectives({
@@ -304,6 +306,12 @@ export default function FicheVolontaire({ userId, onBack }) {
       ...autorisationsEffectives(f),
     }
     const patch = { prenom:prof.prenom, nom:prof.nom, fiche }
+    // Si pas d’e-mail de connexion, reprendre l’e-mail perso.
+    const emailConnexion = (prof.email || '').trim()
+    const emailPerso = (fiche.email_perso || '').trim().toLowerCase()
+    if (!emailConnexion && emailPerso) {
+      patch.email = emailPerso
+    }
     // Aligne le rôle de compte sur le type médical / non médical (coordinateurs inclus).
     let roleSauve = prof.role
     if (
@@ -550,7 +558,12 @@ export default function FicheVolontaire({ userId, onBack }) {
           <F label="Nom" value={prof.nom||''} set={v=>setProf(p=>({...p,nom:v}))} required />
           <F label="Date de naissance" type="date" value={f.date_naissance} set={v=>set('date_naissance',v)} />
           <F label="Lieu de naissance" value={f.lieu_naissance || ''} set={v=>set('lieu_naissance', v)} />
-          <F label="Registre national" value={f.registre_national || ''} set={v=>set('registre_national', v)} placeholder="XX.XX.XX-XXX.XX" />
+          <F
+            label="Registre national"
+            value={formatRegistreNational(f.registre_national || '')}
+            set={v => set('registre_national', formatRegistreNational(v))}
+            placeholder="XX.XX.XX-XXX.XX"
+          />
         </div>
       </Card>
       <Card className="ha-fiche-carte" style={{ marginBottom:0 }}>

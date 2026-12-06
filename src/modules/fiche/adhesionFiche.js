@@ -43,6 +43,28 @@ export function adresseLigne(detail) {
   return [d.rue, ville, d.pays].filter(Boolean).join(', ')
 }
 
+/** Chiffres seuls du registre national belge (max 11). */
+export function digitsRegistreNational(v) {
+  return String(v || '').replace(/\D/g, '').slice(0, 11)
+}
+
+/** Affiche YY.MM.DD-XXX.CC (ex. 98.11.23-389.86). */
+export function formatRegistreNational(v) {
+  const d = digitsRegistreNational(v)
+  if (!d) return ''
+  const p1 = d.slice(0, 2)
+  const p2 = d.slice(2, 4)
+  const p3 = d.slice(4, 6)
+  const p4 = d.slice(6, 9)
+  const p5 = d.slice(9, 11)
+  let out = p1
+  if (p2) out += `.${p2}`
+  if (p3) out += `.${p3}`
+  if (p4) out += `-${p4}`
+  if (p5) out += `.${p5}`
+  return out
+}
+
 export const TYPES_VETEMENT = [
   { v: 'polo', l: 'Polo' },
   { v: 'tshirt', l: 'T-shirt' },
