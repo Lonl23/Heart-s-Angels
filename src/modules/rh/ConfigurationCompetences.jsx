@@ -285,7 +285,7 @@ export function CompetencesEditor() {
 
 export default function ConfigurationCompetences() {
   return (
-    <Page title="Configuration compétences">
+    <Page title="Configuration compétences" subtitle="Gestion RH — catégories et compétences de la fiche volontaire">
       <CompetencesEditor />
     </Page>
   )

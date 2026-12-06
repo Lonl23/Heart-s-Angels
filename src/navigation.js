@@ -19,6 +19,7 @@ export const DEPARTEMENTS = [
       { key: 'annuaire', to: '/app/annuaire', label: 'Annuaire', icon: '📇', desc: 'Bénéficiaires, contacts rattachés, institutions' },
       { key: 'organigramme', to: '/app/rh/organigramme', label: 'Organigramme', icon: '🌳', desc: 'N+1, téléphone et e-mail des responsables' },
       { key: 'commandes_vetements', to: '/app/rh/commandes-vetements', label: 'Commandes vêtements', icon: '👕', desc: 'Tailles, commandes payantes et remises' },
+      { key: 'config_competences', to: '/app/rh/competences', label: 'Configuration compétences', icon: '🪪', desc: 'Catégories et compétences (ATNUP, AMU, Infirmiers, Secouriste) + n° visa/badge' },
       { key: 'evenements', to: '/app/evenements', label: 'Événements internes', icon: '📣', desc: 'Vignettes ASBL : page d’inscription dans l’app' },
       { key: 'ouvertures', to: '/app/ouvertures', label: 'Inscriptions ouvertes', icon: '🔗', desc: 'Liens Facebook / soirées d’info → liste puis accès app' },
       { key: 'actualites', to: '/app/actualites', label: 'Actualités', icon: '📰', desc: 'Les nouvelles de l’ASBL' },
@@ -57,8 +58,7 @@ export const DEPARTEMENTS = [
       { key: 'admin', to: '/app/admin', label: 'Administration', icon: '🔐', desc: 'Partenaires et accès' },
       { key: 'acces_blocages', to: '/app/acces-blocages', label: 'Blocages d’accès', icon: '🚫', desc: 'Bloquer un compte ou un appareil' },
       { key: 'organigramme_edition', to: '/app/it/organigramme', label: 'Organigramme', icon: '🌳', desc: 'Choisir les personnes et leur N+1' },
-      { key: 'config_souhaits', to: '/app/it/configuration', label: 'Configuration souhaits', icon: '⚙️', desc: 'Compétences (catégories, ATNUP/AMU…), bases, institutions, matériel, plaques, destinations…' },
-      { key: 'config_competences', to: '/app/it/configuration?tab=competences', label: 'Configuration compétences', icon: '🪪', desc: 'Catégories et compétences (ATNUP, AMU, Infirmiers, Secouriste) + n° visa/badge' },
+      { key: 'config_souhaits', to: '/app/it/configuration', label: 'Configuration souhaits', icon: '⚙️', desc: 'Bases, institutions, matériel, plaques, destinations, allergies, pathologies, antécédents, interfaces O₂' },
       { key: 'actualites_edition', to: '/app/it/actualites', label: 'Rédaction des actualités', icon: '📰', desc: 'Écrire, dater, publier' },
       { key: 'statistiques', to: '/app/it/statistiques', label: 'Statistiques', icon: '📊', desc: 'Tous les souhaits, graphiques et export Excel' },
       { key: 'modules_menu', to: '/app/it/onglets', label: 'Onglets & mises à jour', icon: '🚧', desc: 'Activer ou couper un onglet pendant une mise à jour' },
@@ -95,8 +95,8 @@ export function moduleAutorise(key, auth) {
     return true
   }
   if (key === 'ma_fiche') return auth.can('staff') && !auth.peutGererFiches()
-  if (key === 'fiches' || key === 'candidatures_volontariat') return auth.peutGererFiches()
-  if (key === 'admin' || key === 'organigramme_edition' || key === 'config_souhaits' || key === 'config_competences' || key === 'statistiques') return auth.peutGererApp()
+  if (key === 'fiches' || key === 'candidatures_volontariat' || key === 'config_competences') return auth.peutGererFiches()
+  if (key === 'admin' || key === 'organigramme_edition' || key === 'config_souhaits' || key === 'statistiques') return auth.peutGererApp()
   if (key === 'acces_blocages') return auth.peutBloquerAcces?.()
   if (key === 'modules_menu' || key === 'connectes') return auth.peutGererHelpdesk?.()
   if (key === 'personnalisation') return auth.peutPersonnaliser()

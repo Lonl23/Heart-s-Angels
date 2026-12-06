@@ -31,8 +31,8 @@ create policy competences_referentiel_select on public.competences_referentiel
 drop policy if exists competences_referentiel_write on public.competences_referentiel;
 create policy competences_referentiel_write on public.competences_referentiel
   for all to authenticated
-  using (public.peut_gerer_app())
-  with check (public.peut_gerer_app());
+  using (public.peut_gerer_fiches() or public.peut_gerer_app())
+  with check (public.peut_gerer_fiches() or public.peut_gerer_app());
 
 grant select on public.competences_referentiel to authenticated;
 grant insert, update, delete on public.competences_referentiel to authenticated;

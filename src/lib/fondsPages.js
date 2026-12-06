@@ -53,6 +53,7 @@ export function pageFondDepuisChemin(path) {
   if (p.startsWith('/app/it/organigramme')) return 'organigramme_edition'
   if (p.startsWith('/app/rh/organigramme')) return 'organigramme'
   if (p.startsWith('/app/rh/commandes-vetements')) return 'commandes_vetements'
+  if (p.startsWith('/app/rh/competences')) return 'config_competences'
   if (p.startsWith('/app/it/configuration')) return 'config_souhaits'
   if (p.startsWith('/app/it/competences')) return 'config_competences'
   if (p.startsWith('/app/it/actualites')) return 'actualites_edition'

@@ -1,12 +1,9 @@
 import { useEffect, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
 import { supabase } from '@/lib/supabase'
 import { Page, Card, Btn, F, TA, Tabs, AddressFields, fmtAdresse, PhoneF } from '@/components/ui'
 import DocsAdresse from '@/modules/souhaits/DocsAdresse'
-import { CompetencesEditor } from '@/modules/it/ConfigurationCompetences'
 
 const ONGLETS = [
-  { v: 'competences', l: 'Compétences' },
   { v: 'bases', l: 'Bases de départ' },
   { v: 'institutions', l: 'Institutions' },
   { v: 'materiel', l: 'Matériel à emporter' },
@@ -30,19 +27,10 @@ function adr(row) {
 }
 
 export default function ConfigurationSouhaits() {
-  const [params, setParams] = useSearchParams()
-  const tabParam = params.get('tab')
-  const tab = ONGLETS.some(o => o.v === tabParam) ? tabParam : 'competences'
-  function setTab(v) {
-    const next = new URLSearchParams(params)
-    if (v && v !== 'competences') next.set('tab', v)
-    else next.delete('tab')
-    setParams(next, { replace: true })
-  }
+  const [tab, setTab] = useState('bases')
   return (
     <Page title="Configuration souhaits">
       <Tabs value={tab} onChange={setTab} items={ONGLETS} />
-      {tab === 'competences' && <CompetencesEditor />}
       {tab === 'bases' && <Bases />}
       {tab === 'institutions' && <Institutions />}
       {tab === 'materiel' && <Libelles table="materiel_emporter" champ="libelle" />}
