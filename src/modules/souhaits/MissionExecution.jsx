@@ -29,7 +29,7 @@ import { stupefiantsMission, nomInfirmierEquipage } from './stupefiantsSchema'
 import { synchroniserProtocoleVersTraitements } from './traitementsMission'
 import { PopupDetresse } from './ProtocoleDetresse'
 import { BandeauMedecin } from './EquipePluri'
-import { fusionMissionDemo, fusionRpcDemo } from './formationSession'
+import { fusionMissionDemo, fusionRpcDemo, fusionMedsDemo } from './formationSession'
 import RappelAsbl from './RappelAsbl'
 import {
   navCibleTerrain, arretsVehicule, arretParKey, peutRetourUrgence,
@@ -119,12 +119,13 @@ export default function MissionExecution({ souhaitId, onBack }) {
       let mission = full?.mission || {}
       let statutPose = full?.statut
       let vstat = vid ? mission?.vecteur_statuts?.[vid] : null
+      let etatFormation = {}
       if (full?.fictif || mission?.demo_cle) {
         const { data: sess } = await supabase.rpc('lire_session_formation', { p_souhait: souhaitId })
-        const etat = sess?.etat && typeof sess.etat === 'object' ? sess.etat : {}
-        mission = fusionMissionDemo(mission, etat, vid, user.id)
-        statutPose = etat.statut || 'pret'
-        vstat = etat.vecteur_statut || null
+        etatFormation = sess?.etat && typeof sess.etat === 'object' ? sess.etat : {}
+        mission = fusionMissionDemo(mission, etatFormation, vid, user.id)
+        statutPose = etatFormation.statut || 'pret'
+        vstat = etatFormation.vecteur_statut || null
       }
       setSh({ ...full, statut: statutPose, mission })
       setM(mission)
@@ -144,7 +145,9 @@ export default function MissionExecution({ souhaitId, onBack }) {
           const { data: pm2 } = await supabase.from('souhait_medicaments').select('*').eq('demande_id', dem[0].id)
           all2 = [...all2, ...(pm2 || [])]
         }
-        setMeds(all2.length ? all2 : all)
+        const baseMeds = all2.length ? all2 : all
+        const jouetteMeds = !!(full?.fictif || mission?.demo_cle)
+        setMeds(jouetteMeds ? fusionMedsDemo(baseMeds, etatFormation) : baseMeds)
       }
       const { data: ap } = await supabase.rpc('coordonnees_appel', { p_souhait: souhaitId })
       setAppel(ap?.ok ? ap : null)
@@ -603,6 +606,22 @@ export default function MissionExecution({ souhaitId, onBack }) {
 
   async function saveMed(med, prises) {
     setMeds(list => list.map(x => x.id === med.id ? { ...x, prises } : x))
+    // Fiche test : prises personnelles en session (sinon elles survivent au « Recommencer »).
+    if (jouette) {
+      const { error, data } = await supabase.rpc('formation_appliquer', {
+        p_souhait: souhaitId,
+        p_op: 'patch',
+        p_a: 'med_prises',
+        p_b: 'merge',
+        p_meta: { [med.id]: prises },
+      })
+      if (error || data?.ok === false) {
+        setErr(error?.message || data?.error || 'Prises non enregistrées.')
+        return
+      }
+      flash()
+      return
+    }
     await supabase.from('souhait_medicaments').update({ prises }).eq('id', med.id)
     flash()
   }

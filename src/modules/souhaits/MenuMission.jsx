@@ -11,7 +11,7 @@ import DossierDar from './DossierDar'
 import MissionExecution from './MissionExecution'
 import DocumentsMission from './DocumentsMission'
 import EnvoiRapportMedical from './EnvoiRapportMedical'
-import { fusionMissionDemo } from './formationSession'
+import { fusionMissionDemo, fusionMedsDemo } from './formationSession'
 
 const ROLES_COORD = ['coord_medical', 'coord_medical_adjoint', 'coordinateur_medical']
 const VOLETS = ['recap', 'medical', 'documents', 'contacts', 'envoyer_rapport', 'statuts']
@@ -42,11 +42,17 @@ export default function MenuMission({ souhaitId, onBack }) {
   useEffect(() => {
     if (onglet !== 'medical' && onglet !== 'envoyer_rapport') return
     let stop = false
-    supabase.from('souhait_medicaments').select('*').eq('souhait_id', souhaitId).then(({ data }) => {
-      if (!stop) setMeds(data || [])
-    })
+    ;(async () => {
+      const { data } = await supabase.from('souhait_medicaments').select('*').eq('souhait_id', souhaitId)
+      if (stop) return
+      const jouetteOnglet = !!(meta?.fictif || meta?.mission?.demo_cle)
+      if (!jouetteOnglet) { setMeds(data || []); return }
+      const { data: sess } = await supabase.rpc('lire_session_formation', { p_souhait: souhaitId })
+      if (stop) return
+      setMeds(fusionMedsDemo(data || [], sess?.etat))
+    })()
     return () => { stop = true }
-  }, [onglet, souhaitId])
+  }, [onglet, souhaitId, meta?.fictif, meta?.mission?.demo_cle])
 
   async function charger() {
     setErr(null)
@@ -65,10 +71,12 @@ export default function MenuMission({ souhaitId, onBack }) {
       .maybeSingle()
     let mission = data.mission || {}
     const jouetteCharge = !!(data.fictif || mission?.demo_cle)
+    let etatFormation = {}
     if (jouetteCharge) {
       const { data: sess } = await supabase.rpc('lire_session_formation', { p_souhait: souhaitId })
-      if (sess?.ok && sess.etat) {
-        mission = fusionMissionDemo(mission, sess.etat, null, user?.id)
+      etatFormation = sess?.etat && typeof sess.etat === 'object' ? sess.etat : {}
+      if (sess?.ok && etatFormation) {
+        mission = fusionMissionDemo(mission, etatFormation, null, user?.id)
       }
     }
     setMeta({
@@ -78,7 +86,7 @@ export default function MenuMission({ souhaitId, onBack }) {
       sur_equipage: !!me,
     })
     const { data: ints } = await supabase.from('souhait_medicaments').select('*').eq('souhait_id', souhaitId)
-    setMeds(ints || [])
+    setMeds(jouetteCharge ? fusionMedsDemo(ints || [], etatFormation) : (ints || []))
   }
 
   if (err) {

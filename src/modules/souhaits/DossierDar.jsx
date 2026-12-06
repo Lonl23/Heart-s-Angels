@@ -320,6 +320,18 @@ export default function DossierDar({
 
   async function sauverPrises(med, prises) {
     onMedsChange?.(list => (list || meds).map(x => x.id === med.id ? { ...x, prises } : x))
+    // Fiche test : prises en session personnelle (effacées au « Recommencer »).
+    if (individuel) {
+      const { error, data } = await supabase.rpc('formation_appliquer', {
+        p_souhait: souhaitId,
+        p_op: 'patch',
+        p_a: 'med_prises',
+        p_b: 'merge',
+        p_meta: { [med.id]: prises },
+      })
+      if (error || data?.ok === false) setErr(error?.message || data?.error || 'Prises non enregistrées.')
+      return
+    }
     const { error } = await supabase.from('souhait_medicaments').update({ prises }).eq('id', med.id)
     if (error) setErr(error.message)
   }
