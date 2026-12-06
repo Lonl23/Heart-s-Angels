@@ -6,7 +6,7 @@ import { Page, Card, Btn, Pill, Modal, Empty, Loading } from '@/components/ui'
 import FicheVolontaire from '@/modules/fiche/FicheVolontaire'
 import { QUALIFS, lblRoleCompte, libelleRoleAsblPropre, libellesRolesAsblPropres, mentionChauffeur, personneEstMedicale, qualsImplicites, rolesAsblSpecifiques } from '@/modules/fiche/ficheSchema'
 import { lignesCompetence, compterCompetences } from '@/modules/fiche/bilanFiche'
-import { anneeCivile, estMembreEffectif } from '@/modules/fiche/adhesionFiche'
+import { anneeCivile, estMembreEffectif, estBenevoleAnnee, appartenanceNormalisee, pillStatutMembre } from '@/modules/fiche/adhesionFiche'
 import { CodeBox, FormInvit, Msg, genCode, BtnCopierLien, BtnEnvoyerInvitation } from '@/modules/admin/inviteUi'
 import { telechargerContactsGoogle } from '@/modules/volontaires/exportContactsGoogle'
 
@@ -348,7 +348,11 @@ function GrillesVolontaires({ membres, onOpenFiche, onConfigurer, onToggle }) {
     if (filtreVal === 'expiree' && alerteValidite(u) !== 'expiree') return false
     if (filtreVal === 'bientot' && alerteValidite(u) !== 'bientot') return false
     if (filtreVal === 'effectif' && !estMembreEffectif(u.fiche)) return false
+    if (filtreVal === 'benevole' && !estBenevoleAnnee(u.fiche)) return false
     if (filtreVal === 'cotisation_manquante' && estMembreEffectif(u.fiche)) return false
+    if (filtreVal === 'inactif' && appartenanceNormalisee(u.fiche?.appartenance, u.fiche?.cotisations).statut !== 'inactif') return false
+    if (filtreVal === 'suspendu' && appartenanceNormalisee(u.fiche?.appartenance, u.fiche?.cotisations).statut !== 'suspendu') return false
+    if (filtreVal === 'exclu' && appartenanceNormalisee(u.fiche?.appartenance, u.fiche?.cotisations).statut !== 'exclu') return false
     if (filtreVal === 'alerte') {
       const a = alerteValidite(u)
       if (a !== 'expiree' && a !== 'bientot' && !compteAConfigurer(u)) return false
@@ -400,7 +404,11 @@ function GrillesVolontaires({ membres, onOpenFiche, onConfigurer, onToggle }) {
             <option value="bientot">Bientôt expirées</option>
             <option value="configurer">Compte à configurer</option>
             <option value="effectif">Membres effectifs {anneeCivile()}</option>
+            <option value="benevole">Bénévoles {anneeCivile()}</option>
             <option value="cotisation_manquante">Cotisation {anneeCivile()} manquante</option>
+            <option value="inactif">Membres inactifs</option>
+            <option value="suspendu">Membres suspendus</option>
+            <option value="exclu">Membres exclus</option>
           </select>
           <div className="ha-cal-vues" role="tablist" aria-label="Affichage des volontaires">
             <button type="button" className={'ha-tab-like' + (vue === 'liste' ? ' is-on' : '')} onClick={() => choisirVue('liste')}>Liste</button>
@@ -441,7 +449,7 @@ function ListeVolontaires({ items, onOpenFiche, onConfigurer, onToggle }) {
               <span>
                 {aConfigurer ? 'Compte à configurer' : (u.email || '—')}
                 {alerte === 'expiree' ? ' · validité expirée' : alerte === 'bientot' ? ' · bientôt expirée' : ''}
-                {estMembreEffectif(u.fiche) ? ` · effectif ${anneeCivile()}` : ` · cotisation ${anneeCivile()} ?`}
+                {` · ${pillStatutMembre(u.fiche).label}`}
               </span>
             </span>
             <span className="ha-vol-ligne-meta">
