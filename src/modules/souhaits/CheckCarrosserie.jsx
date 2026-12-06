@@ -94,6 +94,15 @@ export default function CheckCarrosserie({
         p_souhait: souhaitId || null,
       })
       if (error || data?.ok === false) throw new Error(error?.message || data?.error || 'Enregistrement impossible')
+      const nouveaux = nextMarks.filter(m => m && !m.ancien)
+      if (souhaitId && nouveaux.length > 0) {
+        await supabase.rpc('notifier_carrosserie_degat', {
+          p_souhait: souhaitId,
+          p_moment: moment === 'retour' ? 'retour' : 'depart',
+          p_plaque: plaque || '',
+          p_nb: nouveaux.length,
+        })
+      }
       const snap = {
         schema: schema.id,
         marks: nextMarks,

@@ -358,6 +358,24 @@ function FileInformatique() {
     await charger()
   }
 
+  async function setPriorite(v) {
+    setBusy(true)
+    const { data, error } = await supabase.rpc('helpdesk_set_priorite', { p_id: courant.id, p_priorite: v })
+    setBusy(false)
+    if (error || data?.ok === false) { alert(error?.message || data?.error || 'Priorité impossible.'); return }
+    await charger()
+  }
+
+  async function assignerAMoi() {
+    const uid = (await supabase.auth.getUser())?.data?.user?.id
+    if (!uid) return
+    setBusy(true)
+    const { data, error } = await supabase.rpc('helpdesk_assigner', { p_id: courant.id, p_user: uid })
+    setBusy(false)
+    if (error || data?.ok === false) { alert(error?.message || data?.error || 'Assignation impossible.'); return }
+    await charger()
+  }
+
   async function noter(e, interne) {
     e.preventDefault()
     if (ferme) { alert('Dossier fermé — plus de note possible.'); return }
@@ -390,10 +408,13 @@ function FileInformatique() {
                 <input type="checkbox" checked={coches.includes(t.id)} onChange={() => basculer(t.id)} />
                 <button type="button" onClick={() => setOuvert(t.id)} style={{ background: 'none', border: 'none', padding: 0, textAlign: 'left', cursor: 'pointer', color: 'inherit' }}>
                   <strong>{refTicket(t)} · {t.titre}</strong>
-                  <div style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>{t.auteur_nom || 'Volontaire'} · {quand(t.created_at)}{t.n_lies > 0 ? ` · ${t.n_lies} signalement${t.n_lies > 1 ? 's' : ''} lié${t.n_lies > 1 ? 's' : ''}` : ''}{(t.pieces || []).length ? ` · ${(t.pieces || []).length} capture${(t.pieces || []).length > 1 ? 's' : ''}` : ''}</div>
+                  <div style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>{t.auteur_nom || 'Volontaire'} · {quand(t.created_at)}{t.priorite === 'haute' ? ' · Priorité haute' : ''}{t.assigne_nom ? ` · ${t.assigne_nom}` : ''}{t.n_lies > 0 ? ` · ${t.n_lies} signalement${t.n_lies > 1 ? 's' : ''} lié${t.n_lies > 1 ? 's' : ''}` : ''}{(t.pieces || []).length ? ` · ${(t.pieces || []).length} capture${(t.pieces || []).length > 1 ? 's' : ''}` : ''}</div>
                 </button>
               </label>
-              <Pastille statut={t.statut} />
+              <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                {t.priorite === 'haute' && <span style={{ fontSize: 12, fontWeight: 700, color: '#A32D2D', background: '#FCEBEB', borderRadius: 99, padding: '2px 8px' }}>Haute</span>}
+                <Pastille statut={t.statut} />
+              </div>
             </div>
           ))}
         </div>
@@ -408,11 +429,23 @@ function FileInformatique() {
             {ferme ? (
               <Pastille statut="ferme" />
             ) : (
-              <select value={courant.statut === 'ferme' ? 'resolu' : courant.statut} onChange={e => statut(e.target.value)} disabled={busy}>
-                {STATUTS_IT.map(v => <option key={v} value={v}>{STATUTS[v].l}</option>)}
-              </select>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+                <select value={courant.priorite === 'haute' ? 'haute' : 'normale'} onChange={e => setPriorite(e.target.value)} disabled={busy}>
+                  <option value="normale">Priorité normale</option>
+                  <option value="haute">Priorité haute</option>
+                </select>
+                <select value={courant.statut === 'ferme' ? 'resolu' : courant.statut} onChange={e => statut(e.target.value)} disabled={busy}>
+                  {STATUTS_IT.map(v => <option key={v} value={v}>{STATUTS[v].l}</option>)}
+                </select>
+                <Btn kind="soft" onClick={assignerAMoi} disabled={busy}>M’assigner</Btn>
+              </div>
             )}
           </div>
+          {courant.assigne_nom && (
+            <p style={{ fontSize: 12.5, color: 'var(--text-muted)', margin: '4px 0 0' }}>
+              Assigné à {courant.assigne_nom}
+            </p>
+          )}
           {courant.statut === 'resolu' && courant.resolu_le && (
             <p style={{ fontSize: 12.5, color: 'var(--text-muted)', margin: '4px 0 0' }}>
               Passera en fermé automatiquement 48 h après le passage en résolu ({quand(courant.resolu_le)}).
