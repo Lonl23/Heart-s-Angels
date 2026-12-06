@@ -111,7 +111,7 @@ export default function Defraiements() {
     <Page
       title="Défraiements"
       subtitle={encoderAutrui
-        ? 'Chacun encode sa note. Yves, Carine et Ludovic (et la trésorerie) peuvent aussi encoder pour un autre volontaire.'
+        ? 'Chacun encode sa note. Vous pouvez aussi encoder pour un autre volontaire (droit réglé par l’informatique).'
         : 'Une seule fiche par mois civil. Encodage pendant le mois, validation d’ensemble dès le 1er du mois suivant (N+1 puis N+2).'}
       action={<Btn onClick={() => setEdition({ nouveau: true, periode_mois: now.getMonth() + 1, periode_annee: now.getFullYear() })}>Note du mois</Btn>}
     >

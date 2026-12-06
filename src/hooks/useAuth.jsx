@@ -325,26 +325,13 @@ export function AuthProvider({ children }) {
   }
   /**
    * Encoder une note pour un autre volontaire : trésorerie / présidence,
-   * plus Yves Jourdain, Carine Carlier et Ludovic Whenham (demande Ludovic).
+   * ou droit explicite réglé par l’informatique sur la fiche (colonne
+   * peut_encoder_defraiements_autrui).
    */
   function peutEncoderDefraiementsAutrui() {
     if (!role || role === 'partenaire') return false
     if (peutGererDefraiements()) return true
-    const id = String(profile?.id || '')
-    const ids = new Set([
-      'f66320ba-40ec-4175-bf5f-2249c65e4056', // Yves
-      'c65277a7-305b-43e5-8e7f-5f8f60088899', // Carine
-      '2630edce-7503-424d-80aa-d5c140b7aca1', // Ludovic
-    ])
-    if (ids.has(id)) return true
-    const prenom = String(profile?.prenom || '').trim().toLowerCase()
-    const nom = String(profile?.nom || '').trim().toLowerCase()
-    const cle = `${prenom} ${nom}`
-    return (
-      cle === 'yves jourdain'
-      || cle === 'carine carlier'
-      || cle === 'ludovic whenham'
-    )
+    return !!profile?.peut_encoder_defraiements_autrui
   }
   /** Photos de fond : responsable informatique et son adjoint. */
   function peutPersonnaliser() {

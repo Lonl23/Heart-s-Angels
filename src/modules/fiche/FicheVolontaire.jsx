@@ -89,6 +89,7 @@ export default function FicheVolontaire({ userId, onBack }) {
   const [saving, setSaving] = useState(false)
   const [msg, setMsg] = useState(null)
   const [savingBeta, setSavingBeta] = useState(false)
+  const [savingDefraiementsAutrui, setSavingDefraiementsAutrui] = useState(false)
   const [aPin, setAPin] = useState(false)
   const [pinMsg, setPinMsg] = useState(null)
   const [savingPin, setSavingPin] = useState(false)
@@ -123,7 +124,7 @@ export default function FicheVolontaire({ userId, onBack }) {
   }
 
   useEffect(() => { (async () => {
-    const { data } = await supabase.from('profiles').select('id,prenom,nom,email,role,fiche,acces_beta').eq('id', uid).single()
+    const { data } = await supabase.from('profiles').select('id,prenom,nom,email,role,fiche,acces_beta,peut_encoder_defraiements_autrui').eq('id', uid).single()
     setProf(data)
     const ficheChargee = ficheDepuisProfil(data?.fiche)
     setF(ficheChargee)
@@ -350,6 +351,34 @@ export default function FicheVolontaire({ userId, onBack }) {
       t: next
         ? 'Accès à la bêta accordé pour cette personne.'
         : 'Accès à la bêta retiré pour cette personne.',
+      ok: true,
+    })
+    setTimeout(() => setMsg(null), 3000)
+    if (maFiche) reload?.()
+  }
+
+  async function basculerEncoderDefraiementsAutrui() {
+    if (!peutReglerAccesBeta || !prof?.id) return
+    const next = !prof.peut_encoder_defraiements_autrui
+    setSavingDefraiementsAutrui(true)
+    const { data, error } = await supabase.rpc('definir_encoder_defraiements_autrui', {
+      p_user: prof.id,
+      p_acces: next,
+    })
+    setSavingDefraiementsAutrui(false)
+    if (error) {
+      setMsg({ t: error.message, ok: false })
+      return
+    }
+    if (data?.ok === false) {
+      setMsg({ t: data.error || 'Impossible de modifier ce droit.', ok: false })
+      return
+    }
+    setProf(p => (p ? { ...p, peut_encoder_defraiements_autrui: next } : p))
+    setMsg({
+      t: next
+        ? 'Cette personne peut encoder des défraiements pour les autres volontaires.'
+        : 'Droit d’encoder pour autrui retiré (elle peut toujours encoder sa propre note).',
       ok: true,
     })
     setTimeout(() => setMsg(null), 3000)
@@ -684,6 +713,26 @@ export default function FicheVolontaire({ userId, onBack }) {
             onClick={() => { if (!savingBeta) basculerAccesBeta() }}
           />
           {savingBeta && (
+            <div style={{ fontSize:12.5, color:'var(--text-muted)', marginTop:8 }}>Enregistrement…</div>
+          )}
+        </Card>
+      )}
+
+      {onglet === 'compte' && peutReglerAccesBeta && (
+        <Card style={{ marginBottom:14 }}>
+          <Sec>Défraiements pour autrui</Sec>
+          <div style={{ fontSize:12.5, color:'var(--text-muted)', marginBottom:10, lineHeight:1.45 }}>
+            Tout le monde peut encoder sa propre note. Ce curseur autorise en plus à encoder
+            une note pour un autre volontaire (sans ouvrir les validations trésorerie).
+          </div>
+          <Toggle
+            label={prof.peut_encoder_defraiements_autrui
+              ? 'Peut encoder pour les autres'
+              : 'Ne peut encoder que pour soi'}
+            on={!!prof.peut_encoder_defraiements_autrui}
+            onClick={() => { if (!savingDefraiementsAutrui) basculerEncoderDefraiementsAutrui() }}
+          />
+          {savingDefraiementsAutrui && (
             <div style={{ fontSize:12.5, color:'var(--text-muted)', marginTop:8 }}>Enregistrement…</div>
           )}
         </Card>
