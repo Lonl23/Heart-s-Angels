@@ -24,6 +24,44 @@ export const TYPES_NOTIF = [
   { v: 'souhait_pret_photographe', l: 'Souhait prêt (photographes)', icon: '📷' },
 ]
 
+/** Types reçus par tout le staff (affectation, rappels, agenda…). */
+export const TYPES_NOTIF_PERSONNELS = new Set([
+  'assignation_souhait',
+  'rappel_mission',
+  'changement_souhait',
+  'liberation_souhait',
+  'helpdesk_reponse',
+  'echeance_perso',
+  'souhait_agenda',
+])
+
+/**
+ * Rôles ASBL ciblés par type d’alerte d’équipe
+ * (miroir de public.roles_equipe_notification + types hors digest).
+ * Admin compte reçoit aussi toutes les alertes d’équipe.
+ */
+export const ROLES_EQUIPE_NOTIF = {
+  demande_souhait: ['recolteur_souhait'],
+  equipage_incomplet: ['coord_benevoles', 'coord_benevoles_adjoint', 'coord_transport', 'coord_transport_adjoint'],
+  rapport_materiel: ['resp_logistique', 'resp_logistique_adjoint'],
+  peremption_stock: ['resp_logistique', 'resp_logistique_adjoint'],
+  stock_bas: ['resp_logistique', 'resp_logistique_adjoint'],
+  oxygene_basse: ['resp_logistique', 'resp_logistique_adjoint'],
+  entretien_materiel: ['resp_logistique', 'resp_logistique_adjoint'],
+  commande_rappel: ['resp_logistique', 'resp_logistique_adjoint'],
+  ticket_plein: ['tresorier', 'tresorier_adjoint', 'president', 'vice_president'],
+  protocole_detresse: ['coord_medical', 'coord_medical_adjoint', 'coordinateur_medical'],
+  rapport_medical_envoye: [
+    'coord_medical', 'coord_medical_adjoint', 'coordinateur_medical',
+    'resp_informatique', 'resp_informatique_adjoint',
+  ],
+  helpdesk_nouveau: ['resp_informatique', 'resp_informatique_adjoint'],
+  dispo_retiree: ['coord_benevoles', 'coord_benevoles_adjoint'],
+  echeance_staff: ['coord_benevoles', 'coord_benevoles_adjoint'],
+  acces_preparation_souhait: ['president', 'vice_president'],
+  souhait_pret_photographe: ['photographe'],
+}
+
 export const PREFS_VIDES = Object.fromEntries(TYPES_NOTIF.map(t => [t.v, true]))
 
 export function lblTypeNotif(v) {
@@ -48,4 +86,20 @@ export function estPiloteNotifications(profile) {
   if (profile.role === 'admin' || profile.role === 'president') return true
   const roles = profile.fiche?.roles_asbl || []
   return roles.includes('president') || roles.includes('resp_informatique')
+}
+
+/** True si ce profil peut réellement recevoir ce type de push / cloche. */
+export function peutRecevoirTypeNotif(type, { role, rolesAsbl } = {}) {
+  if (!type || role === 'partenaire') return false
+  if (TYPES_NOTIF_PERSONNELS.has(type)) return true
+  if (role === 'admin') return true
+  const requis = ROLES_EQUIPE_NOTIF[type]
+  if (!requis?.length) return false
+  const roles = Array.isArray(rolesAsbl) ? rolesAsbl : []
+  return requis.some(r => roles.includes(r))
+}
+
+/** Liste des interrupteurs à afficher sur la fiche (uniquement ce qu’on peut recevoir). */
+export function typesNotifPourProfil({ role, rolesAsbl } = {}) {
+  return TYPES_NOTIF.filter(t => peutRecevoirTypeNotif(t.v, { role, rolesAsbl }))
 }

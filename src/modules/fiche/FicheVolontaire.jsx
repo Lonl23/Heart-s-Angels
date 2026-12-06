@@ -10,7 +10,7 @@ import {
   fusionParticipations, dansPeriode, compterParticipations,
   fmtDate, fmtHeures, ouvrirLivret, telechargerLivret, civiliteLibelle,
 } from './bilanFiche'
-import { TYPES_NOTIF, prefsDepuisFiche } from '@/lib/notifications'
+import { prefsDepuisFiche, typesNotifPourProfil } from '@/lib/notifications'
 import { FormPinFiche } from '@/components/PinArchive'
 import { FormPinSiteProdFiche } from '@/components/PinSiteProd'
 import { ReglageDeuxFacteurs } from '@/components/DeuxFacteurs'
@@ -131,6 +131,13 @@ export default function FicheVolontaire({ userId, onBack }) {
   const [qAct, setQAct] = useState('')
   const rolesAvantNon = useRef([])
   const fileRef = useRef()
+  const typesNotifVisibles = useMemo(
+    () => typesNotifPourProfil({
+      role: monRole || prof?.role,
+      rolesAsbl: f.roles_asbl,
+    }),
+    [monRole, prof?.role, f.roles_asbl],
+  )
 
   async function uploadPhoto(e) {
     const file = e.target.files?.[0]; if (!file) return
@@ -878,14 +885,14 @@ export default function FicheVolontaire({ userId, onBack }) {
         </Card>
       )}
 
-      {onglet === 'compte' && prefsNotif && (
+      {onglet === 'compte' && prefsNotif && typesNotifVisibles.length > 0 && (
         <Card style={{ marginBottom:14 }}>
           <Sec>Notifications reçues</Sec>
           <div style={{ fontSize:12.5, color:'var(--text-muted)', marginBottom:10 }}>
-            Décochez les alertes que vous ne voulez plus recevoir. Une alerte d’équipe disparaît pour toute l’équipe dès qu’une personne la marque traitée. Le rappel de mission arrive sur le téléphone et la montre, la veille au matin et au soir, sans rester dans la cloche.
+            Uniquement les alertes que votre rôle peut recevoir. Décochez celles que vous ne voulez plus. Une alerte d’équipe disparaît pour toute l’équipe dès qu’une personne la marque traitée. Le rappel de mission arrive sur le téléphone et la montre, la veille au matin et au soir, sans rester dans la cloche.
           </div>
           <div style={{ display:'flex', flexDirection:'column', gap:8 }}>
-            {TYPES_NOTIF.map(t => (
+            {typesNotifVisibles.map(t => (
               <Toggle
                 key={t.v}
                 label={`${t.icon} ${t.l}`}
