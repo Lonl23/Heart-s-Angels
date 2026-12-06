@@ -108,11 +108,17 @@ export function taillesNormalisees(raw, dotation) {
   for (const k of Object.keys(base)) {
     base[k] = String(src[k] || '').trim()
   }
+  // Clés supplémentaires (articles catalogue hors liste historique).
+  for (const [k, v] of Object.entries(src)) {
+    if (k in base) continue
+    if (v == null || v === '') continue
+    base[k] = String(v).trim()
+  }
   // Migration douce : une taille encodée dans une remise sans date → fiche tailles.
   const vets = Array.isArray(dotation?.vetements) ? dotation.vetements : []
   for (const v of vets) {
     const type = v?.type
-    if (!type || !(type in base) || base[type]) continue
+    if (!type || base[type]) continue
     if (v.date_remise) continue
     if (v.taille) base[type] = String(v.taille).trim()
   }

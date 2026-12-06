@@ -19,6 +19,7 @@ import { exporterStockExcel, lireInventaireExcel, resumeImport, exporterLieuxPar
 import ARefaire from './stock/ARefaire'
 import OngletMrp from './stock/OngletMrp'
 import OngletInventaireFacile from './stock/OngletInventaireFacile'
+import OngletVetementsCatalogue from './stock/OngletVetementsCatalogue'
 
 const ACCUEIL = [
   { v: 'unites', l: 'Inventaires' },
@@ -32,6 +33,7 @@ const PLUS = [
   ['declasse', 'Hors service'],
   ['rapport', 'Rapport de sortie'],
   ['gestion', 'Gestion articles'],
+  ['vetements', 'Vêtements'],
   ['fournisseurs', 'Fournisseurs'],
   ['lieux', 'Lieux'],
 ]
@@ -44,6 +46,7 @@ const LBL_RUBRIQUE = {
   declasse: 'Hors service',
   rapport: 'Rapport de sortie',
   gestion: 'Gestion articles',
+  vetements: 'Vêtements',
   alertes: 'Alertes',
   articles: 'Gestion articles',
   fournisseurs: 'Fournisseurs',
@@ -315,6 +318,15 @@ export default function Stock() {
           {tab === 'rapport' && <OngletRapportSortie cats={cats} />}
           {(tab === 'gestion' || tab === 'articles') && (
             <OngletCatalogue cats={cats} lieux={lieux} unites={unites} fournisseurs={fournisseurs} dotations={dotations} onChange={load} onOk={ok} onErr={setErr} onRecv={setRecv} />
+          )}
+          {tab === 'vetements' && (
+            <OngletVetementsCatalogue
+              fournisseurs={fournisseurs}
+              onChange={load}
+              onOk={ok}
+              onErr={setErr}
+              gerer={gerer}
+            />
           )}
           {tab === 'unites' && (
             <>

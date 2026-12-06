@@ -1,12 +1,33 @@
 import { supabase } from '@/lib/supabase'
 import {
-  TYPES_VETEMENT,
-  lblTypeVetement,
-  prixIndicatifVetement,
-  lblStatutCommandeVetement,
-} from '@/modules/fiche/adhesionFiche'
+  parentsVetements,
+  variantesDe,
+  optionsTaillePourParent,
+  optionsArticlesCommande,
+  prixEffectif,
+  lblCleVetement,
+} from '@/modules/stock/catalogueVetements'
+import { lblTypeVetement, lblStatutCommandeVetement } from '@/modules/fiche/adhesionFiche'
 
-export { TYPES_VETEMENT, lblTypeVetement, prixIndicatifVetement, lblStatutCommandeVetement }
+export { lblTypeVetement, lblStatutCommandeVetement, lblCleVetement }
+export {
+  parentsVetements,
+  variantesDe,
+  optionsTaillePourParent,
+  optionsArticlesCommande,
+  prixEffectif,
+}
+
+export async function chargerCatalogueVetements() {
+  const { data, error } = await supabase
+    .from('stock_catalogue')
+    .select('*')
+    .eq('dotation_personnel', true)
+    .eq('actif', true)
+    .order('nom')
+  if (error) throw error
+  return data || []
+}
 
 export function montantLigne({ prix_unitaire, quantite, montant }) {
   if (montant != null && montant !== '') return Number(montant) || 0
@@ -43,6 +64,8 @@ export async function chargerCommandesVetements({ toutes, profileId } = {}) {
 
 export async function creerCommandeVetement({
   profile_id,
+  catalogue_parent_id = null,
+  catalogue_id = null,
   type = 'polo',
   libelle = '',
   taille = '',
@@ -51,15 +74,15 @@ export async function creerCommandeVetement({
   notes = '',
   created_by,
 }) {
-  const pu = prix_unitaire != null && prix_unitaire !== ''
-    ? Number(prix_unitaire)
-    : prixIndicatifVetement(type)
+  const pu = Number(prix_unitaire) || 0
   const qte = Math.max(1, Math.min(20, Number(quantite) || 1))
   const montant = Math.round(pu * qte * 100) / 100
   const { data, error } = await supabase
     .from('commandes_vetements')
     .insert({
       profile_id,
+      catalogue_parent_id: catalogue_parent_id || null,
+      catalogue_id: catalogue_id || null,
       type,
       libelle: libelle || '',
       taille: taille || '',
@@ -107,4 +130,33 @@ export async function livrerCommandeVetement(id, livree_le = new Date().toISOStr
   if (error) throw error
   if (data?.ok === false) throw new Error(data.error || 'Livraison impossible.')
   return data
+}
+
+/** Construit le formulaire initial à partir du catalogue. */
+export function formCommandeDepuisCatalogue(cats, parentId, tailleDesiree = '') {
+  const parent = (cats || []).find(c => c.id === parentId) || parentsVetements(cats, { commandables: true })[0]
+  if (!parent) {
+    return {
+      catalogue_parent_id: '',
+      catalogue_id: '',
+      type: 'autre',
+      libelle: '',
+      taille: '',
+      quantite: 1,
+      prix_unitaire: 0,
+      notes: '',
+    }
+  }
+  const opts = optionsTaillePourParent(cats, parent.id)
+  const choix = opts.find(o => o.v === tailleDesiree) || opts[0] || null
+  return {
+    catalogue_parent_id: parent.id,
+    catalogue_id: choix?.catalogue_id || parent.id,
+    type: parent.cle_dotation || 'autre',
+    libelle: parent.nom || '',
+    taille: choix?.v || '',
+    quantite: 1,
+    prix_unitaire: choix?.prix ?? prixEffectif(parent),
+    notes: '',
+  }
 }

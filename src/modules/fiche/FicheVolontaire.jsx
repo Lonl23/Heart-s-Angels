@@ -21,16 +21,21 @@ import {
   STATUTS_SITUATION, DOC_AUTORISATION_PHOTOS, DOC_AUTORISATION_DIFFUSION,
   dotationVide, dotationNormalisee, vetementVide, badgeInstitutionVide,
   TYPES_VETEMENT, TAILLES_STD, lblTypeVetement,
-  taillesVides, taillesNormalisees, prixIndicatifVetement,
+  taillesVides, taillesNormalisees,
   SERVICES_ADHESION, servicesAdhesionVides, servicesAdhesionNormalises,
   adresseDetailVide, adresseDetailNormalisee, adresseLigne,
 } from './adhesionFiche'
 import {
   chargerCommandesVetements,
+  chargerCatalogueVetements,
   creerCommandeVetement,
+  formCommandeDepuisCatalogue,
+  optionsArticlesCommande,
+  optionsTaillePourParent,
   fmtEuro,
   pillStatut,
   lblStatutCommandeVetement,
+  parentsVetements,
 } from '@/modules/rh/commandesVetements'
 
 const vide = {
@@ -1363,6 +1368,7 @@ function DotationRh({ f, set, peutEcrireRemises, peutEcrireTailles, uid, maFiche
   const { user } = useAuth()
   const dotation = dotationNormalisee(f.dotation)
   const tailles = taillesNormalisees(f.tailles, f.dotation)
+  const [cats, setCats] = useState([])
   const [cmds, setCmds] = useState([])
   const [cmdErr, setCmdErr] = useState(null)
   const [cmdBusy, setCmdBusy] = useState(false)
@@ -1370,10 +1376,24 @@ function DotationRh({ f, set, peutEcrireRemises, peutEcrireTailles, uid, maFiche
 
   useEffect(() => {
     if (!uid) return
-    chargerCommandesVetements({ profileId: uid })
-      .then(setCmds)
-      .catch(e => setCmdErr(e.message))
+    Promise.all([
+      chargerCommandesVetements({ profileId: uid }),
+      chargerCatalogueVetements(),
+    ]).then(([commandes, catalogue]) => {
+      setCmds(commandes)
+      setCats(catalogue)
+    }).catch(e => setCmdErr(e.message))
   }, [uid])
+
+  const articlesCmd = useMemo(() => optionsArticlesCommande(cats), [cats])
+  const parentsTaille = useMemo(() => {
+    const fromCat = parentsVetements(cats)
+    if (fromCat.length) return fromCat
+    // Fallback si catalogue vide : clés historiques.
+    return ['polo', 'tshirt', 'pull', 'veste', 'pantalon', 'chaussures'].map(k => ({
+      id: k, cle_dotation: k, nom: lblTypeVetement(k),
+    }))
+  }, [cats])
 
   function majDotation(patch) {
     set('dotation', { ...dotation, ...patch })
@@ -1396,14 +1416,34 @@ function DotationRh({ f, set, peutEcrireRemises, peutEcrireTailles, uid, maFiche
   }
 
   function ouvrirCmd() {
-    setCmdForm({
-      type: 'polo',
-      libelle: '',
-      taille: tailles.polo || 'M',
-      quantite: 1,
-      prix_unitaire: prixIndicatifVetement('polo'),
-      notes: '',
-    })
+    if (!articlesCmd.length) {
+      setCmdErr('Aucun vêtement commandable. Configurez-les dans Stock → Vêtements.')
+      return
+    }
+    const parent = cats.find(c => c.id === articlesCmd[0].v)
+    const pref = parent?.cle_dotation ? tailles[parent.cle_dotation] : ''
+    setCmdForm(formCommandeDepuisCatalogue(cats, articlesCmd[0].v, pref))
+  }
+
+  function changerArticleCmd(parentId) {
+    const parent = cats.find(c => c.id === parentId)
+    const pref = parent?.cle_dotation ? tailles[parent.cle_dotation] : ''
+    setCmdForm(c => ({
+      ...formCommandeDepuisCatalogue(cats, parentId, pref),
+      notes: c?.notes || '',
+      quantite: c?.quantite || 1,
+    }))
+  }
+
+  function changerTailleCmd(taille) {
+    const opts = optionsTaillePourParent(cats, cmdForm.catalogue_parent_id)
+    const choix = opts.find(o => o.v === taille)
+    setCmdForm(c => ({
+      ...c,
+      taille,
+      catalogue_id: choix?.catalogue_id || c.catalogue_parent_id,
+      prix_unitaire: choix?.prix ?? c.prix_unitaire,
+    }))
   }
 
   async function envoyerCmd() {
@@ -1424,44 +1464,49 @@ function DotationRh({ f, set, peutEcrireRemises, peutEcrireTailles, uid, maFiche
     setCmdBusy(false)
   }
 
-  const champsTaille = [
-    { k: 'polo', std: true },
-    { k: 'tshirt', std: true },
-    { k: 'pull', std: true },
-    { k: 'veste', std: true },
-    { k: 'pantalon', std: false },
-    { k: 'chaussures', std: false },
-  ]
+  const optsTailleCmd = cmdForm?.catalogue_parent_id
+    ? optionsTaillePourParent(cats, cmdForm.catalogue_parent_id)
+    : []
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
       <Card style={{ marginBottom: 0 }}>
         <Sec noMargin>Mes tailles</Sec>
         <p style={{ margin: '8px 0 10px', fontSize: 13, color: 'var(--text-muted)' }}>
-          Encoder les tailles ne signifie pas qu’un vêtement a été remis. Les tenues remises sont plus bas ; les commandes payantes passent par le flux dédié.
+          Encoder les tailles ne signifie pas qu’un vêtement a été remis. Les articles viennent du catalogue Logistique (Stock → Vêtements).
         </p>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(150px,1fr))', gap: '0 12px' }}>
-          {champsTaille.map(({ k, std }) => (
-            std ? (
-              <Sel
-                key={k}
-                label={lblTypeVetement(k)}
-                value={tailles[k] || ''}
-                set={v => majTaille(k, v)}
-                options={[{ v: '', l: '—' }, ...TAILLES_STD]}
-                disabled={!peutEcrireTailles}
-              />
-            ) : (
+          {parentsTaille.map(p => {
+            const cle = p.cle_dotation || p.id
+            const opts = p.id && cats.length
+              ? optionsTaillePourParent(cats, p.id).map(o => ({ v: o.v, l: o.l }))
+              : TAILLES_STD
+            const libre = ['pantalon', 'chaussures', 'autre'].includes(cle) && !(opts?.length > 0 && opts[0].catalogue_id !== p.id)
+            // Si le catalogue a des variantes → select ; sinon select standard ou champ libre.
+            const aVariantes = !!(p.id && cats.length && optionsTaillePourParent(cats, p.id).some(o => o.catalogue_id !== p.id))
+            if (aVariantes || (!libre && opts.length)) {
+              return (
+                <Sel
+                  key={cle}
+                  label={p.nom || lblTypeVetement(cle)}
+                  value={tailles[cle] || ''}
+                  set={v => majTaille(cle, v)}
+                  options={[{ v: '', l: '—' }, ...(aVariantes ? optionsTaillePourParent(cats, p.id) : TAILLES_STD)]}
+                  disabled={!peutEcrireTailles}
+                />
+              )
+            }
+            return (
               <F
-                key={k}
-                label={lblTypeVetement(k)}
-                value={tailles[k] || ''}
-                set={v => majTaille(k, v)}
+                key={cle}
+                label={p.nom || lblTypeVetement(cle)}
+                value={tailles[cle] || ''}
+                set={v => majTaille(cle, v)}
                 disabled={!peutEcrireTailles}
-                placeholder={k === 'chaussures' ? '42…' : 'Taille / coupe'}
+                placeholder={cle === 'chaussures' ? '42…' : 'Taille / coupe'}
               />
             )
-          ))}
+          })}
         </div>
         {!peutEcrireTailles && (
           <p style={{ fontSize: 12.5, color: 'var(--text-muted)', margin: '8px 0 0' }}>
@@ -1483,7 +1528,7 @@ function DotationRh({ f, set, peutEcrireRemises, peutEcrireTailles, uid, maFiche
           </div>
         </div>
         <p style={{ margin: '8px 0 10px', fontSize: 13, color: 'var(--text-muted)' }}>
-          Les vêtements sont à la charge du volontaire. Demande → paiement → commande fournisseur → remise.
+          Les vêtements sont à la charge du volontaire. Articles et prix : catalogue Stock → Vêtements.
         </p>
         {cmdErr && <div style={{ color: '#A32D2D', fontSize: 13, marginBottom: 8 }}>{cmdErr}</div>}
         {cmdForm && (
@@ -1491,20 +1536,16 @@ function DotationRh({ f, set, peutEcrireRemises, peutEcrireTailles, uid, maFiche
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(140px,1fr))', gap: '0 12px' }}>
               <Sel
                 label="Article"
-                value={cmdForm.type}
-                set={v => setCmdForm(c => ({
-                  ...c,
-                  type: v,
-                  prix_unitaire: prixIndicatifVetement(v),
-                  taille: tailles[v] || c.taille,
-                }))}
-                options={TYPES_VETEMENT}
+                value={cmdForm.catalogue_parent_id}
+                set={changerArticleCmd}
+                options={articlesCmd}
               />
-              {['pantalon', 'chaussures', 'autre'].includes(cmdForm.type) ? (
-                <F label="Taille" value={cmdForm.taille} set={v => setCmdForm(c => ({ ...c, taille: v }))} />
-              ) : (
-                <Sel label="Taille" value={cmdForm.taille} set={v => setCmdForm(c => ({ ...c, taille: v }))} options={TAILLES_STD} />
-              )}
+              <Sel
+                label="Taille"
+                value={cmdForm.taille}
+                set={changerTailleCmd}
+                options={optsTailleCmd.length ? optsTailleCmd : [{ v: '', l: '—' }]}
+              />
               <F label="Qté" type="number" value={cmdForm.quantite} set={v => setCmdForm(c => ({ ...c, quantite: v }))} />
               <F label="Prix u. (€)" type="number" value={cmdForm.prix_unitaire} set={v => setCmdForm(c => ({ ...c, prix_unitaire: v }))} />
             </div>
@@ -1526,7 +1567,7 @@ function DotationRh({ f, set, peutEcrireRemises, peutEcrireTailles, uid, maFiche
               return (
                 <div key={c.id} style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap', alignItems: 'center', padding: '6px 0', borderTop: '1px solid var(--border)' }}>
                   <div style={{ fontSize: 13.5 }}>
-                    <strong>{lblTypeVetement(c.type)}</strong>
+                    <strong>{c.libelle || lblTypeVetement(c.type)}</strong>
                     {c.taille ? ` · ${c.taille}` : ''}
                     {c.quantite > 1 ? ` ×${c.quantite}` : ''}
                     {' · '}{fmtEuro(c.montant)}
