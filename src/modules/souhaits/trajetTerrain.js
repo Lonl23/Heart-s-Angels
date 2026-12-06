@@ -121,12 +121,15 @@ export function navCibleTerrain(etape, mission) {
   const base = mission?.base_adresse
   const stops = arretsVehicule(mission)
   const first = stops[0] || null
+  const last = stops.length ? stops[stops.length - 1] : null
 
   if (id === 'a_la_base' || id === 'depart_plein' || id === 'depart_pec') {
     return {
       mode: 'nav',
       titre: 'Vers la prise en charge',
       sousTitre: mission?.pec_institution || mission?.pec_type || 'Prise en charge',
+      depuisLabel: mission?.base_nom || 'Base',
+      depuis: base,
       adresse: pec,
       heure: mission?.arrivee_pec || '',
       telephone: '',
@@ -140,6 +143,8 @@ export function navCibleTerrain(etape, mission) {
         mode: 'nav',
         titre: 'Vers le retour prise en charge',
         sousTitre: 'Pas de destination encodée',
+        depuisLabel: 'Prise en charge',
+        depuis: pec,
         adresse: pec,
         heure: mission?.retour_heure || '',
         telephone: '',
@@ -150,6 +155,8 @@ export function navCibleTerrain(etape, mission) {
       mode: 'nav',
       titre: `Vers ${first.nom}`,
       sousTitre: first.notes || 'Destination',
+      depuisLabel: 'Prise en charge',
+      depuis: pec,
       adresse: first.adresse,
       heure: first.heure,
       telephone: first.telephone,
@@ -162,10 +169,14 @@ export function navCibleTerrain(etape, mission) {
   if (depAct) {
     const stop = arretParKey(mission, depAct[1])
     if (stop) {
+      const idx = stops.findIndex(s => s.key === stop.key)
+      const prev = idx > 0 ? stops[idx - 1] : null
       return {
         mode: 'nav',
         titre: `Vers ${stop.nom}`,
         sousTitre: 'Prochaine destination',
+        depuisLabel: prev?.nom || 'Prise en charge',
+        depuis: prev?.adresse || pec,
         adresse: stop.adresse,
         heure: stop.heure,
         telephone: stop.telephone,
@@ -185,6 +196,8 @@ export function navCibleTerrain(etape, mission) {
         mode: 'nav',
         titre: `Ensuite : ${suivant.nom}`,
         sousTitre: 'Prochain déplacement véhicule',
+        depuisLabel: courant?.nom || 'Ici',
+        depuis: courant?.adresse || pec,
         adresse: suivant.adresse,
         heure: suivant.heure,
         telephone: suivant.telephone,
@@ -197,6 +210,8 @@ export function navCibleTerrain(etape, mission) {
       mode: 'nav',
       titre: 'Retour prise en charge',
       sousTitre: 'Dernière destination — rentrer le patient',
+      depuisLabel: courant?.nom || last?.nom || 'Dernière destination',
+      depuis: courant?.adresse || last?.adresse || pec,
       adresse: pec,
       heure: mission?.retour_heure || '',
       telephone: '',
@@ -210,6 +225,8 @@ export function navCibleTerrain(etape, mission) {
       mode: 'nav',
       titre: 'Retour prise en charge',
       sousTitre: mission?.pec_institution || mission?.pec_type || 'Prise en charge',
+      depuisLabel: last?.nom || 'Dernière destination',
+      depuis: last?.adresse || pec,
       adresse: pec,
       heure: mission?.retour_heure || '',
       telephone: '',
@@ -222,6 +239,8 @@ export function navCibleTerrain(etape, mission) {
       mode: 'nav',
       titre: 'Retour base',
       sousTitre: mission?.base_nom || 'Base',
+      depuisLabel: 'Prise en charge',
+      depuis: pec,
       adresse: base,
       heure: '',
       telephone: '',
