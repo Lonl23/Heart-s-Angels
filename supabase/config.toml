@@ -16,3 +16,9 @@ verify_jwt = false
 [functions.webauthn-2fa]
 # JWT vérifié dans le code (comme les autres fonctions métier).
 verify_jwt = false
+
+[functions.paiement-vetement]
+# JWT pour créer le Checkout ; webhook Stripe sans JWT (signature Stripe).
+verify_jwt = false
+# Secrets à poser plus tard : STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, HA_APP_URL.
+# Voir installeur/NOTICE_stripe_bancontact.md

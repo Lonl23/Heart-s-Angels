@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { supabase } from '@/lib/supabase'
 import { useAuth } from '@/hooks/useAuth'
 import { Page, Card, Btn, F, Sel, Empty, Loading, Pill } from '@/components/ui'
@@ -20,6 +20,7 @@ import {
   lblTypeVetement,
   lblStatutCommandeVetement,
 } from './commandesVetements'
+import { ouvrirPaiementBancontact } from './paiementVetement'
 
 function nomProfil(p) {
   return [p?.prenom, p?.nom].filter(Boolean).join(' ') || p?.email || 'Volontaire'
@@ -29,11 +30,13 @@ export default function CommandesVetements() {
   const { profile, user, peutGererFiches, peutGererStock } = useAuth()
   const rh = peutGererFiches()
   const logistique = peutGererStock()
+  const [searchParams, setSearchParams] = useSearchParams()
   const [rows, setRows] = useState([])
   const [cats, setCats] = useState([])
   const [profils, setProfils] = useState({})
   const [loading, setLoading] = useState(true)
   const [err, setErr] = useState(null)
+  const [info, setInfo] = useState(null)
   const [filtre, setFiltre] = useState(rh ? 'ouvertes' : 'miennes')
   const [busy, setBusy] = useState(null)
   const [form, setForm] = useState(null)
@@ -41,6 +44,19 @@ export default function CommandesVetements() {
   const articles = useMemo(() => optionsArticlesCommande(cats), [cats])
 
   useEffect(() => { charger() }, [profile?.id, rh])
+
+  useEffect(() => {
+    const p = searchParams.get('paiement')
+    if (!p) return
+    if (p === 'ok') {
+      setInfo('Paiement Bancontact envoyé. Le statut passe à « payée » dès confirmation Stripe (parfois quelques secondes).')
+      setFiltre('ouvertes')
+    } else if (p === 'annule') {
+      setInfo('Paiement annulé — la demande reste ouverte.')
+    }
+    setSearchParams({}, { replace: true })
+    charger()
+  }, [])
 
   async function charger() {
     if (!profile?.id) return
@@ -88,6 +104,21 @@ export default function CommandesVetements() {
       setErr(e.message || 'Action impossible.')
     }
     setBusy(null)
+  }
+
+  async function payerBancontact(id) {
+    if (busy) return
+    setBusy(id)
+    setErr(null)
+    setInfo(null)
+    const res = await ouvrirPaiementBancontact(id)
+    if (!res.ok) {
+      setErr(res.nonConfigure
+        ? 'Bancontact pas encore branché : il manque les secrets Stripe côté Supabase (voir NOTICE_stripe_bancontact.md). La RH peut marquer payée à la main.'
+        : (res.error || 'Paiement impossible.'))
+      setBusy(null)
+    }
+    // Si ok : redirection Stripe — pas de setBusy(null)
   }
 
   function ouvrirFormulaire() {
@@ -157,6 +188,7 @@ export default function CommandesVetements() {
       subtitle="Les vêtements sont payants. Le catalogue (articles, tailles, prix) se configure dans Logistique → Stock → Vêtements."
     >
       {err && <div style={{ color: '#A32D2D', fontSize: 13, marginBottom: 10 }}>{err}</div>}
+      {info && <div style={{ color: 'var(--heading)', fontSize: 13, marginBottom: 10 }}>{info}</div>}
 
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginBottom: 14 }}>
         <Btn onClick={ouvrirFormulaire} disabled={!articles.length}>+ Nouvelle commande</Btn>
@@ -248,6 +280,7 @@ export default function CommandesVetements() {
                       {rh ? <>{nomProfil(p)} · </> : null}
                       {fmtEuro(r.montant)}
                       {r.paye_le ? ` · payée le ${r.paye_le}` : ''}
+                      {r.mode_paiement === 'bancontact' ? ' · Bancontact' : r.mode_paiement === 'manuel' ? ' · manuel' : ''}
                       {r.commandee_le ? ` · commandée le ${r.commandee_le}` : ''}
                       {r.livree_le ? ` · livrée le ${r.livree_le}` : ''}
                     </div>
@@ -256,6 +289,12 @@ export default function CommandesVetements() {
                   <Pill bg={pill.bg} color={pill.fg}>{lblStatutCommandeVetement(r.statut)}</Pill>
                 </div>
                 <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 10 }}>
+                  {(mienne || rh) && r.statut === 'demande' && (
+                    <Btn style={{ padding: '4px 10px' }} disabled={busy === r.id}
+                      onClick={() => payerBancontact(r.id)}>
+                      {busy === r.id ? 'Redirection…' : 'Payer Bancontact'}
+                    </Btn>
+                  )}
                   {mienne && r.statut === 'demande' && (
                     <Btn kind="danger" style={{ padding: '4px 10px' }} disabled={busy === r.id}
                       onClick={() => agir(r.id, () => annulerCommandeVetement(r.id))}>
@@ -263,9 +302,9 @@ export default function CommandesVetements() {
                     </Btn>
                   )}
                   {rh && r.statut === 'demande' && (
-                    <Btn style={{ padding: '4px 10px' }} disabled={busy === r.id}
+                    <Btn kind="soft" style={{ padding: '4px 10px' }} disabled={busy === r.id}
                       onClick={() => agir(r.id, () => marquerPayee(r.id))}>
-                      Marquer payée
+                      Marquer payée (manuel)
                     </Btn>
                   )}
                   {rh && r.statut === 'payee' && (

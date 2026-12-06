@@ -115,7 +115,12 @@ export async function annulerCommandeVetement(id) {
 }
 
 export async function marquerPayee(id, paye_le = new Date().toISOString().slice(0, 10)) {
-  return majCommandeVetement(id, { statut: 'payee', paye_le })
+  return majCommandeVetement(id, {
+    statut: 'payee',
+    paye_le,
+    paye_at: new Date().toISOString(),
+    mode_paiement: 'manuel',
+  })
 }
 
 export async function marquerCommandee(id, commandee_le = new Date().toISOString().slice(0, 10)) {

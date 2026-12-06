@@ -37,6 +37,7 @@ import {
   lblStatutCommandeVetement,
   parentsVetements,
 } from '@/modules/rh/commandesVetements'
+import { ouvrirPaiementBancontact } from '@/modules/rh/paiementVetement'
 
 const vide = {
   date_naissance:'', lieu_naissance:'', adresse:'', adresse_detail: adresseDetailVide(),
@@ -1572,9 +1573,23 @@ function DotationRh({ f, set, peutEcrireRemises, peutEcrireTailles, uid, maFiche
                     {c.quantite > 1 ? ` ×${c.quantite}` : ''}
                     {' · '}{fmtEuro(c.montant)}
                   </div>
-                  <span style={{ fontSize: 12, fontWeight: 700, padding: '3px 8px', borderRadius: 999, background: pill.bg, color: pill.fg }}>
-                    {lblStatutCommandeVetement(c.statut)}
-                  </span>
+                  <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+                    {c.statut === 'demande' && (maFiche || peutEcrireRemises) && (
+                      <Btn
+                        kind="soft"
+                        style={{ padding: '3px 8px' }}
+                        onClick={async () => {
+                          const res = await ouvrirPaiementBancontact(c.id)
+                          if (!res.ok) setCmdErr(res.error || 'Paiement impossible.')
+                        }}
+                      >
+                        Bancontact
+                      </Btn>
+                    )}
+                    <span style={{ fontSize: 12, fontWeight: 700, padding: '3px 8px', borderRadius: 999, background: pill.bg, color: pill.fg }}>
+                      {lblStatutCommandeVetement(c.statut)}
+                    </span>
+                  </div>
                 </div>
               )
             })}
