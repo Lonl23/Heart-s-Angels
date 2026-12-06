@@ -4,7 +4,7 @@ export const TYPES_NOTIF = [
   { v: 'changement_souhait', l: 'Changement de date, d’heure ou de lieu', icon: '🔄' },
   { v: 'liberation_souhait', l: 'Souhait annulé ou non réalisé', icon: '↩️' },
   { v: 'helpdesk_reponse', l: 'Réponse du helpdesk', icon: '💬' },
-  { v: 'echeance_perso', l: 'Ma sélection médicale arrive à échéance', icon: '🪪' },
+  { v: 'echeance_perso', l: 'Mes documents arrivent à échéance (sélection, visa, badge…)', icon: '🪪' },
   { v: 'souhait_agenda', l: 'Nouveau souhait à l’agenda', icon: '📅' },
   { v: 'demande_souhait', l: 'Nouvelle demande de souhait', icon: '⭐' },
   { v: 'equipage_incomplet', l: 'Équipage incomplet', icon: '👥' },
@@ -19,7 +19,7 @@ export const TYPES_NOTIF = [
   { v: 'rapport_medical_envoye', l: 'Rapport médical envoyé', icon: '📄' },
   { v: 'helpdesk_nouveau', l: 'Nouveau bug ou suggestion', icon: '🛠️' },
   { v: 'dispo_retiree', l: 'Disponibilité retirée', icon: '📆' },
-  { v: 'echeance_staff', l: 'Sélection médicale d’un volontaire', icon: '📋' },
+  { v: 'echeance_staff', l: 'Documents d’un volontaire à échéance', icon: '📋' },
   { v: 'acces_preparation_souhait', l: 'Accès préparation souhait (hors équipe)', icon: '🛂' },
   { v: 'souhait_pret_photographe', l: 'Souhait prêt (photographes)', icon: '📷' },
   { v: 'souhait_pret_staff', l: 'Souhait prêt à réaliser', icon: '✅' },
@@ -53,7 +53,6 @@ export const TYPES_NOTIF_PERSONNELS = new Set([
   'commande_vetement_dispo',
   'echeance_cotisation',
   'helpdesk_assigne',
-  'note_frais_a_valider',
   'note_frais_validee',
   'note_frais_refusee',
 ])
@@ -98,6 +97,7 @@ export const ROLES_EQUIPE_NOTIF = {
   helpdesk_priorite_haute: ['resp_informatique', 'resp_informatique_adjoint'],
   nouvelle_adhesion: ['coord_benevoles', 'coord_benevoles_adjoint'],
   fiche_incomplete: ['coord_benevoles', 'coord_benevoles_adjoint'],
+  note_frais_a_valider: ['tresorier', 'tresorier_adjoint', 'president', 'vice_president'],
 }
 
 export const PREFS_VIDES = Object.fromEntries(TYPES_NOTIF.map(t => [t.v, true]))
