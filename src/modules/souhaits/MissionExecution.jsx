@@ -1753,7 +1753,11 @@ function RapportLogistique({ value, onSave }) {
   const [txt, setTxt] = useState(value || '')
   useEffect(() => { setTxt(value || '') }, [value])
   return (
-    <Section titre="Notes de terrain">
+    <Section titre="Notes logistiques">
+      <p style={{ fontSize: 12.5, color: 'var(--text-muted)', margin: '0 0 8px' }}>
+        Incidents véhicule / matériel. Le rapport logistique complet (km, checklists, conso, O₂, dégâts, essence)
+        se consulte dans le dossier → Rapport → onglet « Rapport logistique ».
+      </p>
       <textarea value={txt} onChange={e=>setTxt(e.target.value)} onBlur={()=>onSave(txt)}
         rows={3} style={{ ...inp, resize:'vertical' }} placeholder="Véhicule, matériel, incidents logistiques…" />
     </Section>

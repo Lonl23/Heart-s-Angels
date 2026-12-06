@@ -12,7 +12,10 @@ import {
   CHECKLISTS, itemsChecklistTous, snapshotHorairesPartenaire,
 } from './missionSchema'
 import { imprimerHtml, telechargerHtml, imprimerApercuIframe } from './documentA4'
-import { cheminsPhotosMission, htmlRapportAsbl, htmlRapportPartenaire, nomFichierRapport } from './rapportMissionHtml'
+import {
+  cheminsPhotosMission, cheminsPhotosLogistique,
+  htmlRapportAsbl, htmlRapportPartenaire, htmlRapportLogistique, nomFichierRapport,
+} from './rapportMissionHtml'
 
 function fmtDt(v) {
   if (!v) return ''
@@ -154,7 +157,11 @@ export default function RapportJournee({ s, souhaitId, flash, onMission }) {
   }
 
   async function imagesPourDocument() {
-    const chemins = vue === 'asbl' ? cheminsPhotosMission(m) : []
+    const chemins = vue === 'asbl'
+      ? cheminsPhotosMission(m)
+      : vue === 'logistique'
+        ? cheminsPhotosLogistique(m)
+        : []
     const images = {}
     await Promise.all(chemins.map(async path => {
       images[path] = await photoDataUrl(path)
@@ -175,7 +182,16 @@ export default function RapportJournee({ s, souhaitId, flash, onMission }) {
         observations: (publie?.observations || f.observations).trim(),
       })
     }
+    if (vue === 'logistique') {
+      return htmlRapportLogistique({ s, m, equipe, conso, images, notes })
+    }
     return htmlRapportAsbl({ s, m, equipe, meds, conso, images, medical, notes })
+  }
+
+  function nomFichierCourant() {
+    if (vue === 'partenaire') return nomFichierRapport(s, 'partenaire')
+    if (vue === 'logistique') return nomFichierRapport(s, 'logistique')
+    return nomFichierRapport(s, 'ASBL')
   }
 
   async function ouvrirRapportA4() {
@@ -195,7 +211,7 @@ export default function RapportJournee({ s, souhaitId, flash, onMission }) {
     try {
       const images = await imagesPourDocument()
       const { html } = await htmlCourant(images)
-      telechargerHtml(nomFichierRapport(s, vue === 'partenaire' ? 'partenaire' : 'ASBL'), html)
+      telechargerHtml(nomFichierCourant(), html)
     } catch (e) {
       alert('Impossible de préparer le document : ' + (e?.message || e))
     }
@@ -218,6 +234,7 @@ export default function RapportJournee({ s, souhaitId, flash, onMission }) {
           onChange={setVue}
           items={[
             { v: 'asbl', l: 'Rapport ASBL' },
+            { v: 'logistique', l: 'Rapport logistique' },
             { v: 'partenaire', l: 'Rapport partenaire' },
           ]}
         />
@@ -416,6 +433,96 @@ export default function RapportJournee({ s, souhaitId, flash, onMission }) {
         </div>
       )}
 
+      {vue === 'logistique' && (
+        <div className="ha-rapport-print">
+          <Card>
+            <div style={{ fontWeight: 700, color: 'var(--heading)', marginBottom: 4 }}>Rapport logistique — fin de mission</div>
+            <p style={{ fontSize: 12.5, color: 'var(--text-muted)', margin: '0 0 10px' }}>
+              Synthèse véhicule et matériel : km, checklists, carrosserie / dégâts, consommables, O₂, essence.
+              Sans récit médical ni traitements (ceux-ci restent dans le rapport ASBL).
+            </p>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(200px,1fr))', gap: '8px 18px', fontSize: 13.5 }}>
+              <Ligne k="Patient" v={patient} />
+              <Ligne k="Date" v={fmtDatesSouhait(s)} />
+              <Ligne k="Démarré" v={fmtDt(m.demarre_le) || '—'} />
+              <Ligne k="Clôturé" v={fmtDt(m.cloture_le) || '—'} />
+            </div>
+          </Card>
+
+          <Card>
+            <div style={{ fontWeight: 700, color: 'var(--heading)', marginBottom: 8 }}>Équipage</div>
+            {equipe.length === 0 && <div style={{ fontSize: 13, color: 'var(--text-muted)' }}>Aucun volontaire affecté.</div>}
+            {equipe.map(e => {
+              const role = lblRoleMission(e.role_mission) || e.role_mission
+              const vec = vecteurs.find(v => v.id === e.vecteur_id)
+              return (
+                <div key={e.id} style={{ fontSize: 13.5, marginBottom: 6 }}>
+                  <strong>{e.profiles?.prenom} {e.profiles?.nom}</strong>
+                  <span style={{ color: 'var(--text-muted)' }}>
+                    {' · '}{[role, vec?.nom, vec?.plaque].filter(Boolean).join(' · ')}
+                  </span>
+                </div>
+              )
+            })}
+          </Card>
+
+          {vecteurs.length === 0 && (
+            <Card><div style={{ fontSize: 13, color: 'var(--text-muted)' }}>Aucun vecteur encodé.</div></Card>
+          )}
+          {vecteurs.map(v => (
+            <BlocVecteurLogistique key={v.id} v={v} m={m} equipe={equipe} />
+          ))}
+
+          <Card>
+            <div style={{ fontWeight: 700, color: 'var(--heading)', marginBottom: 8 }}>Consommables et O₂ utilisés</div>
+            {conso.length === 0 && (
+              <div style={{ fontSize: 13, color: 'var(--text-muted)' }}>Aucun consommable / O₂ enregistré.</div>
+            )}
+            {conso.map((it, i) => (
+              <div key={i} style={{ fontSize: 13.5, marginBottom: 4 }}>
+                {it.nom}
+                {it.mode === 'oxygene' && it.pression_bar != null ? ` · ${it.pression_bar} bar` : ''}
+                {it.quantite != null && it.mode !== 'oxygene' ? ` · qté ${it.quantite}` : ''}
+                {it.mode === 'oxygene' ? ' (O₂)' : ''}
+              </div>
+            ))}
+          </Card>
+
+          <Card>
+            <div style={{ fontWeight: 700, color: 'var(--heading)', marginBottom: 4 }}>Essence — plein / carte / tickets</div>
+            <p style={{ fontSize: 12.5, color: 'var(--text-muted)', margin: '0 0 12px' }}>
+              Tickets à rembourser si la carte essence n’a pas été utilisée.
+            </p>
+            {tickets.length === 0 && <div style={{ fontSize: 13, color: 'var(--text-muted)' }}>Aucun plein enregistré.</div>}
+            {tickets.map(t => (
+              <div key={t.id} style={{ marginBottom: 12 }}>
+                <div style={{ fontSize: 13.5, fontWeight: 600, marginBottom: 6 }}>
+                  {t.nom}{t.essence != null && t.essence !== '' ? ` · essence au départ ${t.essence} %` : ''}
+                </div>
+                {t.matin?.carte_essence && <div style={{ fontSize: 13, color: '#3B6D11', marginBottom: 6 }}>Plein du matin — carte essence</div>}
+                {t.matin?.path && <TicketVue meta={t.matin} titre="Plein du matin" />}
+                {t.soir?.carte_essence && <div style={{ fontSize: 13, color: '#3B6D11', marginBottom: 6 }}>Plein du retour — carte essence</div>}
+                {t.soir?.path && <TicketVue meta={t.soir} titre="Plein du retour" />}
+              </div>
+            ))}
+          </Card>
+
+          <Card>
+            <div style={{ fontWeight: 700, color: 'var(--heading)', marginBottom: 4 }}>Notes logistiques</div>
+            <TA
+              label="Notes (interne)"
+              value={notes}
+              set={setNotes}
+              rows={3}
+              placeholder="Véhicule, matériel, incidents pratiques…"
+            />
+            <div className="no-print">
+              <Btn onClick={sauverTerrain} disabled={saving}>{saving ? '…' : 'Enregistrer les notes'}</Btn>
+            </div>
+          </Card>
+        </div>
+      )}
+
       {vue === 'partenaire' && (
         <div className="ha-rapport-print">
           <Card>
@@ -487,6 +594,68 @@ export default function RapportJournee({ s, souhaitId, flash, onMission }) {
             </span>
           </div>
           <iframe ref={apercuRef} title="Rapport de mission" srcDoc={apercu} />
+        </div>
+      )}
+    </div>
+  )
+}
+
+function BlocVecteurLogistique({ v, m, equipe }) {
+  const photos = (m.terrain_photos || {})[v.id] || {}
+  const crew = (equipe || []).filter(e => e.vecteur_id === v.id)
+  const vc = (m.vecteur_checklists || {})[v.id] || {}
+  const dep = Number(v.kms_depart)
+  const ret = Number(v.kms_retour)
+  const delta = Number.isFinite(dep) && Number.isFinite(ret) ? String(Math.round(ret - dep)) : null
+  return (
+    <Card>
+      <div style={{ fontWeight: 700, color: 'var(--heading)', marginBottom: 8 }}>
+        {[v.nom, v.type_transport, v.plaque].filter(Boolean).join(' · ') || 'Véhicule'}
+      </div>
+      {crew.length > 0 && (
+        <div style={{ fontSize: 13, color: 'var(--text-muted)', marginBottom: 10 }}>
+          {crew.map(e => `${e.profiles?.prenom || ''} ${e.profiles?.nom || ''}`.trim()).filter(Boolean).join(' · ')}
+        </div>
+      )}
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(140px,1fr))', gap: '6px 14px', fontSize: 13, marginBottom: 12 }}>
+        <Ligne k="KM départ" v={vide(v.kms_depart) ? '—' : String(v.kms_depart)} />
+        <Ligne k="KM retour" v={vide(v.kms_retour) ? '—' : String(v.kms_retour)} />
+        <Ligne k="KM parcourus" v={delta || '—'} />
+        <Ligne k="Essence au départ" v={vide(v.essence_pct) ? '—' : `${v.essence_pct} %`} />
+      </div>
+      <ChecklistsVecteur m={m} vc={vc} />
+      <CarrosserieResume snap={photos.carrosserie_depart} titre="Carrosserie — départ" />
+      <CarrosserieResume snap={photos.carrosserie_retour} titre="Carrosserie — retour" />
+      <PhotosCotesVue coins={photos.coins || {}} titre="Photos des 4 côtés — départ" />
+      <PhotosCotesVue coins={photos.coins_retour || {}} titre="Photos des 4 côtés — retour" />
+    </Card>
+  )
+}
+
+function CarrosserieResume({ snap, titre }) {
+  const marks = (snap?.marks || []).filter(mk => mk && !mk.ancien)
+  return (
+    <div style={{ marginTop: 12 }}>
+      <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: .4, marginBottom: 6 }}>
+        {titre}
+      </div>
+      {snap?.confirme && marks.length === 0 && (
+        <div style={{ fontSize: 13, color: '#3B6D11' }}>Confirmé sans dégât nouveau.</div>
+      )}
+      {!snap?.confirme && marks.length === 0 && (
+        <div style={{ fontSize: 13, color: 'var(--text-muted)' }}>Non renseigné.</div>
+      )}
+      {marks.length > 0 && (
+        <div style={{ fontSize: 13.5 }}>
+          <strong>{marks.length} zone{marks.length > 1 ? 's' : ''} endommagée{marks.length > 1 ? 's' : ''}</strong>
+          <ul style={{ margin: '6px 0 0', paddingLeft: 18 }}>
+            {marks.map((mk, i) => (
+              <li key={mk.id || i}>
+                {mk.zoneLabel || mk.zoneId || mk.vue || 'Zone'}
+                {mk.photo?.path ? ' · photo' : ''}
+              </li>
+            ))}
+          </ul>
         </div>
       )}
     </div>
