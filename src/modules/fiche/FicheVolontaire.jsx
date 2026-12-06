@@ -7,7 +7,8 @@ import config from '@/app.config'
 import { QUALIFS, ROLES_COMPTE, SPECIALISATIONS_INF, lblRoleCompte, qualifsPourType, qualificationsAvecSelection, qualificationsCompatibles, EQUIPES_ASBL, aRoleAsblParticulier, equipeAsblOuverteParDefaut, libellesRolesAsblPropres, rangsDeLequipe, rolesAsblPourEnregistrement, rolesAsblSpecifiques } from './ficheSchema'
 import {
   lignesCompetence, compterCompetences, manquesProfil, lignesActivites, lignesSouhaits,
-  fusionParticipations, dansPeriode, compterParticipations,
+  fusionParticipations, dansPeriode, compterBilanActivite, anneesBilan, separerBilan,
+  libelleStatutSouhaitBilan,
   fmtDate, fmtHeures, ouvrirLivret, telechargerLivret, civiliteLibelle,
 } from './bilanFiche'
 import { prefsDepuisFiche, typesNotifPourProfil } from '@/lib/notifications'
@@ -129,7 +130,7 @@ export default function FicheVolontaire({ userId, onBack }) {
   const [panneau, setPanneau] = useState('profil')
   const [voirManques, setVoirManques] = useState(false)
   const [parts, setParts] = useState([])
-  const [periode, setPeriode] = useState('toutes')
+  const [periode, setPeriode] = useState('passe')
   const [qAct, setQAct] = useState('')
   const rolesAvantNon = useRef([])
   const fileRef = useRef()
@@ -184,7 +185,7 @@ export default function FicheVolontaire({ userId, onBack }) {
       const pers = await supabase.from('souhait_personnel').select('souhait_id,role_mission').eq('user_id', uid)
       const sids = [...new Set((pers.data || []).map(x => x.souhait_id).filter(Boolean))]
       const souh = sids.length
-        ? await supabase.from('souhaits').select('id,beneficiaire_prenom,description,date_souhaitee,date_fin,statut,localisation,fictif').in('id', sids)
+        ? await supabase.from('souhaits').select('id,beneficiaire_prenom,description,date_souhaitee,date_fin,date_realisee,statut,localisation,fictif').in('id', sids)
         : { data: [] }
       if (stop) return
       setParts(fusionParticipations(lignesActivites(acts.data, ins.data), lignesSouhaits(souh.data, pers.data)))
@@ -265,15 +266,23 @@ export default function FicheVolontaire({ userId, onBack }) {
     const fonction = fonctionDe(f)
     return parts.map(p => (p.fonction ? p : { ...p, fonction }))
   }, [parts, f])
-  const comptesAct = compterParticipations(participations)
+  const anneesAct = useMemo(() => anneesBilan(participations), [participations])
+  const listePeriode = useMemo(
+    () => participations.filter(p => dansPeriode(p, periode)),
+    [participations, periode],
+  )
+  const comptesAct = useMemo(() => compterBilanActivite(listePeriode), [listePeriode])
   const listeAct = useMemo(() => {
     const texte = qAct.trim().toLowerCase()
-    return participations.filter(p => {
-      if (!dansPeriode(p, periode)) return false
-      if (!texte) return true
-      return `${p.famille} ${p.titre} ${p.lieu} ${p.fonction}`.toLowerCase().includes(texte)
-    })
-  }, [participations, periode, qAct])
+    if (!texte) return listePeriode
+    return listePeriode.filter(p =>
+      `${p.famille} ${p.titre} ${p.lieu} ${p.fonction} ${p.statut || ''}`.toLowerCase().includes(texte),
+    )
+  }, [listePeriode, qAct])
+  const { souhaits: listeSouhaits, dps: listeDps } = useMemo(
+    () => separerBilan(listeAct),
+    [listeAct],
+  )
 
   async function save() {
     if (!prof?.prenom || !prof?.nom) { setMsg({ t:'Prénom et nom requis.', ok:false }); return }
@@ -660,48 +669,84 @@ export default function FicheVolontaire({ userId, onBack }) {
         <section className="ha-fiche-bloc">
           <LivretCarte maFiche={maFiche} onRecuperer={recupererLivret} onImprimer={imprimerLivret} />
           <div className="ha-fiche-stats">
-            <Stat label="Total" valeur={comptesAct.total} />
-            <Stat label="À venir" valeur={comptesAct.aVenir} />
-            <Stat label="Ce mois" valeur={comptesAct.mois} />
-            <Stat label="Cette année" valeur={comptesAct.annee} />
+            <Stat label="Souhaits inscrits" valeur={comptesAct.souhaitsInscrits} />
+            <Stat label="Réalisés" valeur={comptesAct.souhaitsRealises} />
+            <Stat label="Non réalisés" valeur={comptesAct.souhaitsNonRealises} />
+            <Stat label="DPS" valeur={comptesAct.dps} />
           </div>
           <div className="ha-fiche-outils">
-            <select aria-label="Période" value={periode} onChange={e => setPeriode(e.target.value)}>
-              <option value="toutes">Toutes les participations</option>
-              <option value="a_venir">À venir</option>
-              <option value="mois">Ce mois</option>
-              <option value="annee">Cette année</option>
+            <select aria-label="Année" value={periode} onChange={e => setPeriode(e.target.value)}>
+              <option value="passe">Toutes les années (passé)</option>
+              {anneesAct.map(an => (
+                <option key={an} value={String(an)}>{an}</option>
+              ))}
             </select>
             <input type="search" placeholder="Rechercher" aria-label="Rechercher une participation" value={qAct} onChange={e => setQAct(e.target.value)} />
           </div>
           {listeAct.length === 0 ? (
             <div className="ha-fiche-vide-carte">
-              <strong>Aucune participation</strong>
-              <p>{participations.length === 0 ? 'Aucune activité ni souhait n’est encore lié à cette fiche.' : 'Rien sur cette période.'}</p>
-              {periode !== 'toutes' && <button type="button" onClick={() => setPeriode('toutes')}>Tout afficher</button>}
+              <strong>Aucune participation passée</strong>
+              <p>
+                {participations.length === 0
+                  ? 'Aucun souhait ni DPS n’est encore lié à cette fiche.'
+                  : 'Rien sur cette période (le futur est exclu du bilan).'}
+              </p>
+              {periode !== 'passe' && <button type="button" onClick={() => setPeriode('passe')}>Toutes les années</button>}
             </div>
           ) : (
-            <div className="ha-fiche-table-wrap">
-              <table className="ha-fiche-table">
-                <thead>
-                  <tr><th>Date</th><th>Type</th><th>Description</th><th>Heures</th><th>Fonction</th></tr>
-                </thead>
-                <tbody>
-                  {listeAct.map(p => (
-                    <tr key={p.id}>
-                      <td>{fmtDate(p.date) || '—'}</td>
-                      <td>{p.famille}</td>
-                      <td>
-                        {p.lien ? <Link to={p.lien}>{p.titre}</Link> : p.titre}
-                        {p.lieu ? <span className="ha-fiche-lieu">{p.lieu}</span> : null}
-                      </td>
-                      <td>{fmtHeures(p.heures)}</td>
-                      <td>{p.fonction || '—'}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <>
+              <h3 className="ha-fiche-sous-titre" style={{ margin: '16px 0 8px', fontSize: 15, color: 'var(--heading)' }}>Souhaits</h3>
+              {listeSouhaits.length === 0 ? (
+                <p className="ha-fiche-vide">Aucun souhait passé sur cette période.</p>
+              ) : (
+                <div className="ha-fiche-table-wrap">
+                  <table className="ha-fiche-table">
+                    <thead>
+                      <tr><th>Date</th><th>Statut</th><th>Description</th><th>Fonction</th></tr>
+                    </thead>
+                    <tbody>
+                      {listeSouhaits.map(p => (
+                        <tr key={p.id}>
+                          <td>{fmtDate(p.date) || '—'}</td>
+                          <td>{libelleStatutSouhaitBilan(p.statut)}</td>
+                          <td>
+                            {p.lien ? <Link to={p.lien}>{p.titre}</Link> : p.titre}
+                            {p.lieu ? <span className="ha-fiche-lieu">{p.lieu}</span> : null}
+                          </td>
+                          <td>{p.fonction || '—'}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+              <h3 className="ha-fiche-sous-titre" style={{ margin: '20px 0 8px', fontSize: 15, color: 'var(--heading)' }}>DPS</h3>
+              {listeDps.length === 0 ? (
+                <p className="ha-fiche-vide">Aucun DPS passé sur cette période.</p>
+              ) : (
+                <div className="ha-fiche-table-wrap">
+                  <table className="ha-fiche-table">
+                    <thead>
+                      <tr><th>Date</th><th>Type</th><th>Description</th><th>Heures</th><th>Fonction</th></tr>
+                    </thead>
+                    <tbody>
+                      {listeDps.map(p => (
+                        <tr key={p.id}>
+                          <td>{fmtDate(p.date) || '—'}</td>
+                          <td>{p.famille}</td>
+                          <td>
+                            {p.lien ? <Link to={p.lien}>{p.titre}</Link> : p.titre}
+                            {p.lieu ? <span className="ha-fiche-lieu">{p.lieu}</span> : null}
+                          </td>
+                          <td>{fmtHeures(p.heures)}</td>
+                          <td>{p.fonction || '—'}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </>
           )}
         </section>
       )}
@@ -1729,8 +1774,8 @@ function LivretCarte({ maFiche, onRecuperer, onImprimer }) {
         </div>
         <p>
           {maFiche
-            ? 'Votre récapitulatif d’activité, calculé tout seul à partir des activités de secours et des souhaits déjà passés.'
-            : 'Récapitulatif d’activité du volontaire, calculé tout seul. Il le récupère aussi sur sa propre fiche.'}
+            ? 'Votre récapitulatif : souhaits (inscrits, réalisés, non réalisés) et DPS déjà passés. Le futur n’y figure pas.'
+            : 'Récapitulatif souhaits / DPS du volontaire (passé uniquement). Il le récupère aussi sur sa propre fiche.'}
         </p>
         <div className="ha-fiche-actions">
           <button type="button" className="ha-fiche-contact" onClick={onRecuperer}>Récupérer</button>
