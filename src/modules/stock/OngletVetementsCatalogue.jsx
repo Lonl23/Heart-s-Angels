@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { supabase } from '@/lib/supabase'
-import { Card, Btn, F, Sel, Empty, Loading } from '@/components/ui'
+import { Card, Btn, F, Sel, Empty, Loading, Modal } from '@/components/ui'
 import {
   CLES_VETEMENT,
   TAILLES_STD,
@@ -54,6 +54,35 @@ export default function OngletVetementsCatalogue({ fournisseurs, onChange, onOk,
     [fournisseurs],
   )
 
+  function ouvrirNouvelArticle() {
+    setEdit({
+      nom: '',
+      cle_dotation: 'polo',
+      prix_unitaire: 28,
+      disponible_commande: true,
+      fournisseur_id: '',
+      ref_fournisseur: '',
+      actif: true,
+    })
+  }
+
+  function ouvrirModifier(p) {
+    setEdit({
+      ...p,
+      fournisseur_id: p.fournisseur_id || '',
+      ref_fournisseur: p.ref_fournisseur || '',
+      prix_unitaire: p.prix_unitaire ?? '',
+    })
+  }
+
+  function ouvrirTaille(parentId) {
+    setVarianteForm({
+      parent_id: parentId || parents[0]?.id || '',
+      variante: '',
+      prix_unitaire: '',
+    })
+  }
+
   async function sauverParent(e) {
     e?.preventDefault?.()
     if (!gerer || !edit) return
@@ -64,7 +93,6 @@ export default function OngletVetementsCatalogue({ fournisseurs, onChange, onOk,
     if (edit.id) {
       ;({ error } = await supabase.from('stock_catalogue').update(payload).eq('id', edit.id))
       if (!error) {
-        // Aligner dispo commande / clé sur les variantes.
         await supabase.from('stock_catalogue').update({
           disponible_commande: !!payload.disponible_commande,
           cle_dotation: payload.cle_dotation,
@@ -145,20 +173,13 @@ export default function OngletVetementsCatalogue({ fournisseurs, onChange, onOk,
     <div>
       <p style={{ color: 'var(--text-muted)', marginTop: 0, lineHeight: 1.45 }}>
         Catalogue des vêtements proposés aux volontaires (commandes payantes).
-        Définissez l’article, le prix, les tailles / variantes. Logistique et informatique peuvent modifier.
+        Ajout et modification dans une fenêtre. Logistique et informatique peuvent modifier.
       </p>
 
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 14, alignItems: 'center' }}>
-        {gerer && (
-          <Btn onClick={() => setEdit({
-            nom: '',
-            cle_dotation: 'polo',
-            prix_unitaire: 28,
-            disponible_commande: true,
-            fournisseur_id: '',
-            ref_fournisseur: '',
-            actif: true,
-          })}>+ Article</Btn>
+        {gerer && <Btn onClick={ouvrirNouvelArticle}>+ Article</Btn>}
+        {gerer && parents.length > 0 && (
+          <Btn kind="soft" onClick={() => ouvrirTaille(parents[0].id)}>+ Taille</Btn>
         )}
         <label style={{ display: 'flex', gap: 6, alignItems: 'center', fontSize: 13, color: 'var(--text-2)' }}>
           <input type="checkbox" checked={montreInactifs} onChange={e => setMontreInactifs(e.target.checked)} />
@@ -167,97 +188,104 @@ export default function OngletVetementsCatalogue({ fournisseurs, onChange, onOk,
       </div>
 
       {edit && (
-        <Card style={{ marginBottom: 14 }}>
-          <strong style={{ display: 'block', marginBottom: 10 }}>
-            {edit.id ? 'Modifier l’article' : 'Nouvel article'}
-          </strong>
-          <form onSubmit={sauverParent}>
-            <F label="Nom" value={edit.nom || ''} set={v => setEdit(s => ({ ...s, nom: v }))} placeholder="Polo Heart's Angels" required />
-            <Sel
-              label="Famille"
-              value={edit.cle_dotation || 'autre'}
-              set={v => setEdit(s => ({ ...s, cle_dotation: v }))}
-              options={CLES_VETEMENT}
+        <Modal
+          title={edit.id ? 'Modifier l’article' : 'Nouveau vêtement'}
+          onClose={() => !busy && setEdit(null)}
+          footer={(
+            <>
+              <Btn onClick={sauverParent} disabled={busy}>{busy ? '…' : 'Enregistrer'}</Btn>
+              <Btn kind="soft" onClick={() => setEdit(null)} disabled={busy}>Annuler</Btn>
+            </>
+          )}
+        >
+          <F label="Nom" value={edit.nom || ''} set={v => setEdit(s => ({ ...s, nom: v }))} placeholder="Polo Heart's Angels" required />
+          <Sel
+            label="Famille"
+            value={edit.cle_dotation || 'autre'}
+            set={v => setEdit(s => ({ ...s, cle_dotation: v }))}
+            options={CLES_VETEMENT}
+          />
+          <F
+            label="Prix unitaire (€)"
+            type="number"
+            value={edit.prix_unitaire ?? ''}
+            set={v => setEdit(s => ({ ...s, prix_unitaire: v }))}
+            placeholder="28"
+          />
+          <Sel
+            label="Fournisseur"
+            value={edit.fournisseur_id || ''}
+            set={v => setEdit(s => ({ ...s, fournisseur_id: v }))}
+            options={optsFour}
+          />
+          <F
+            label="Réf. fournisseur"
+            value={edit.ref_fournisseur || ''}
+            set={v => setEdit(s => ({ ...s, ref_fournisseur: v }))}
+            placeholder="Condor…"
+          />
+          <label style={{ display: 'flex', gap: 8, alignItems: 'center', margin: '4px 0 4px', fontSize: 13.5, cursor: 'pointer' }}>
+            <input
+              type="checkbox"
+              checked={!!edit.disponible_commande}
+              onChange={e => setEdit(s => ({ ...s, disponible_commande: e.target.checked }))}
             />
-            <F
-              label="Prix unitaire (€)"
-              type="number"
-              value={edit.prix_unitaire ?? ''}
-              set={v => setEdit(s => ({ ...s, prix_unitaire: v }))}
-              placeholder="28"
-            />
-            <Sel
-              label="Fournisseur"
-              value={edit.fournisseur_id || ''}
-              set={v => setEdit(s => ({ ...s, fournisseur_id: v }))}
-              options={optsFour}
-            />
-            <F
-              label="Réf. fournisseur"
-              value={edit.ref_fournisseur || ''}
-              set={v => setEdit(s => ({ ...s, ref_fournisseur: v }))}
-              placeholder="Condor…"
-            />
-            <label style={{ display: 'flex', gap: 8, alignItems: 'center', margin: '8px 0 12px', fontSize: 13.5, cursor: 'pointer' }}>
-              <input
-                type="checkbox"
-                checked={!!edit.disponible_commande}
-                onChange={e => setEdit(s => ({ ...s, disponible_commande: e.target.checked }))}
-              />
-              Proposé à la commande volontaire
-            </label>
-            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-              <Btn type="submit" disabled={busy}>{busy ? '…' : 'Enregistrer'}</Btn>
-              <Btn kind="soft" type="button" onClick={() => setEdit(null)}>Annuler</Btn>
-            </div>
-          </form>
-        </Card>
+            Proposé à la commande volontaire
+          </label>
+        </Modal>
       )}
 
       {varianteForm && (
-        <Card style={{ marginBottom: 14 }}>
-          <strong style={{ display: 'block', marginBottom: 10 }}>Ajouter une taille / variante</strong>
-          <form onSubmit={ajouterVariante}>
-            <Sel
-              label="Article"
-              value={varianteForm.parent_id}
-              set={v => setVarianteForm(s => ({ ...s, parent_id: v }))}
-              options={parents.map(p => ({ v: p.id, l: p.nom }))}
-            />
-            <F
-              label="Taille / variante"
-              value={varianteForm.variante || ''}
-              set={v => setVarianteForm(s => ({ ...s, variante: v }))}
-              placeholder="M, 42, coupe femme…"
-            />
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, margin: '6px 0 10px' }}>
-              {TAILLES_STD.map(t => (
-                <button
-                  key={t}
-                  type="button"
-                  onClick={() => setVarianteForm(s => ({ ...s, variante: t }))}
-                  style={{
-                    border: '1px solid var(--border)', borderRadius: 8, padding: '4px 10px',
-                    background: varianteForm.variante === t ? 'var(--accent)' : 'var(--bg-alt)',
-                    color: varianteForm.variante === t ? '#fff' : 'var(--text)',
-                    cursor: 'pointer', fontWeight: 700, fontSize: 13,
-                  }}
-                >{t}</button>
-              ))}
-            </div>
-            <F
-              label="Prix spécifique (€, optionnel)"
-              type="number"
-              value={varianteForm.prix_unitaire ?? ''}
-              set={v => setVarianteForm(s => ({ ...s, prix_unitaire: v }))}
-              placeholder="Vide = prix de l’article"
-            />
-            <div style={{ display: 'flex', gap: 8 }}>
-              <Btn type="submit" disabled={busy}>{busy ? '…' : 'Créer'}</Btn>
-              <Btn kind="soft" type="button" onClick={() => setVarianteForm(null)}>Annuler</Btn>
-            </div>
-          </form>
-        </Card>
+        <Modal
+          title="Ajouter une taille / variante"
+          onClose={() => !busy && setVarianteForm(null)}
+          footer={(
+            <>
+              <Btn onClick={ajouterVariante} disabled={busy}>{busy ? '…' : 'Créer'}</Btn>
+              <Btn kind="soft" onClick={() => setVarianteForm(null)} disabled={busy}>Annuler</Btn>
+            </>
+          )}
+        >
+          <Sel
+            label="Article"
+            value={varianteForm.parent_id}
+            set={v => setVarianteForm(s => ({ ...s, parent_id: v }))}
+            options={parents.map(p => ({ v: p.id, l: p.nom }))}
+          />
+          <F
+            label="Taille / variante"
+            value={varianteForm.variante || ''}
+            set={v => setVarianteForm(s => ({ ...s, variante: v }))}
+            placeholder="M, 42, coupe femme…"
+          />
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, margin: '0 0 10px' }}>
+            {TAILLES_STD.map(t => (
+              <button
+                key={t}
+                type="button"
+                onClick={() => setVarianteForm(s => ({ ...s, variante: t }))}
+                style={{
+                  border: '1px solid var(--border)', borderRadius: 8, padding: '4px 10px',
+                  background: varianteForm.variante === t ? 'var(--accent)' : 'var(--bg-alt)',
+                  color: varianteForm.variante === t ? '#fff' : 'var(--text)',
+                  cursor: 'pointer', fontWeight: 700, fontSize: 13,
+                }}
+              >{t}</button>
+            ))}
+          </div>
+          <F
+            label="Prix spécifique (€, optionnel)"
+            type="number"
+            value={varianteForm.prix_unitaire ?? ''}
+            set={v => setVarianteForm(s => ({ ...s, prix_unitaire: v }))}
+            placeholder="Vide = prix de l’article"
+          />
+          {varianteForm.parent_id && (
+            <p style={{ fontSize: 13, color: 'var(--text-muted)', margin: '4px 0 0' }}>
+              Déjà présentes : {variantesDe(cats, varianteForm.parent_id, { inclureInactifs: true }).map(v => v.variante || v.nom).join(', ') || 'aucune'}
+            </p>
+          )}
+        </Modal>
       )}
 
       {parents.length === 0 ? (
@@ -281,17 +309,8 @@ export default function OngletVetementsCatalogue({ fournisseurs, onChange, onOk,
                   </div>
                   {gerer && (
                     <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                      <Btn kind="soft" style={{ padding: '5px 10px' }} onClick={() => setEdit({
-                        ...p,
-                        fournisseur_id: p.fournisseur_id || '',
-                        ref_fournisseur: p.ref_fournisseur || '',
-                        prix_unitaire: p.prix_unitaire ?? '',
-                      })}>Modifier</Btn>
-                      <Btn kind="soft" style={{ padding: '5px 10px' }} onClick={() => setVarianteForm({
-                        parent_id: p.id,
-                        variante: '',
-                        prix_unitaire: '',
-                      })}>+ Taille</Btn>
+                      <Btn kind="soft" style={{ padding: '5px 10px' }} onClick={() => ouvrirModifier(p)}>Modifier</Btn>
+                      <Btn kind="soft" style={{ padding: '5px 10px' }} onClick={() => ouvrirTaille(p.id)}>+ Taille</Btn>
                       <Btn kind="soft" style={{ padding: '5px 10px' }} disabled={busy} onClick={() => ajouterTaillesStd(p)}>
                         + XS–XXL
                       </Btn>
