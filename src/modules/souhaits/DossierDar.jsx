@@ -9,8 +9,9 @@ import {
 } from './rapportMedicalExport.js'
 import { genererPdfRapportMedical } from './rapportMedicalPdf.js'
 import { envoyerRapportMedical } from '@/lib/envoyerInvitation'
-import { injectionsDetresse } from './missionSchema'
+import { injectionsDetresse, equipePluri, personnePluriRemplie, nomPluri } from './missionSchema'
 import { stupefiantsMission, nomInfirmierEquipage } from './stupefiantsSchema'
+import { synchroniserProtocoleVersTraitements } from './traitementsMission'
 import { genererPdfStupefiantsInstitutions, NOM_PDF_STUPS_INSTITUTIONS } from './stupefiantsInstitutionsPdf'
 import DestinataireRapportMedical, { preparerDestinataireAvantEnvoi } from './DestinataireRapportMedical'
 import MedicamentsMAR from './MedicamentsMAR'
@@ -323,6 +324,32 @@ export default function DossierDar({
     if (error) setErr(error.message)
   }
 
+  async function ajouterTraitementMission(payload) {
+    const { data, error } = await supabase.from('souhait_medicaments').insert({
+      souhait_id: souhaitId,
+      medicament: payload.medicament,
+      dosage: payload.dosage,
+      voie: payload.voie,
+      type_admin: payload.type_admin || 'si_necessaire',
+      horaires: payload.horaires,
+      posologie_max: payload.posologie_max,
+      notes: payload.notes,
+      meta: payload.meta || {},
+      prises: {},
+    }).select('*').single()
+    if (error) throw new Error(error.message)
+    onMedsChange?.(list => [...(list || meds), data])
+  }
+
+  useEffect(() => {
+    if (!souhaitId || !souhait?.mission) return
+    synchroniserProtocoleVersTraitements(supabase, souhaitId, souhait.mission).then(async r => {
+      if (!r?.ok || (!(r.ajoute) && !(r.maj))) return
+      const { data } = await supabase.from('souhait_medicaments').select('*').eq('souhait_id', souhaitId)
+      if (data) onMedsChange?.(() => data)
+    })
+  }, [souhaitId, souhait?.mission?.protocole_detresse])
+
   async function envoyer(e) {
     e.preventDefault()
     setBusy(true)
@@ -408,7 +435,18 @@ export default function DossierDar({
                 Même grille que pendant la mission : cochez ce qui a été donné et à quelle heure. Ces administrations figurent dans le rapport envoyé.
               </p>
               {peutEcrire ? (
-                <MedicamentsMAR meds={meds || []} onSavePrises={sauverPrises} />
+                <MedicamentsMAR
+                  meds={meds || []}
+                  onSavePrises={sauverPrises}
+                  peutAjouter
+                  onAjouterTraitement={ajouterTraitementMission}
+                  medecinsSuggestions={(equipePluri(souhait?.mission) || [])
+                    .filter(r => r.role === 'medecin' && personnePluriRemplie(r))
+                    .map(r => ({ v: nomPluri(r), l: nomPluri(r) }))
+                    .filter(x => x.l)}
+                  stups={stups}
+                  onSaveStups={saveStupefiants}
+                />
               ) : (
                 <ul style={{ paddingLeft: 18, fontSize: 13.5 }}>
                   {(meds || []).map(md => {

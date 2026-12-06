@@ -1,10 +1,12 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Card, Btn, F, Sel, TA, Modal, Flash } from '@/components/ui'
+import { supabase } from '@/lib/supabase'
 import {
   VOIES_DETRESSE, lblVoieDetresse, protocoleDetresse, dosesLigne, injectionsDetresse, maintenantIso,
 } from './missionSchema'
 import { uploadDocSejour, signedDocSejour } from './sejour'
 import { analyserDocumentMedical, lignesDepuisAnalyseProtocole } from './analyserDocumentMedical'
+import { synchroniserProtocoleVersTraitements } from './traitementsMission'
 
 function nid() {
   return (crypto.randomUUID && crypto.randomUUID()) || ('d-' + Math.random().toString(36).slice(2, 10))
@@ -21,9 +23,27 @@ export function ProtocoleDetresseForm({ souhaitId, m, setM }) {
   const lignes = proto.lignes.length ? proto.lignes : [ligneVide()]
   const [busyAnalyse, setBusyAnalyse] = useState(false)
   const [msgAnalyse, setMsgAnalyse] = useState(null)
+  const syncTimer = useRef(null)
 
   function poser(next) {
-    setM(o => ({ ...o, protocole_detresse: { document: proto.document, ...next } }))
+    const bloc = { document: proto.document, ...next }
+    setM(o => ({ ...o, protocole_detresse: bloc }))
+    // Feuille traitements : chaque ligne du protocole devient un SN.
+    if (souhaitId) {
+      clearTimeout(syncTimer.current)
+      syncTimer.current = setTimeout(() => {
+        synchroniserProtocoleVersTraitements(supabase, souhaitId, { protocole_detresse: bloc })
+          .then(r => {
+            if (r?.ok && (r.ajoute || r.maj)) {
+              setMsgAnalyse({
+                ok: true,
+                t: `Protocole synchronisé en « si nécessaire » sur la feuille de traitements (${(r.ajoute || 0) + (r.maj || 0)} ligne(s)).`,
+              })
+            }
+          })
+          .catch(() => {})
+      }, 700)
+    }
   }
   function majLigne(i, patch) {
     const rows = lignes.map((r, j) => (j === i ? { ...r, ...patch } : r))

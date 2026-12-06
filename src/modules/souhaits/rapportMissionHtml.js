@@ -18,8 +18,14 @@ function prisesAdministrees(md) {
   const p = md.prises
   if (Array.isArray(p)) return p.filter(x => x?.heure || x?.donne)
   if (p && typeof p === 'object') {
-    if (Array.isArray(p.events)) return p.events.map(h => ({ heure: h }))
-    return Object.entries(p).filter(([, x]) => x?.donne).map(([h, x]) => ({ heure: x.reelle || h }))
+    if (Array.isArray(p.events)) {
+      return p.events.map(h => (
+        typeof h === 'string'
+          ? { heure: h }
+          : { heure: h?.heure || h?.reelle || '', stock: h?.stock || '' }
+      ))
+    }
+    return Object.entries(p).filter(([, x]) => x?.donne).map(([h, x]) => ({ heure: x.reelle || h, stock: x.stock || '' }))
   }
   return []
 }
