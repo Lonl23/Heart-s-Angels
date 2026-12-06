@@ -108,7 +108,7 @@ export default function App() {
           <Route path="rh/commandes-vetements" element={<RequireAcces feature="commandes_vetements"><CommandesVetements /></RequireAcces>} />
           <Route path="it/organigramme" element={<RequireAcces feature="organigramme_edition"><OrganigrammeEdition /></RequireAcces>} />
           <Route path="it/configuration" element={<RequireAcces feature="config_souhaits"><ConfigurationSouhaits /></RequireAcces>} />
-          <Route path="it/competences" element={<RequireAcces feature="config_competences"><ConfigurationCompetences /></RequireAcces>} />
+          <Route path="it/competences" element={<Navigate to="/app/it/configuration?tab=competences" replace />} />
           <Route path="acces-blocages" element={<RequireStaff><AccesBlocages /></RequireStaff>} />
           <Route path="tresorerie"     element={<RequireAcces feature="tresorerie"><Tresorerie /></RequireAcces>} />
           <Route path="admin"          element={<RequireAcces feature="admin"><Admin /></RequireAcces>} />

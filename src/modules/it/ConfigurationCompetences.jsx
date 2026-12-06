@@ -57,7 +57,7 @@ function vide() {
   }
 }
 
-export default function ConfigurationCompetences() {
+export function CompetencesEditor() {
   const [rows, setRows] = useState([])
   const [err, setErr] = useState('')
   const [edit, setEdit] = useState(null)
@@ -135,10 +135,10 @@ export default function ConfigurationCompetences() {
   }
 
   return (
-    <Page title="Configuration compétences">
+    <div style={{ marginTop: 14 }}>
       <p style={{ color: 'var(--text-muted)', marginTop: 0, maxWidth: 720 }}>
-        Noms des catégories et des compétences affichés sur la fiche volontaire,
-        et obligation éventuelle d’un n° de badge ou de visa.
+        Catégorie (ex. Secourisme) et compétence (ex. ATNUP, AMU, Infirmiers, Secouriste)
+        affichées sur la fiche, avec n° de badge / visa optionnel.
       </p>
       {err && <div style={{ color: '#A32D2D', marginBottom: 10 }}>{err}</div>}
       <Btn
@@ -279,6 +279,14 @@ export default function ConfigurationCompetences() {
           </div>
         </Card>
       )}
+    </div>
+  )
+}
+
+export default function ConfigurationCompetences() {
+  return (
+    <Page title="Configuration compétences">
+      <CompetencesEditor />
     </Page>
   )
 }
