@@ -57,6 +57,62 @@ export function anneeCivile(d = new Date()) {
   return d.getFullYear()
 }
 
+/** Statut RH / cotisation (fiche volontaire). */
+export const STATUTS_MEMBRE = [
+  { v: 'effectif', l: 'Membre effectif (année en cours)' },
+  { v: 'benevole', l: 'Bénévole de l’année en cours' },
+  { v: 'inactif', l: 'Membre inactif' },
+  { v: 'suspendu', l: 'Membre suspendu' },
+  { v: 'exclu', l: 'Membre exclu' },
+]
+
+const STATUTS_OK = new Set(STATUTS_MEMBRE.map(s => s.v))
+
+export function appartenanceVide(annee = anneeCivile()) {
+  return {
+    statut: '',
+    annee,
+    justification: '',
+    date_debut: '',
+    date_fin: '',
+  }
+}
+
+export function appartenanceNormalisee(raw, cotisations) {
+  const base = appartenanceVide()
+  const r = raw && typeof raw === 'object' ? raw : {}
+  let statut = STATUTS_OK.has(r.statut) ? r.statut : ''
+  const annee = Number(r.annee)
+  base.annee = Number.isFinite(annee) && annee >= 1990 && annee <= 2100 ? annee : anneeCivile()
+  base.justification = String(r.justification || '').trim()
+  base.date_debut = r.date_debut || ''
+  base.date_fin = r.date_fin || ''
+  // Anciennes fiches : cotisation en ordre ⇒ effectif de l’année.
+  if (!statut && cotisationAnnee(cotisations, base.annee)?.en_ordre) statut = 'effectif'
+  base.statut = statut
+  return base
+}
+
+export function lblStatutMembre(statut, annee = anneeCivile()) {
+  if (statut === 'effectif') return `Membre effectif ${annee}`
+  if (statut === 'benevole') return `Bénévole ${annee}`
+  if (statut === 'inactif') return 'Membre inactif'
+  if (statut === 'suspendu') return 'Membre suspendu'
+  if (statut === 'exclu') return 'Membre exclu'
+  return `Cotisation ${annee} ?`
+}
+
+export function pillStatutMembre(fiche, annee = anneeCivile()) {
+  const ap = appartenanceNormalisee(fiche?.appartenance, fiche?.cotisations)
+  const an = ap.statut === 'effectif' || ap.statut === 'benevole' ? (ap.annee || annee) : annee
+  return {
+    statut: ap.statut,
+    label: lblStatutMembre(ap.statut, an),
+    ok: ap.statut === 'effectif' || ap.statut === 'benevole',
+    warn: ap.statut === 'suspendu' || ap.statut === 'exclu' || ap.statut === 'inactif',
+  }
+}
+
 export function cotisationsNormalisees(liste) {
   const rows = Array.isArray(liste) ? liste : []
   const by = new Map()
@@ -78,9 +134,18 @@ export function cotisationAnnee(liste, annee = anneeCivile()) {
   return cotisationsNormalisees(liste).find(r => r.annee === annee) || null
 }
 
-/** Membre effectif = cotisation de l’année civile en cours en ordre. */
+/** Membre effectif = statut effectif pour l’année, ou cotisation en ordre (legacy). */
 export function estMembreEffectif(fiche, annee = anneeCivile()) {
+  const ap = appartenanceNormalisee(fiche?.appartenance, fiche?.cotisations)
+  if (ap.statut === 'effectif' && Number(ap.annee) === Number(annee)) return true
+  if (['inactif', 'suspendu', 'exclu'].includes(ap.statut)) return false
+  if (ap.statut === 'benevole') return false
   return !!cotisationAnnee(fiche?.cotisations, annee)?.en_ordre
+}
+
+export function estBenevoleAnnee(fiche, annee = anneeCivile()) {
+  const ap = appartenanceNormalisee(fiche?.appartenance, fiche?.cotisations)
+  return ap.statut === 'benevole' && Number(ap.annee) === Number(annee)
 }
 
 export function upsertCotisation(liste, patch) {
@@ -95,6 +160,19 @@ export function upsertCotisation(liste, patch) {
     notes: patch.notes || '',
   })
   return cur.sort((a, b) => b.annee - a.annee)
+}
+
+/** Applique un statut membre et aligne la cotisation si effectif. */
+export function appliquerStatutMembre(fiche, patch) {
+  const f = fiche && typeof fiche === 'object' ? fiche : {}
+  const prev = appartenanceNormalisee(f.appartenance, f.cotisations)
+  const next = appartenanceNormalisee({ ...prev, ...patch }, f.cotisations)
+  let cotisations = cotisationsNormalisees(f.cotisations)
+  if (next.statut === 'effectif') {
+    const row = cotisationAnnee(cotisations, next.annee) || { annee: next.annee }
+    cotisations = upsertCotisation(cotisations, { ...row, annee: next.annee, en_ordre: true })
+  }
+  return { ...f, appartenance: next, cotisations }
 }
 
 function nid() {

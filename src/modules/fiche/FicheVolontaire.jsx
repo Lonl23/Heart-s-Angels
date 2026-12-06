@@ -16,6 +16,8 @@ import { FormPinSiteProdFiche } from '@/components/PinSiteProd'
 import { ReglageDeuxFacteurs } from '@/components/DeuxFacteurs'
 import {
   anneeCivile, cotisationsNormalisees, estMembreEffectif, upsertCotisation,
+  appartenanceVide, appartenanceNormalisee, appliquerStatutMembre, pillStatutMembre,
+  STATUTS_MEMBRE,
   dotationVide, dotationNormalisee, vetementVide, badgeInstitutionVide,
   TYPES_VETEMENT, lblTypeVetement,
   SERVICES_ADHESION, servicesAdhesionVides, servicesAdhesionNormalises,
@@ -36,6 +38,7 @@ const vide = {
   medecin:{ urgentiste:false },
   contacts_urgence:[],
   cotisations: [],
+  appartenance: appartenanceVide(),
   dotation: dotationVide(),
   notif_prefs: prefsDepuisFiche(null),
 }
@@ -56,6 +59,7 @@ function ficheDepuisProfil(dataFiche) {
     roles_asbl: src.roles_asbl || [],
     contacts_urgence: src.contacts_urgence || [],
     cotisations: cotisationsNormalisees(src.cotisations),
+    appartenance: appartenanceNormalisee(src.appartenance, src.cotisations),
     dotation: dotationNormalisee(src.dotation),
     adresse_detail,
     adresse: adresseLigne(adresse_detail) || src.adresse || '',
@@ -265,6 +269,7 @@ export default function FicheVolontaire({ userId, onBack }) {
       adresse: adresseLigne(adresse_detail) || f.adresse || '',
       services: servicesAdhesionNormalises(f.services),
       cotisations: cotisationsNormalisees(f.cotisations),
+      appartenance: appartenanceNormalisee(f.appartenance, f.cotisations),
       dotation: dotationNormalisee(f.dotation),
       administrateur: !!f.administrateur,
       autorisation_photos: !!f.autorisation_photos,
@@ -389,6 +394,7 @@ export default function FicheVolontaire({ userId, onBack }) {
 
   const anneeCotis = anneeCivile()
   const membreEffectif = estMembreEffectif(f, anneeCotis)
+  const pillMembre = pillStatutMembre(f, anneeCotis)
   const onglets = [
     { v: 'info', l: 'Information' },
     { v: 'adhesion', l: 'Adhésion' },
@@ -466,8 +472,8 @@ export default function FicheVolontaire({ userId, onBack }) {
               </span>
               {f.type_benevole === 'medical' && <span className="ha-fiche-pill">Médical</span>}
               {f.type_benevole === 'non_medical' && <span className="ha-fiche-pill">Non médical</span>}
-              <span className={'ha-fiche-pill' + (membreEffectif ? ' is-ok' : ' is-attente')}>
-                {membreEffectif ? `Membre effectif ${anneeCotis}` : `Cotisation ${anneeCotis} à jour ?`}
+              <span className={'ha-fiche-pill' + (pillMembre.ok ? ' is-ok' : pillMembre.warn ? ' is-attente' : ' is-attente')}>
+                {pillMembre.label}
               </span>
               {rolePill && <span className="ha-fiche-pill is-muted">{rolePill}</span>}
             </div>
@@ -917,13 +923,27 @@ function AdhesionRh({ f, set, peutEcrire, annee, membreEffectif }) {
   const courante = cotisations.find(c => c.annee === annee) || {
     annee, en_ordre: false, date_paiement: '', montant: '', notes: '',
   }
+  const appartenance = appartenanceNormalisee(f.appartenance, f.cotisations)
   const services = servicesAdhesionNormalises(f.services)
   const anneesListe = [...new Set([annee, annee - 1, annee - 2, ...cotisations.map(c => c.annee)])]
     .filter((y, i, a) => a.indexOf(y) === i)
     .sort((a, b) => b - a)
+  const actifAnnee = appartenance.statut === 'effectif' || appartenance.statut === 'benevole'
+  const besoinJustif = appartenance.statut === 'suspendu' || appartenance.statut === 'exclu'
+
+  function majFiche(patch) {
+    // Plusieurs clés d’un coup (appartenance + cotisations) pour éviter l’écrasement.
+    Object.entries(patch).forEach(([k, v]) => set(k, v))
+  }
 
   function majCotis(patch) {
     set('cotisations', upsertCotisation(f.cotisations, { ...courante, ...patch, annee }))
+  }
+
+  function majStatut(patch) {
+    if (!peutEcrire) return
+    const next = appliquerStatutMembre(f, { ...appartenance, annee, ...patch })
+    majFiche({ appartenance: next.appartenance, cotisations: next.cotisations })
   }
 
   return (
@@ -969,17 +989,91 @@ function AdhesionRh({ f, set, peutEcrire, annee, membreEffectif }) {
       </Card>
 
       <Card style={{ marginBottom: 0 }}>
+        <Sec>Statut cotisation / appartenance</Sec>
+        <p style={{ margin: '0 0 12px', fontSize: 13, color: 'var(--text-muted)', lineHeight: 1.45 }}>
+          Effectif ou bénévole pour l’année civile, membre inactif, suspendu (justification + dates)
+          ou exclu (justification + date).
+        </p>
+        <Sel
+          label="Statut"
+          value={appartenance.statut || ''}
+          set={v => majStatut({
+            statut: v,
+            annee: (v === 'effectif' || v === 'benevole') ? annee : appartenance.annee,
+            justification: (v === 'suspendu' || v === 'exclu') ? appartenance.justification : '',
+            date_debut: (v === 'suspendu' || v === 'exclu') ? appartenance.date_debut : '',
+            date_fin: v === 'suspendu' ? appartenance.date_fin : '',
+          })}
+          options={[{ v: '', l: '— À définir —' }, ...STATUTS_MEMBRE.map(s => ({ v: s.v, l: s.l }))]}
+          disabled={!peutEcrire}
+        />
+        {actifAnnee && (
+          <p style={{ margin: '8px 0 0', fontSize: 13, color: '#3B6D11', fontWeight: 650 }}>
+            {appartenance.statut === 'effectif'
+              ? `Membre effectif ${annee}${membreEffectif ? '' : ''}.`
+              : `Bénévole de l’année ${annee}.`}
+          </p>
+        )}
+        {appartenance.statut === 'inactif' && (
+          <p style={{ margin: '8px 0 0', fontSize: 13, color: 'var(--text-muted)' }}>
+            Membre inactif — hors activité pour l’association.
+          </p>
+        )}
+        {besoinJustif && (
+          <div style={{ marginTop: 10, display: 'flex', flexDirection: 'column', gap: 8 }}>
+            <F
+              label="Justification"
+              value={appartenance.justification || ''}
+              set={v => majStatut({ justification: v })}
+              disabled={!peutEcrire}
+              placeholder={appartenance.statut === 'exclu' ? 'Motif d’exclusion…' : 'Motif de suspension…'}
+            />
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(180px,1fr))', gap: '0 16px' }}>
+              <F
+                label={appartenance.statut === 'exclu' ? 'Date d’exclusion' : 'Début de suspension'}
+                type="date"
+                value={appartenance.date_debut || ''}
+                set={v => majStatut({ date_debut: v })}
+                disabled={!peutEcrire}
+              />
+              {appartenance.statut === 'suspendu' && (
+                <F
+                  label="Fin de suspension"
+                  type="date"
+                  value={appartenance.date_fin || ''}
+                  set={v => majStatut({ date_fin: v })}
+                  disabled={!peutEcrire}
+                />
+              )}
+            </div>
+          </div>
+        )}
+        {!peutEcrire && (
+          <p style={{ fontSize: 12.5, color: 'var(--text-muted)', margin: '10px 0 0' }}>
+            Consultation seule — la RH encode le statut.
+          </p>
+        )}
+      </Card>
+
+      <Card style={{ marginBottom: 0 }}>
         <Sec>Cotisation — année civile {annee}</Sec>
         <p style={{ margin: '0 0 12px', fontSize: 13, color: 'var(--text-muted)', lineHeight: 1.45 }}>
-          Un volontaire est <strong>membre effectif</strong> lorsqu’il est en ordre de cotisation pour l’année civile en cours.
-          {membreEffectif
-            ? ` Statut actuel : membre effectif ${annee}.`
-            : ` Statut actuel : pas encore en ordre pour ${annee}.`}
+          Paiement de la cotisation (historique). Passer en <strong>membre effectif</strong> coche automatiquement « en ordre » pour {annee}.
         </p>
         <Toggle
           label={`En ordre de cotisation ${annee}`}
           on={!!courante.en_ordre}
-          onClick={() => peutEcrire && majCotis({ en_ordre: !courante.en_ordre })}
+          onClick={() => {
+            if (!peutEcrire) return
+            const next = !courante.en_ordre
+            const cotis = upsertCotisation(f.cotisations, { ...courante, en_ordre: next, annee })
+            if (next && appartenance.statut !== 'effectif') {
+              const applied = appliquerStatutMembre({ ...f, cotisations: cotis }, { statut: 'effectif', annee })
+              majFiche({ appartenance: applied.appartenance, cotisations: applied.cotisations })
+            } else {
+              set('cotisations', cotis)
+            }
+          }}
         />
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(180px,1fr))', gap: '0 16px', marginTop: 10 }}>
           <F
