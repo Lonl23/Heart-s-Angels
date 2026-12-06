@@ -17,6 +17,7 @@ import { FormPinOuverture } from '@/components/PinArchive'
 import { Link } from 'react-router-dom'
 import DossierDar from './DossierDar'
 import { envoyerRapportAutoFinSouhait } from './envoyerRapportAutoFinSouhait'
+import { envoyerRapportLogistiqueAutoFinSouhait } from './envoyerRapportLogistiqueAutoFinSouhait'
 
 export default function DetailSouhait({ id, onBack, onPreparer, onVoir, preparer=false }) {
   const { peutEncoderPatientSouhait, peutProgrammerSouhait, peutOuvrirArchives, profile } = useAuth()
@@ -109,6 +110,9 @@ export default function DetailSouhait({ id, onBack, onPreparer, onVoir, preparer
     if (v === 'terminee_terrain' || v === 'realise') {
       envoyerRapportAutoFinSouhait(id).catch(e => {
         console.warn('envoi auto rapport fin souhait', e)
+      })
+      envoyerRapportLogistiqueAutoFinSouhait(id).catch(e => {
+        console.warn('envoi auto rapport logistique', e)
       })
     }
   }

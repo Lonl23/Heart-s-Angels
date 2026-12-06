@@ -18,6 +18,7 @@ import {
   estSouhaitDemo, estSouhaitFormationPrep,
 } from './statuts'
 import { envoyerRapportAutoFinSouhait } from './envoyerRapportAutoFinSouhait'
+import { envoyerRapportLogistiqueAutoFinSouhait } from './envoyerRapportLogistiqueAutoFinSouhait'
 
 export {
   STATUTS, PIPELINE, PIPELINE_ENCODE, KANBAN_COLONNES, ATTENTE_RAISONS, DEMANDE_STATUTS,
@@ -283,6 +284,9 @@ function Kanban({ onOpen, userId }) {
       if (col === 'terminee_terrain' || col === 'realise') {
         envoyerRapportAutoFinSouhait(id).catch(e => {
           console.warn('envoi auto rapport fin souhait', e)
+        })
+        envoyerRapportLogistiqueAutoFinSouhait(id).catch(e => {
+          console.warn('envoi auto rapport logistique', e)
         })
       }
     }

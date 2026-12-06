@@ -130,6 +130,31 @@ export async function envoyerRapportMedical({
   return { ok: false, error: await lireErreur(data, error) }
 }
 
+/** Rapport logistique fin de mission → coords logistique / transport. */
+export async function envoyerRapportLogistique({
+  souhaitId, email, destinatairePrenom, destinataireNom, html, texte, sujet, pieces,
+}) {
+  const adresse = String(email || '').trim()
+  const prenom = String(destinatairePrenom || '').trim()
+  const nom = String(destinataireNom || '').trim()
+  if (!souhaitId) return { ok: false, error: 'Souhait manquant.' }
+  if (!adresse.includes('@')) return { ok: false, error: 'Adresse e-mail manquante.' }
+  if (!prenom || !nom) return { ok: false, error: 'Indiquez le prénom et le nom du destinataire.' }
+  const { data, error } = await invokeEnvoyerInvitation({
+    action: 'rapport_logistique',
+    souhait_id: souhaitId,
+    email: adresse,
+    destinataire_prenom: prenom,
+    destinataire_nom: nom,
+    sujet: String(sujet || '').trim() || undefined,
+    html,
+    texte,
+    pieces: Array.isArray(pieces) && pieces.length ? pieces : undefined,
+  })
+  if (data?.ok) return { ok: true }
+  return { ok: false, error: await lireErreur(data, error) }
+}
+
 /** Mail de renouvellement d’adhésion (cotisation AG) — un volontaire ou lot. */
 export async function envoyerRenouvellementAdhesion({ userId, annee, force = false } = {}) {
   const { data, error } = await invokeEnvoyerInvitation({

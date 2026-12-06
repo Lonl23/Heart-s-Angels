@@ -35,6 +35,7 @@ import {
   navCibleTerrain, arretsVehicule, arretParKey, peutRetourUrgence,
 } from './trajetTerrain'
 import { envoyerRapportAutoFinSouhait } from './envoyerRapportAutoFinSouhait'
+import { envoyerRapportLogistiqueAutoFinSouhait } from './envoyerRapportLogistiqueAutoFinSouhait'
 
 const fmtDt = v => v ? new Date(v).toLocaleString('fr-BE', { dateStyle:'short', timeStyle:'short' }) : '—'
 
@@ -365,6 +366,9 @@ export default function MissionExecution({ souhaitId, onBack }) {
     if (statutPose === 'terminee_terrain' || statutPose === 'realise') {
       envoyerRapportAutoFinSouhait(souhaitId).catch(e => {
         console.warn('envoi auto rapport fin souhait', e)
+      })
+      envoyerRapportLogistiqueAutoFinSouhait(souhaitId).catch(e => {
+        console.warn('envoi auto rapport logistique', e)
       })
     }
     flash()
