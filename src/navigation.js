@@ -18,6 +18,7 @@ export const DEPARTEMENTS = [
       { key: 'defraiements', to: '/app/defraiements', label: 'Défraiements', icon: '🧾', desc: 'Note de frais : forfait et km' },
       { key: 'annuaire', to: '/app/annuaire', label: 'Annuaire', icon: '📇', desc: 'Bénéficiaires, contacts rattachés, institutions' },
       { key: 'organigramme', to: '/app/rh/organigramme', label: 'Organigramme', icon: '🌳', desc: 'N+1, téléphone et e-mail des responsables' },
+      { key: 'commandes_vetements', to: '/app/rh/commandes-vetements', label: 'Commandes vêtements', icon: '👕', desc: 'Tailles, commandes payantes et remises' },
       { key: 'evenements', to: '/app/evenements', label: 'Événements internes', icon: '📣', desc: 'Vignettes ASBL : page d’inscription dans l’app' },
       { key: 'ouvertures', to: '/app/ouvertures', label: 'Inscriptions ouvertes', icon: '🔗', desc: 'Liens Facebook / soirées d’info → liste puis accès app' },
       { key: 'actualites', to: '/app/actualites', label: 'Actualités', icon: '📰', desc: 'Les nouvelles de l’ASBL' },
@@ -111,6 +112,7 @@ export function moduleAutorise(key, auth) {
   if (key === 'actualites') return true
   if (key === 'actualites_edition') return auth.peutPublierActualites()
   if (key === 'organigramme') return true
+  if (key === 'commandes_vetements') return auth.can('staff')
   if (key === 'tresorerie') return auth.peutGererDefraiements()
   if (key === 'flotte') return auth.canAccess('stock')
   if (key === 'ouvertures') return auth.canAccess('evenements')

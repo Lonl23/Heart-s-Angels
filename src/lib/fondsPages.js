@@ -19,6 +19,7 @@ export const PAGES_FONDS = [
   { k: 'defraiements', l: 'Défraiements', hint: 'Notes de frais', groupe: 'Modules' },
   { k: 'annuaire', l: 'Annuaire', hint: 'Bénéficiaires et institutions', groupe: 'Modules' },
   { k: 'organigramme', l: 'Organigramme', hint: 'Consultation', groupe: 'Modules' },
+  { k: 'commandes_vetements', l: 'Commandes vêtements', hint: 'Commandes payantes', groupe: 'Modules' },
   { k: 'evenements', l: 'Événements internes', hint: 'Réunions ASBL', groupe: 'Modules' },
   { k: 'actualites', l: 'Actualités', hint: 'Lecture des nouvelles', groupe: 'Modules' },
   { k: 'souhaits', l: 'Préparation souhait', hint: 'Dossiers', groupe: 'Modules' },
@@ -50,6 +51,7 @@ export function pageFondDepuisChemin(path) {
   if (p.startsWith('/app/admin')) return 'admin'
   if (p.startsWith('/app/it/organigramme')) return 'organigramme_edition'
   if (p.startsWith('/app/rh/organigramme')) return 'organigramme'
+  if (p.startsWith('/app/rh/commandes-vetements')) return 'commandes_vetements'
   if (p.startsWith('/app/it/configuration')) return 'config_souhaits'
   if (p.startsWith('/app/it/actualites')) return 'actualites_edition'
   if (p.startsWith('/app/it/statistiques')) return 'statistiques'
