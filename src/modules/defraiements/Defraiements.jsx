@@ -36,8 +36,9 @@ function msgRpc(error, fallback) {
 }
 
 export default function Defraiements() {
-  const { profile, peutGererDefraiements, peutEncoderDefraiementsAutrui, peutSupprimerNoteFrais } = useAuth()
+  const { profile, peutGererDefraiements, peutValiderDefraiementsN2, peutEncoderDefraiementsAutrui, peutSupprimerNoteFrais } = useAuth()
   const tresorier = peutGererDefraiements()
+  const presidentN2 = peutValiderDefraiementsN2()
   const encoderAutrui = peutEncoderDefraiementsAutrui()
   const peutSupprimer = peutSupprimerNoteFrais()
   const [notes, setNotes] = useState([])
@@ -99,6 +100,7 @@ export default function Defraiements() {
       <EditeurNote
         initiale={edition}
         tresorier={tresorier}
+        presidentN2={presidentN2}
         encoderAutrui={encoderAutrui}
         peutSupprimer={peutSupprimer}
         moi={profile}
@@ -121,7 +123,7 @@ export default function Defraiements() {
           {[
             { v: 'miennes', l: 'Mes notes' },
             { v: 'a_verifier', l: 'À valider N+1' },
-            { v: 'a_autoriser', l: 'À valider N+2' },
+            { v: 'a_autoriser', l: 'À valider N+2 (président)' },
             { v: 'a_virer', l: 'À virer' },
             { v: 'toutes', l: 'Toutes' },
             { v: 'payees', l: 'Payées' },
@@ -196,7 +198,7 @@ export default function Defraiements() {
   )
 }
 
-function EditeurNote({ initiale, tresorier, encoderAutrui, peutSupprimer, moi, onClose }) {
+function EditeurNote({ initiale, tresorier, presidentN2, encoderAutrui, peutSupprimer, moi, onClose }) {
   const [userId, setUserId] = useState(initiale.user_id || moi.id)
   const [mois, setMois] = useState(String(initiale.periode_mois || (now.getMonth() + 1)))
   const [annee, setAnnee] = useState(String(initiale.periode_annee || now.getFullYear()))
@@ -536,7 +538,9 @@ function EditeurNote({ initiale, tresorier, encoderAutrui, peutSupprimer, moi, o
         </div>
         <div style={{ fontSize: 12.5, color: 'var(--text-muted)', marginTop: 4, lineHeight: 1.45 }}>
           Pas d’encodage à l’avance. Si une note existe déjà pour ce mois, elle est rouverte (une seule fiche).
-          {noteCoord ? ' Coordinateur : validation directe par le N+2 après soumission.' : ' Circuit : N+1 puis N+2.'}
+          {noteCoord
+            ? ' Coordinateur : validation directe par le président (N+2) après soumission.'
+            : ' Circuit : N+1 puis président (N+2) — obligatoire, même si la note a été encodée pour autrui.'}
         </div>
         {(tresorier || encoderAutrui) && userId !== moi.id && (
           <div style={{ fontSize: 13, color: 'var(--text-muted)', marginTop: 6 }}>
@@ -697,9 +701,9 @@ function EditeurNote({ initiale, tresorier, encoderAutrui, peutSupprimer, moi, o
             }}>Refuser</Btn>
           </>
         )}
-        {tresorier && ((noteCoord && (statut === 'soumise' || statut === 'verifiee')) || statut === 'approuve_n1') && idNote && (
+        {presidentN2 && ((noteCoord && (statut === 'soumise' || statut === 'verifiee')) || statut === 'approuve_n1') && idNote && (
           <>
-            <Btn kind="ok" onClick={() => actionRpc('valider_note_frais_n2', { p_id: idNote })} disabled={saving}>Valider N+2</Btn>
+            <Btn kind="ok" onClick={() => actionRpc('valider_note_frais_n2', { p_id: idNote })} disabled={saving}>Valider N+2 (président)</Btn>
             <Btn kind="danger" onClick={() => {
               const t = window.prompt('Motif du refus ?') || ''
               if (!t.trim()) return
