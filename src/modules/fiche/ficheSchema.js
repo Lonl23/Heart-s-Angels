@@ -1,8 +1,8 @@
 // Listes de référence de la fiche volontaire.
 
 export const QUALIFS = [
-  { v:'ambulancier', l:'Ambulancier(ère)' },
-  { v:'infirmier',   l:'Infirmier(ère)' },
+  { v:'ambulancier', l:'ATNUP' },
+  { v:'infirmier',   l:'Infirmiers' },
   { v:'medecin',     l:'Médecin' },
   { v:'kine',        l:'Kiné' },
   { v:'psychologue', l:'Psychologue' },

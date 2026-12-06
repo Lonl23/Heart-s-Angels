@@ -31,6 +31,7 @@ export const PAGES_FONDS = [
   { k: 'admin', l: 'Administration', hint: 'Partenaires et accès', groupe: 'Modules' },
   { k: 'organigramme_edition', l: 'Composition de l’organigramme', hint: 'IT', groupe: 'Modules' },
   { k: 'config_souhaits', l: 'Configuration souhaits', hint: 'Bases, institutions, matériel', groupe: 'Modules' },
+  { k: 'config_competences', l: 'Configuration compétences', hint: 'Catégories et n° visa / badge', groupe: 'Modules' },
   { k: 'actualites_edition', l: 'Rédaction des actualités', hint: 'IT', groupe: 'Modules' },
   { k: 'statistiques', l: 'Statistiques', hint: 'Graphiques', groupe: 'Modules' },
   { k: 'stock', l: 'Stock', hint: 'Matériel et mouvements', groupe: 'Modules' },
@@ -52,7 +53,9 @@ export function pageFondDepuisChemin(path) {
   if (p.startsWith('/app/it/organigramme')) return 'organigramme_edition'
   if (p.startsWith('/app/rh/organigramme')) return 'organigramme'
   if (p.startsWith('/app/rh/commandes-vetements')) return 'commandes_vetements'
+  if (p.startsWith('/app/rh/competences')) return 'config_competences'
   if (p.startsWith('/app/it/configuration')) return 'config_souhaits'
+  if (p.startsWith('/app/it/competences')) return 'config_competences'
   if (p.startsWith('/app/it/actualites')) return 'actualites_edition'
   if (p.startsWith('/app/it/statistiques')) return 'statistiques'
   if (p.startsWith('/app/actualites')) return 'actualites'

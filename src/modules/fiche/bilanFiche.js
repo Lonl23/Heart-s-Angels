@@ -1,6 +1,7 @@
 import { QUALIFS, SPECIALISATIONS_INF, lblRoleMission } from './ficheSchema'
 import { libelleTypeActivite } from '@/modules/secours/activitesSecours'
 import { STATUTS as STATUTS_SOUHAIT } from '@/modules/souhaits/statuts'
+import { COMPETENCES_DEFAUT, getChampFiche } from '@/lib/competencesReferentiel'
 
 const CAT_QUAL = {
   ambulancier: 'Secourisme',
@@ -77,47 +78,84 @@ export function libelleStatutCompetence(statut) {
   return 'Principale'
 }
 
-/** Lignes du tableau de compétences, à partir de la fiche. */
-export function lignesCompetence(f) {
-  const rows = []
+function ligneDepuisDef(f, def, quals) {
+  if (!def || def.actif === false) return null
+  const categorie = (def.categorie || 'Autre').trim() || 'Autre'
+  const libelle = (def.libelle || def.cle || '').trim() || def.cle
+  let present = false
+
+  if (def.detection === 'qualification') {
+    present = quals.includes(def.valeur)
+  } else if (def.detection === 'champ_rempli') {
+    present = !!getChampFiche(f, def.champ_numero)
+  } else if (def.detection === 'permis') {
+    present = !!f?.permis?.[def.valeur]
+  } else if (def.detection === 'selection') {
+    present = !!f?.permis?.selection_medicale
+  } else {
+    return null
+  }
+  if (!present) return null
+
+  let description = libelle
+  const numero = def.besoin_numero ? getChampFiche(f, def.champ_numero) : ''
+  if (numero) {
+    const prefix = (def.label_numero || '').trim()
+    description = prefix ? `${libelle} · ${prefix} ${numero}` : `${libelle} · ${numero}`
+  }
+
+  const exp = getChampFiche(f, def.champ_validite)
+  let expiration = 'Permanente'
+  let statut = 'principale'
+  if (exp) {
+    expiration = fmtDate(exp)
+    const etat = etatExpiration(exp)
+    statut = etat === 'ok' ? 'principale' : etat
+  } else if (def.besoin_numero || def.champ_validite) {
+    expiration = 'Sans date'
+  }
+
+  return {
+    categorie,
+    type: libelle,
+    description,
+    expiration,
+    statut,
+    cle: def.cle,
+  }
+}
+
+/** Lignes du tableau de compétences, à partir de la fiche (+ référentiel IT optionnel). */
+export function lignesCompetence(f, referentiel) {
   const quals = Array.isArray(f?.qualifications) ? f.qualifications : []
+  const defs = (Array.isArray(referentiel) && referentiel.length ? referentiel : COMPETENCES_DEFAUT)
+    .filter(r => r && r.actif !== false)
+    .slice()
+    .sort((a, b) => (Number(a.ordre) || 0) - (Number(b.ordre) || 0) || String(a.libelle || '').localeCompare(String(b.libelle || ''), 'fr'))
+
+  const rows = []
+  const handledQuals = new Set()
+
+  for (const def of defs) {
+    const ligne = ligneDepuisDef(f, def, quals)
+    if (!ligne) continue
+    rows.push(ligne)
+    if (def.detection === 'qualification' && def.valeur) handledQuals.add(def.valeur)
+  }
+
+  // Qualifications présentes sur la fiche mais absentes du référentiel.
   for (const q of quals) {
+    if (handledQuals.has(q)) continue
     const def = QUALIFS.find(x => x.v === q)
-    let description = def?.l || q
-    let expiration = 'Permanente'
-    let statut = 'principale'
-    let categorie = CAT_QUAL[q] || 'Autre'
-    if (q === 'ambulancier' && f.ambulancier?.visa_atnup) {
-      categorie = 'ATNUP'
-      description += ` · visa ${f.ambulancier.visa_atnup}`
-      const exp = f.ambulancier?.atnup_validite
-      if (exp) {
-        expiration = fmtDate(exp)
-        const etat = etatExpiration(exp)
-        statut = etat === 'ok' ? 'principale' : etat
-      } else {
-        expiration = 'Sans date'
-      }
-    }
-    if (q === 'infirmier' && f.infirmier?.visa) {
-      description += ` · visa ${f.infirmier.visa}`
-      const exp = f.infirmier?.visa_validite
-      if (exp) {
-        expiration = fmtDate(exp)
-        const etat = etatExpiration(exp)
-        statut = etat === 'ok' ? 'principale' : etat
-      } else if (f.infirmier?.visa) {
-        expiration = 'Sans date'
-      }
-    }
     rows.push({
-      categorie,
+      categorie: CAT_QUAL[q] || 'Autre',
       type: def?.l || q,
-      description,
-      expiration,
-      statut,
+      description: def?.l || q,
+      expiration: 'Permanente',
+      statut: 'principale',
     })
   }
+
   for (const s of f?.infirmier?.specialisations || []) {
     const def = SPECIALISATIONS_INF.find(x => x.v === s)
     rows.push({
@@ -128,38 +166,7 @@ export function lignesCompetence(f) {
       statut: 'secondaire',
     })
   }
-  if (f?.ambulancier?.badge_112) {
-    const exp = f.ambulancier?.badge_112_validite
-    const etat = exp ? etatExpiration(exp) : 'ok'
-    rows.push({
-      categorie: 'AMU',
-      type: 'AMU',
-      description: `AMU · ${String(f.ambulancier.badge_112)}`,
-      expiration: exp ? fmtDate(exp) : 'Sans date',
-      statut: etat === 'ok' ? 'principale' : etat,
-    })
-  }
-  const permis = [
-    ['B', 'Permis voiture'],
-    ['C', 'Permis poids lourd'],
-    ['E', 'Permis remorque'],
-  ]
-  for (const [k, label] of permis) {
-    if (f?.permis?.[k]) {
-      rows.push({ categorie: 'Permis', type: k, description: label, expiration: 'Permanente', statut: 'principale' })
-    }
-  }
-  if (f?.permis?.selection_medicale) {
-    const exp = f.permis.selection_validite
-    const etat = etatExpiration(exp)
-    rows.push({
-      categorie: 'Permis',
-      type: 'Sélection',
-      description: 'Sélection médicale',
-      expiration: exp ? fmtDate(exp) : 'Sans date',
-      statut: etat === 'ok' ? 'principale' : etat,
-    })
-  }
+
   return rows
 }
 

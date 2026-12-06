@@ -19,6 +19,7 @@ export const DEPARTEMENTS = [
       { key: 'annuaire', to: '/app/annuaire', label: 'Annuaire', icon: '📇', desc: 'Bénéficiaires, contacts rattachés, institutions' },
       { key: 'organigramme', to: '/app/rh/organigramme', label: 'Organigramme', icon: '🌳', desc: 'N+1, téléphone et e-mail des responsables' },
       { key: 'commandes_vetements', to: '/app/rh/commandes-vetements', label: 'Commandes vêtements', icon: '👕', desc: 'Tailles, commandes payantes et remises' },
+      { key: 'config_competences', to: '/app/rh/competences', label: 'Configuration compétences', icon: '🪪', desc: 'Catégories et compétences (ATNUP, AMU, Infirmiers, Secouriste) + n° visa/badge' },
       { key: 'evenements', to: '/app/evenements', label: 'Événements internes', icon: '📣', desc: 'Vignettes ASBL : page d’inscription dans l’app' },
       { key: 'ouvertures', to: '/app/ouvertures', label: 'Inscriptions ouvertes', icon: '🔗', desc: 'Liens Facebook / soirées d’info → liste puis accès app' },
       { key: 'actualites', to: '/app/actualites', label: 'Actualités', icon: '📰', desc: 'Les nouvelles de l’ASBL' },
@@ -94,7 +95,7 @@ export function moduleAutorise(key, auth) {
     return true
   }
   if (key === 'ma_fiche') return auth.can('staff') && !auth.peutGererFiches()
-  if (key === 'fiches' || key === 'candidatures_volontariat') return auth.peutGererFiches()
+  if (key === 'fiches' || key === 'candidatures_volontariat' || key === 'config_competences') return auth.peutGererFiches()
   if (key === 'admin' || key === 'organigramme_edition' || key === 'config_souhaits' || key === 'statistiques') return auth.peutGererApp()
   if (key === 'acces_blocages') return auth.peutBloquerAcces?.()
   if (key === 'modules_menu' || key === 'connectes') return auth.peutGererHelpdesk?.()
