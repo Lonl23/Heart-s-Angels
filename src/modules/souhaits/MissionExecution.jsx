@@ -726,8 +726,9 @@ export default function MissionExecution({ souhaitId, onBack }) {
   const essenceN = Number(String(vecteur?.essence_pct ?? '').replace(',', '.'))
   const essenceConnue = vecteur && vecteur.essence_pct !== '' && vecteur.essence_pct != null && Number.isFinite(essenceN)
   const besoinPleinMatin = !!(essenceConnue && essenceN < 100)
-  const extrasManquants = (!jouette && aLaBase && besoinPleinMatin && !pleinCarburantOk(photos?.ticket_carburant_matin))
-    ? ['plein du matin (carte essence ou photo ticket/pompe)']
+  // Le choix carte/ticket se fait à la pompe (départ partiel), pas au check véhicule.
+  const extrasManquants = (!jouette && etape === 'depart_plein' && !pleinCarburantOk(photos?.ticket_carburant_matin))
+    ? ['justifier le plein (carte essence ou ticket / pompe)']
     : []
   const manquantsHint = jouette ? null : ([...miss, ...extrasManquants].join(', ') || null)
   /* Traitements : tant que le patient est à bord (PEC → retour inclus, y compris en route). */
@@ -949,24 +950,23 @@ export default function MissionExecution({ souhaitId, onBack }) {
                     label="Essence"
                   />
                 </div>
-                {jouette && (
-                  <p style={{ fontSize:13.5, color:'var(--text-muted)', margin:'10px 0 0' }}>
-                    Formation : un % &lt; 100 ouvre l’écran « départ partiel ». Vous pouvez aussi mettre 100 %.
+                {essenceConnue && besoinPleinMatin && (
+                  <p style={{ fontSize: 13.5, color: '#BA7517', margin: '10px 0 0', lineHeight: 1.45, fontWeight: 600 }}>
+                    {jouette
+                      ? `Formation : ${essenceN} % — l’écran suivant simule le plein à la pompe (carte ou ticket).`
+                      : `Réservoir à ${essenceN} % — au suivant : départ partiel pour faire le plein (carte ou ticket à la pompe).`}
                   </p>
                 )}
-                <PleinMatin
-                  essenceConnue={essenceConnue}
-                  essenceN={essenceN}
-                  besoinPlein={besoinPleinMatin}
-                  meta={photos.ticket_carburant_matin}
-                  onCapture={f => captureTicket(f, 'ticket_carburant_matin')}
-                  onMontant={n => sauverMontantTicket('ticket_carburant_matin', n)}
-                  onChoisirCarte={() => choisirCarteEssence('ticket_carburant_matin')}
-                  onReset={() => resetPleinCarburant('ticket_carburant_matin')}
-                  disabled={locked || !vecteurId}
-                  optionnel={false}
-                  formation={jouette}
-                />
+                {essenceConnue && !besoinPleinMatin && (
+                  <p style={{ fontSize: 13.5, color: '#3B6D11', margin: '10px 0 0' }}>
+                    Réservoir à {essenceN} % — pas de plein du matin.
+                  </p>
+                )}
+                {!essenceConnue && (
+                  <p style={{ fontSize: 13.5, color: 'var(--text-muted)', margin: '10px 0 0' }}>
+                    Indiquez le niveau d’essence sur la jauge (check véhicule).
+                  </p>
+                )}
               </Section>
               {docsSejour.length > 0 && (
                 <Section titre="Documents (hôtel, parking…)">
@@ -1017,17 +1017,9 @@ export default function MissionExecution({ souhaitId, onBack }) {
             <Section titre="Départ partiel — aller faire le plein">
               <p style={{ fontSize: 15, fontWeight: 800, color: '#BA7517', marginTop: 0, lineHeight: 1.45 }}>
                 {jouette
-                  ? 'Formation : simulez un plein. Carte essence (pas de photo) ou ticket / pompe. Puis indiquez 100 %.'
-                  : 'Le réservoir n’est pas à 100 %. Allez faire le plein. Photo ticket ou pompe uniquement si la carte essence n’a pas été utilisée. Puis indiquez 100 %.'}
+                  ? 'Formation : à la pompe — choisissez carte essence (pas de photo) ou ticket / pompe. Le niveau passe à 100 % après justification.'
+                  : `À la pompe (réservoir indiqué ${essenceConnue ? `${essenceN} %` : 'incomplet'}). Choisissez comment le plein est payé : carte essence, ou ticket / pompe si la carte n’a pas été utilisée.`}
               </p>
-              <div style={{ marginBottom: 14 }}>
-                <JaugeEssence
-                  value={vecteur?.essence_pct}
-                  onChange={val => saveKms({ essence_pct: val })}
-                  disabled={locked || !vecteurId}
-                  label="Essence après plein"
-                />
-              </div>
               <PleinCarburant
                 meta={photos.ticket_carburant_matin}
                 onCapture={f => captureTicket(f, 'ticket_carburant_matin')}
@@ -1039,6 +1031,11 @@ export default function MissionExecution({ souhaitId, onBack }) {
                 hintTicket="Ticket de caisse ou photo de la pompe (si problème de ticket). Indiquez le montant pour la flotte."
                 label="Ticket / pompe"
               />
+              {pleinCarburantOk(photos.ticket_carburant_matin) && (
+                <p style={{ fontSize: 13.5, color: '#3B6D11', marginTop: 12, fontWeight: 600 }}>
+                  Plein justifié — essence portée à 100 %. Vous pouvez continuer.
+                </p>
+              )}
               {jouette && (
                 <p style={{ fontSize: 13.5, color: 'var(--text-muted)', marginTop: 12 }}>
                   Vous n’êtes pas bloqués ici : utilisez « Suivant » pour continuer la formation.
@@ -1724,67 +1721,3 @@ function MiniNum({ l, v, set, max }) {
   )
 }
 
-function PleinMatin({
-  essenceConnue, essenceN, besoinPlein, meta,
-  onCapture, onMontant, onChoisirCarte, onReset,
-  disabled, optionnel, formation,
-}) {
-  if (optionnel && !formation) {
-    return (
-      <p style={{ fontSize:13.5, color:'var(--text-muted)', margin:'12px 0 0' }}>
-        Sur un vrai souhait : essence + plein du matin si le réservoir n’est pas à 100 %. Ici vous pouvez passer.
-      </p>
-    )
-  }
-  if (!essenceConnue && !pleinCarburantOk(meta)) {
-    return (
-      <p style={{ fontSize:13.5, color:'var(--text-muted)', margin:'12px 0 0' }}>
-        {formation
-          ? 'Indiquez le % d’essence. Sous 100 %, l’écran plein s’ouvre (carte essence ou ticket / pompe).'
-          : 'Indiquez le pourcentage d’essence. S’il n’est pas à 100 %, allez faire le plein. Photo uniquement si carte essence non utilisée.'}
-      </p>
-    )
-  }
-  if (!besoinPlein && !pleinCarburantOk(meta)) {
-    return (
-      <p style={{ fontSize:13.5, color:'#3B6D11', margin:'12px 0 0' }}>
-        Réservoir à {essenceN} % — pas de plein du matin.
-      </p>
-    )
-  }
-  return (
-    <div style={{ marginTop:14 }}>
-      {besoinPlein
-        ? (
-          <>
-            <div style={{ fontSize:14, fontWeight:700, color:'#BA7517', marginBottom:6 }}>Plein du matin à faire</div>
-            <p style={{ fontSize:13.5, color:'var(--text-2)', margin:'0 0 10px', lineHeight:1.45 }}>
-              {formation
-                ? `Essence indiquée ${essenceN} % — l’écran suivant simule le plein (carte ou ticket / pompe).`
-                : `Le véhicule n’est pas à 100 % (${essenceN} %). Allez faire le plein, justifiez (carte essence ou photo ticket/pompe), puis indiquez 100 % ci-dessus.`}
-            </p>
-          </>
-        )
-        : (
-          <p style={{ fontSize:13.5, color:'#3B6D11', margin:'0 0 10px' }}>
-            {meta?.carte_essence
-              ? `Carte essence · essence indiquée ${essenceConnue ? `${essenceN} %` : '—'}.`
-              : `Ticket / pompe du matin enregistré${essenceConnue ? ` · essence indiquée ${essenceN} %` : ''}.`}
-          </p>
-        )}
-      {(besoinPlein || pleinCarburantOk(meta)) && (
-        <PleinCarburant
-          meta={meta}
-          onCapture={onCapture}
-          onMontant={onMontant}
-          onChoisirCarte={onChoisirCarte}
-          onReset={onReset}
-          disabled={disabled}
-          formation={formation}
-          hintTicket="Ticket de caisse ou photo de la pompe. Indiquez le montant pour la flotte."
-          label="Ticket / pompe"
-        />
-      )}
-    </div>
-  )
-}
