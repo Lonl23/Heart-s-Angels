@@ -403,9 +403,9 @@ function GrillesVolontaires({ membres, onOpenFiche, onConfigurer, onToggle }) {
             <option value="expiree">Validités expirées</option>
             <option value="bientot">Bientôt expirées</option>
             <option value="configurer">Compte à configurer</option>
-            <option value="effectif">Membres effectifs {anneeCivile()}</option>
+            <option value="effectif">Membres effectifs AG {anneeCivile()}</option>
             <option value="benevole">Bénévoles {anneeCivile()}</option>
-            <option value="cotisation_manquante">Cotisation {anneeCivile()} manquante</option>
+            <option value="cotisation_manquante">Cotisation AG {anneeCivile()} manquante</option>
             <option value="inactif">Membres inactifs</option>
             <option value="suspendu">Membres suspendus</option>
             <option value="exclu">Membres exclus</option>

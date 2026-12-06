@@ -98,6 +98,52 @@ function cadreHtml(inner: string) {
 </div>`
 }
 
+function mailRenouvellementAdhesion(opts: {
+  prenom: string | null
+  anneeCourante: number
+  anneeSuivante: number
+  lienFiche: string
+}) {
+  const prenom = opts.prenom ? ` ${opts.prenom}` : ''
+  const sujet = 'Renouvellement de votre adhésion!'
+  const texte = `Bonjour${prenom},
+
+Vous recevez ce courriel, car votre adhésion (cotisation membre effectif de l’assemblée générale) arrive à échéance fin ${opts.anneeCourante}. Le temps est venu de renouveler pour ${opts.anneeSuivante}.
+
+Pour compléter le renouvellement, connectez-vous à l’application Heart’s Angels, puis ouvrez « Ma fiche » → Adhésion. Une fois la cotisation réglée, la RH la marquera en ordre pour ${opts.anneeSuivante}.
+
+Lien : ${opts.lienFiche}
+
+Nous vous remercions de votre intérêt.
+
+Cordialement,
+L’équipe de Heart’s Angels
+
+Heart’s Angels ASBL
+Rue des Awirs 249, 4400 Flémalle
+info@heartsangels.be`
+  const html = cadreHtml(`
+    <p style="margin:0 0 12px">Bonjour${esc(prenom)},</p>
+    <p style="margin:0 0 12px">Vous recevez ce courriel, car votre adhésion (cotisation <strong>membre effectif de l’assemblée générale</strong>) arrive à échéance fin <strong>${opts.anneeCourante}</strong>. Le temps est venu de renouveler pour <strong>${opts.anneeSuivante}</strong>.</p>
+    <p style="margin:0 0 12px">Pour compléter le renouvellement, connectez-vous à l’application, puis ouvrez <strong>Ma fiche → Adhésion</strong>. Une fois la cotisation réglée, la RH la marquera en ordre pour ${opts.anneeSuivante}.</p>
+    ${boutonHtml(opts.lienFiche, 'Ouvrir Ma fiche')}
+    <p style="margin:18px 0 0">Nous vous remercions de votre intérêt.</p>
+    <p style="margin:12px 0 0">Cordialement,<br>L’équipe de Heart’s Angels</p>
+  `)
+  return { sujet, texte, html }
+}
+
+function cotisationEnOrdre(fiche: unknown, annee: number): boolean {
+  const cotis = (fiche as { cotisations?: unknown } | null)?.cotisations
+  if (!Array.isArray(cotis)) return false
+  return cotis.some((r) => Number((r as { annee?: unknown })?.annee) === annee && !!(r as { en_ordre?: unknown })?.en_ordre)
+}
+
+function statutAppartenance(fiche: unknown): string {
+  const ap = (fiche as { appartenance?: { statut?: unknown } } | null)?.appartenance
+  return String(ap?.statut || '').trim()
+}
+
 function mailInvitation(opts: {
   prenom: string | null
   lien: string
@@ -352,6 +398,9 @@ Deno.serve(async (req) => {
       tel_asbl?: string
       tel_garde?: string
       destinataire_nom?: string
+      user_id?: string
+      annee?: number
+      force?: boolean
     }
     const pub = urlPublique()
     const action = String(body?.action || 'invitation').trim()
@@ -432,6 +481,93 @@ Deno.serve(async (req) => {
       `)
       await envoyer({ smtp, to: dest, sujet, texte, html, bcc: false })
       return json({ ok: true, action: 'rappel_garde', email: dest })
+    }
+
+    // Cron 1/12 ou RH : renouvellement cotisation AG pour l’année suivante.
+    if (action === 'renouvellement_adhesion') {
+      const secret = req.headers.get('x-ha-mail-secret') || ''
+      const { data: hookOk } = await admin.rpc('ha_mail_hook_ok', { p_secret: secret })
+      const viaHook = hookOk === true
+
+      let caller: { id: string } | null = null
+      if (!viaHook) {
+        const authHeader = req.headers.get('Authorization') || ''
+        const jwt = authHeader.replace(/^Bearer\s+/i, '').trim()
+        if (!jwt || jwt.startsWith('sb_')) return json({ error: 'Non authentifié.' }, 401)
+        caller = (await admin.auth.getUser(jwt)).data.user
+        if (!caller) {
+          const asCaller = createClient(url, anonKey)
+          caller = (await asCaller.auth.getUser(jwt)).data.user
+        }
+        if (!caller) return json({ error: 'Non authentifié.' }, 401)
+        const { data: profCaller } = await admin.from('profiles').select('role,fiche,actif').eq('id', caller.id).maybeSingle()
+        if (!profCaller || profCaller.actif === false || !peutGererFiches(profCaller.role, profCaller.fiche)) {
+          return json({ error: 'Accès refusé.' }, 403)
+        }
+      }
+
+      const anneeCourante = Number(body?.annee) || new Date().getFullYear()
+      const anneeSuivante = anneeCourante + 1
+      const force = body?.force === true
+      const unSeul = String(body?.user_id || '').trim()
+      const lienFiche = `${pub}/app/profil`
+
+      let cibles: { id: string; email: string | null; prenom: string | null; fiche: unknown }[] = []
+      if (unSeul) {
+        const { data } = await admin.from('profiles')
+          .select('id,email,prenom,fiche,actif')
+          .eq('id', unSeul)
+          .maybeSingle()
+        if (data && data.actif !== false) cibles = [data]
+      } else {
+        const { data } = await admin.from('profiles')
+          .select('id,email,prenom,fiche,actif')
+          .neq('actif', false)
+        cibles = (data || []).filter((p) => {
+          if (!cotisationEnOrdre(p.fiche, anneeCourante)) return false
+          const st = statutAppartenance(p.fiche)
+          return st !== 'suspendu' && st !== 'exclu'
+        })
+      }
+
+      let envoyes = 0
+      let dernierEmail = ''
+      for (const p of cibles) {
+        const dest = String(p.email || '').trim()
+        if (!dest.includes('@')) continue
+        if (!force) {
+          const { data: deja } = await admin.from('emails_renouvellement_adhesion')
+            .select('user_id')
+            .eq('user_id', p.id)
+            .eq('annee_cible', anneeSuivante)
+            .maybeSingle()
+          if (deja) continue
+        }
+        if (!unSeul && !cotisationEnOrdre(p.fiche, anneeCourante)) continue
+        const mail = mailRenouvellementAdhesion({
+          prenom: p.prenom,
+          anneeCourante,
+          anneeSuivante,
+          lienFiche,
+        })
+        await envoyer({ smtp, to: dest, sujet: mail.sujet, texte: mail.texte, html: mail.html, bcc: false })
+        await admin.from('emails_renouvellement_adhesion').upsert({
+          user_id: p.id,
+          annee_cible: anneeSuivante,
+          email: dest,
+          envoye_at: new Date().toISOString(),
+        }, { onConflict: 'user_id,annee_cible' })
+        envoyes += 1
+        dernierEmail = dest
+      }
+      return json({
+        ok: true,
+        action: 'renouvellement_adhesion',
+        envoyes,
+        email: unSeul ? dernierEmail : undefined,
+        annee_courante: anneeCourante,
+        annee_cible: anneeSuivante,
+      })
     }
 
     const authHeader = req.headers.get('Authorization') || ''

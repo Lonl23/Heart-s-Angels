@@ -57,16 +57,38 @@ export function anneeCivile(d = new Date()) {
   return d.getFullYear()
 }
 
-/** Statut RH / cotisation (fiche volontaire). */
+/**
+ * Cotisation = membre effectif de l’assemblée générale (année civile).
+ * Les autres situations (bénévole, inactif, suspendu, exclu) sont à part.
+ */
 export const STATUTS_MEMBRE = [
-  { v: 'effectif', l: 'Membre effectif (année en cours)' },
+  { v: 'effectif', l: 'Membre effectif (AG)' },
   { v: 'benevole', l: 'Bénévole de l’année en cours' },
   { v: 'inactif', l: 'Membre inactif' },
   { v: 'suspendu', l: 'Membre suspendu' },
   { v: 'exclu', l: 'Membre exclu' },
 ]
 
+/** Situations encodables à la main (l’effectif vient de la cotisation). */
+export const STATUTS_SITUATION = STATUTS_MEMBRE.filter(s => s.v !== 'effectif')
+
 const STATUTS_OK = new Set(STATUTS_MEMBRE.map(s => s.v))
+
+export const DOC_AUTORISATION_PHOTOS = 'autorisation_photos'
+export const DOC_AUTORISATION_DIFFUSION = 'autorisation_diffusion'
+
+export function aDocumentType(docs, type) {
+  return (Array.isArray(docs) ? docs : []).some(d => d && d.type === type && d.path)
+}
+
+/** Une autorisation n’est valide que si le document signé est présent. */
+export function autorisationsEffectives(fiche) {
+  const docs = fiche?.documents
+  return {
+    autorisation_photos: !!fiche?.autorisation_photos && aDocumentType(docs, DOC_AUTORISATION_PHOTOS),
+    autorisation_diffusion_interne: !!fiche?.autorisation_diffusion_interne && aDocumentType(docs, DOC_AUTORISATION_DIFFUSION),
+  }
+}
 
 export function appartenanceVide(annee = anneeCivile()) {
   return {
@@ -87,19 +109,22 @@ export function appartenanceNormalisee(raw, cotisations) {
   base.justification = String(r.justification || '').trim()
   base.date_debut = r.date_debut || ''
   base.date_fin = r.date_fin || ''
-  // Anciennes fiches : cotisation en ordre ⇒ effectif de l’année.
-  if (!statut && cotisationAnnee(cotisations, base.annee)?.en_ordre) statut = 'effectif'
+  const enOrdre = !!cotisationAnnee(cotisations, base.annee)?.en_ordre
+  // Cotisation en ordre ⇒ membre effectif AG, sauf suspension / exclusion.
+  if (enOrdre && statut !== 'suspendu' && statut !== 'exclu') statut = 'effectif'
+  else if (!statut && enOrdre) statut = 'effectif'
+  else if (statut === 'effectif' && !enOrdre) statut = ''
   base.statut = statut
   return base
 }
 
 export function lblStatutMembre(statut, annee = anneeCivile()) {
-  if (statut === 'effectif') return `Membre effectif ${annee}`
+  if (statut === 'effectif') return `Membre effectif AG ${annee}`
   if (statut === 'benevole') return `Bénévole ${annee}`
   if (statut === 'inactif') return 'Membre inactif'
   if (statut === 'suspendu') return 'Membre suspendu'
   if (statut === 'exclu') return 'Membre exclu'
-  return `Cotisation ${annee} ?`
+  return `Cotisation AG ${annee} ?`
 }
 
 export function pillStatutMembre(fiche, annee = anneeCivile()) {
@@ -134,12 +159,10 @@ export function cotisationAnnee(liste, annee = anneeCivile()) {
   return cotisationsNormalisees(liste).find(r => r.annee === annee) || null
 }
 
-/** Membre effectif = statut effectif pour l’année, ou cotisation en ordre (legacy). */
+/** Membre effectif AG = cotisation en ordre pour l’année (hors suspendu / exclu). */
 export function estMembreEffectif(fiche, annee = anneeCivile()) {
   const ap = appartenanceNormalisee(fiche?.appartenance, fiche?.cotisations)
-  if (ap.statut === 'effectif' && Number(ap.annee) === Number(annee)) return true
-  if (['inactif', 'suspendu', 'exclu'].includes(ap.statut)) return false
-  if (ap.statut === 'benevole') return false
+  if (ap.statut === 'suspendu' || ap.statut === 'exclu') return false
   return !!cotisationAnnee(fiche?.cotisations, annee)?.en_ordre
 }
 
@@ -162,17 +185,54 @@ export function upsertCotisation(liste, patch) {
   return cur.sort((a, b) => b.annee - a.annee)
 }
 
-/** Applique un statut membre et aligne la cotisation si effectif. */
+/**
+ * Pose une situation (bénévole / inactif / suspendu / exclu) ou force l’effectif via cotisation.
+ * L’effectif AG se gagne en cochant la cotisation, pas via le sélecteur de situation.
+ */
 export function appliquerStatutMembre(fiche, patch) {
   const f = fiche && typeof fiche === 'object' ? fiche : {}
   const prev = appartenanceNormalisee(f.appartenance, f.cotisations)
-  const next = appartenanceNormalisee({ ...prev, ...patch }, f.cotisations)
+  const annee = Number(patch?.annee) || prev.annee || anneeCivile()
   let cotisations = cotisationsNormalisees(f.cotisations)
-  if (next.statut === 'effectif') {
-    const row = cotisationAnnee(cotisations, next.annee) || { annee: next.annee }
-    cotisations = upsertCotisation(cotisations, { ...row, annee: next.annee, en_ordre: true })
+  let nextRaw = { ...prev, ...patch, annee }
+
+  if (patch?.statut === 'effectif') {
+    const row = cotisationAnnee(cotisations, annee) || { annee }
+    cotisations = upsertCotisation(cotisations, { ...row, annee, en_ordre: true })
+    nextRaw = { ...nextRaw, statut: 'effectif', justification: '', date_debut: '', date_fin: '' }
+  } else if (patch?.statut && patch.statut !== 'effectif') {
+    // Situation hors AG : plus « en ordre » pour cette année.
+    const row = cotisationAnnee(cotisations, annee) || { annee }
+    cotisations = upsertCotisation(cotisations, { ...row, annee, en_ordre: false })
   }
+
+  const next = appartenanceNormalisee(nextRaw, cotisations)
   return { ...f, appartenance: next, cotisations }
+}
+
+/** Coche / décoche la cotisation AG et aligne le statut effectif. */
+export function appliquerCotisationAg(fiche, { annee = anneeCivile(), en_ordre, ...rest } = {}) {
+  const f = fiche && typeof fiche === 'object' ? fiche : {}
+  const prev = appartenanceNormalisee(f.appartenance, f.cotisations)
+  const row = cotisationAnnee(f.cotisations, annee) || { annee }
+  const cotisations = upsertCotisation(f.cotisations, { ...row, ...rest, annee, en_ordre: !!en_ordre })
+  let appartenance = { ...prev, annee }
+  if (en_ordre) {
+    appartenance = {
+      ...appartenance,
+      statut: (prev.statut === 'suspendu' || prev.statut === 'exclu') ? prev.statut : 'effectif',
+      justification: (prev.statut === 'suspendu' || prev.statut === 'exclu') ? prev.justification : '',
+      date_debut: (prev.statut === 'suspendu' || prev.statut === 'exclu') ? prev.date_debut : '',
+      date_fin: prev.statut === 'suspendu' ? prev.date_fin : '',
+    }
+  } else if (prev.statut === 'effectif') {
+    appartenance = { ...appartenance, statut: '' }
+  }
+  return {
+    ...f,
+    cotisations,
+    appartenance: appartenanceNormalisee(appartenance, cotisations),
+  }
 }
 
 function nid() {

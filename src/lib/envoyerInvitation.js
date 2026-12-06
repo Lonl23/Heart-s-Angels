@@ -130,6 +130,18 @@ export async function envoyerRapportMedical({
   return { ok: false, error: await lireErreur(data, error) }
 }
 
+/** Mail de renouvellement d’adhésion (cotisation AG) — un volontaire ou lot. */
+export async function envoyerRenouvellementAdhesion({ userId, annee, force = false } = {}) {
+  const { data, error } = await invokeEnvoyerInvitation({
+    action: 'renouvellement_adhesion',
+    user_id: userId || undefined,
+    annee: annee || undefined,
+    force: !!force,
+  })
+  if (data?.ok) return { ok: true, envoyes: data.envoyes || 0, email: data.email }
+  return { ok: false, error: await lireErreur(data, error) }
+}
+
 /** Demande un lien de réinitialisation (sans session). Toujours le même message côté écran. */
 export async function demanderResetMotDePasse(email) {
   const adresse = String(email || '').trim()
