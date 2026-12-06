@@ -80,7 +80,9 @@ export function lignesCompetence(f) {
     let description = def?.l || q
     let expiration = 'Permanente'
     let statut = 'principale'
+    let categorie = CAT_QUAL[q] || 'Autre'
     if (q === 'ambulancier' && f.ambulancier?.visa_atnup) {
+      categorie = 'ATNUP'
       description += ` · visa ${f.ambulancier.visa_atnup}`
       const exp = f.ambulancier?.atnup_validite
       if (exp) {
@@ -103,7 +105,7 @@ export function lignesCompetence(f) {
       }
     }
     rows.push({
-      categorie: CAT_QUAL[q] || 'Autre',
+      categorie,
       type: def?.l || q,
       description,
       expiration,
@@ -124,9 +126,9 @@ export function lignesCompetence(f) {
     const exp = f.ambulancier?.badge_112_validite
     const etat = exp ? etatExpiration(exp) : 'ok'
     rows.push({
-      categorie: 'Secourisme',
-      type: 'Badge 112',
-      description: `Badge 112 · ${String(f.ambulancier.badge_112)}`,
+      categorie: 'AMU',
+      type: 'AMU',
+      description: `AMU · ${String(f.ambulancier.badge_112)}`,
       expiration: exp ? fmtDate(exp) : 'Sans date',
       statut: etat === 'ok' ? 'principale' : etat,
     })

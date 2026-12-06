@@ -864,11 +864,11 @@ export default function FicheVolontaire({ userId, onBack }) {
           <div style={{ display:'grid', gridTemplateColumns:'repeat(auto-fit,minmax(200px,1fr))', gap:'0 20px' }}>
             <F label="N° visa ATNUP (optionnel)" value={f.ambulancier.visa_atnup} set={v=>setIn('ambulancier','visa_atnup',v)} />
             <F label="ATNUP — valide jusqu’au" type="date" value={f.ambulancier.atnup_validite || ''} set={v=>setIn('ambulancier','atnup_validite',v)} />
-            <F label="N° badge 112 (optionnel)" value={f.ambulancier.badge_112} set={v=>setIn('ambulancier','badge_112',v)} />
-            <F label="Badge 112 — valide jusqu’au" type="date" value={f.ambulancier.badge_112_validite || ''} set={v=>setIn('ambulancier','badge_112_validite',v)} />
+            <F label="N° AMU (optionnel)" value={f.ambulancier.badge_112} set={v=>setIn('ambulancier','badge_112',v)} />
+            <F label="AMU — valide jusqu’au" type="date" value={f.ambulancier.badge_112_validite || ''} set={v=>setIn('ambulancier','badge_112_validite',v)} />
           </div>
           <div style={{ fontSize:12.5, color:'var(--text-muted)', marginTop:8 }}>
-            Secours : sans badge 112 = rang ATNUP (2) ; avec badge 112 = rang AMU (3).
+            Secours : sans AMU = rang ATNUP (2) ; avec AMU = rang AMU (3).
           </div>
         </Card>
       )}
