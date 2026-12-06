@@ -1,11 +1,6 @@
 import { supabase } from '@/lib/supabase'
 import { envoyerRapportLogistique } from '@/lib/envoyerInvitation'
-import { photoDataUrl } from './TerrainPhotos'
-import {
-  cheminsPhotosLogistique,
-  htmlRapportLogistique,
-  nomFichierRapport,
-} from './rapportMissionHtml'
+import { genererPdfRapportLogistique } from './rapportLogistiquePdf'
 import {
   collecterDestinatairesLogistique,
   estSouhaitTestPourRapport,
@@ -15,6 +10,15 @@ import { CHECKLISTS, itemsChecklistTous } from './missionSchema'
 
 function esc(s) {
   return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+}
+
+function bytesToBase64(bytes) {
+  let bin = ''
+  const chunk = 0x8000
+  for (let i = 0; i < bytes.length; i += chunk) {
+    bin += String.fromCharCode(...bytes.subarray(i, i + chunk))
+  }
+  return btoa(bin)
 }
 
 function sujetLogistique(souhait) {
@@ -63,7 +67,7 @@ function resumeTexte({ souhait, m, conso, notes }) {
     lines.push(notes)
     lines.push('')
   }
-  lines.push('Le détail (photos, carrosserie, tickets) est en pièce jointe HTML et dans le dossier de l’application.')
+  lines.push('Le détail est en pièce jointe PDF.')
   return lines.join('\n')
 }
 
@@ -93,23 +97,13 @@ function resumeHtml({ souhait, m, conso, notes, lien }) {
   if (notes) {
     body += `<p style="margin:0 0 6px"><strong>Notes</strong></p><p style="margin:0 0 14px;white-space:pre-wrap">${esc(notes)}</p>`
   }
-  body += `<p style="margin:0 0 12px">Le document détaillé est en pièce jointe (HTML). Dossier : <a href="${esc(lien)}">${esc(lien)}</a></p>`
+  body += `<p style="margin:0 0 12px">Le document détaillé est en <strong>pièce jointe PDF</strong>. Dossier : <a href="${esc(lien)}">${esc(lien)}</a></p>`
   body += `<p style="margin:0;color:#8AA0A6;font-size:13px">Heart’s Angels ASBL — envoi automatique aux coordinateurs logistique et transport.</p>`
   return `<!doctype html><html lang="fr"><head><meta charset="utf-8"></head><body style="font-family:Georgia,serif;font-size:16px;line-height:1.55;color:#1a1a1a;padding:20px">${body}</body></html>`
 }
 
-function utf8ToBase64(str) {
-  const bytes = new TextEncoder().encode(str)
-  let bin = ''
-  const chunk = 0x8000
-  for (let i = 0; i < bytes.length; i += chunk) {
-    bin += String.fromCharCode(...bytes.subarray(i, i + chunk))
-  }
-  return btoa(bin)
-}
-
 /**
- * Envoi auto du rapport logistique aux coords logistique + transport.
+ * Envoi auto du rapport logistique (PDF) aux coords logistique + transport.
  * Idempotent. Ignoré sur test / formation.
  */
 export async function envoyerRapportLogistiqueAutoFinSouhait(souhaitId) {
@@ -138,37 +132,21 @@ export async function envoyerRapportLogistiqueAutoFinSouhait(souhaitId) {
   const notes = m.rapport_observations || ''
   const equipe = eq || []
 
-  const images = {}
+  let pdf
   try {
-    const chemins = cheminsPhotosLogistique(m)
-    await Promise.all(chemins.map(async path => {
-      images[path] = await photoDataUrl(path)
-    }))
-  } catch {
-    /* photos optionnelles */
-  }
-
-  let htmlDoc
-  try {
-    const built = await htmlRapportLogistique({ s: souhait, m, equipe, conso, images, notes })
-    htmlDoc = built.html
+    pdf = await genererPdfRapportLogistique({ souhait, m, equipe, conso, notes })
   } catch (e) {
     return { ok: false, error: e.message || String(e) }
-  }
-
-  // Si trop lourd (photos), renvoyer une version sans images.
-  let htmlB64 = utf8ToBase64(htmlDoc)
-  if (htmlB64.length > 5_500_000) {
-    const builtLight = await htmlRapportLogistique({ s: souhait, m, equipe, conso, images: {}, notes })
-    htmlDoc = builtLight.html
-    htmlB64 = utf8ToBase64(htmlDoc)
   }
 
   const lien = `https://app.heartsangels.be/app/souhaits/${souhaitId}`
   const sujet = sujetLogistique(souhait)
   const texte = resumeTexte({ souhait, m, conso, notes })
   const htmlMail = resumeHtml({ souhait, m, conso, notes, lien })
-  const nomFichier = nomFichierRapport(souhait, 'logistique')
+  const pieces = [{
+    nom_fichier: pdf.nom_fichier,
+    pdf_base64: bytesToBase64(pdf.bytes),
+  }]
 
   const envoyes = []
   const erreurs = []
@@ -181,11 +159,7 @@ export async function envoyerRapportLogistiqueAutoFinSouhait(souhaitId) {
       sujet,
       html: htmlMail,
       texte,
-      pieces: [{
-        nom_fichier: nomFichier,
-        html_base64: htmlB64,
-        content_type: 'text/html',
-      }],
+      pieces,
     })
     if (res.ok) envoyes.push(d)
     else erreurs.push({ email: d.email, error: res.error })

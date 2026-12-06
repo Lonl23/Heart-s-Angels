@@ -892,27 +892,25 @@ Deno.serve(async (req) => {
       const attachments: { filename: string; content: Uint8Array; contentType?: string }[] = []
       const piecesBrutes = Array.isArray(body?.pieces) ? body.pieces : []
       for (const pe of piecesBrutes.slice(0, 4)) {
-        const nomFichier = String(pe?.nom_fichier || 'rapport-logistique.html').replace(/[^\w.\- ()àâäéèêëïîôùûüç]+/gi, '_')
-        const htmlB64 = String(pe?.html_base64 || '').replace(/^data:text\/html;base64,/, '')
+        const nomFichier = String(pe?.nom_fichier || 'rapport-logistique.pdf').replace(/[^\w.\- ()àâäéèêëïîôùûüç]+/gi, '_')
         const pdfB64 = String(pe?.pdf_base64 || '').replace(/^data:application\/pdf;base64,/, '')
-        const b64 = htmlB64 || pdfB64
-        if (!b64) continue
+        if (!pdfB64) continue
         try {
-          const bin = atob(b64)
+          const bin = atob(pdfB64)
           const bytes = new Uint8Array(bin.length)
           for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i)
-          if (bytes.byteLength < 50 || bytes.byteLength > 8_000_000) continue
-          const isHtml = !!htmlB64 || /\.html?$/i.test(nomFichier)
+          if (bytes.byteLength < 100 || bytes.byteLength > 8_000_000) continue
           attachments.push({
-            filename: isHtml
-              ? (nomFichier.endsWith('.html') || nomFichier.endsWith('.htm') ? nomFichier : `${nomFichier}.html`)
-              : (nomFichier.endsWith('.pdf') ? nomFichier : `${nomFichier}.pdf`),
+            filename: nomFichier.endsWith('.pdf') ? nomFichier : `${nomFichier}.pdf`,
             content: bytes,
-            contentType: isHtml ? 'text/html; charset=utf-8' : 'application/pdf',
+            contentType: 'application/pdf',
           })
         } catch {
           /* ignore pièce invalide */
         }
+      }
+      if (!attachments.length) {
+        return json({ error: 'Le rapport PDF est obligatoire en pièce jointe.' }, 400)
       }
 
       await envoyer({
@@ -922,7 +920,7 @@ Deno.serve(async (req) => {
         texte: texteBrut,
         html: htmlBrut,
         bcc: false,
-        attachments: attachments.length ? attachments : undefined,
+        attachments,
       })
 
       const { error: traceErr } = await admin.from('envois_rapport_logistique').insert({
