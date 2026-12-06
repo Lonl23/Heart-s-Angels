@@ -1,5 +1,6 @@
 import { QUALIFS, SPECIALISATIONS_INF, lblRoleMission } from './ficheSchema'
 import { libelleTypeActivite } from '@/modules/secours/activitesSecours'
+import { STATUTS as STATUTS_SOUHAIT } from '@/modules/souhaits/statuts'
 
 const CAT_QUAL = {
   ambulancier: 'Secourisme',
@@ -15,12 +16,18 @@ export function pad(n) { return String(n).padStart(2, '0') }
 
 export function asDate(v) {
   if (!v) return null
-  if (/^\d{4}-\d{2}-\d{2}$/.test(v)) {
-    const [y, m, d] = v.split('-').map(Number)
+  if (v instanceof Date) return Number.isNaN(v.getTime()) ? null : v
+  const s = String(v).trim()
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) {
+    const [y, m, d] = s.split('-').map(Number)
     return new Date(y, m - 1, d)
   }
-  const d = new Date(v)
-  return Number.isNaN(d.getTime()) ? null : d
+  // Postgres / JSON : "2026-11-15 11:00:00+00" → ISO
+  const normalise = s.includes('T') ? s : s.replace(' ', 'T').replace(/\+00$/, '+00:00')
+  const d = new Date(normalise)
+  if (!Number.isNaN(d.getTime())) return d
+  const d2 = new Date(s)
+  return Number.isNaN(d2.getTime()) ? null : d2
 }
 
 export function fmtDate(v) {
@@ -79,7 +86,9 @@ export function lignesCompetence(f) {
     let description = def?.l || q
     let expiration = 'Permanente'
     let statut = 'principale'
+    let categorie = CAT_QUAL[q] || 'Autre'
     if (q === 'ambulancier' && f.ambulancier?.visa_atnup) {
+      categorie = 'ATNUP'
       description += ` · visa ${f.ambulancier.visa_atnup}`
       const exp = f.ambulancier?.atnup_validite
       if (exp) {
@@ -102,7 +111,7 @@ export function lignesCompetence(f) {
       }
     }
     rows.push({
-      categorie: CAT_QUAL[q] || 'Autre',
+      categorie,
       type: def?.l || q,
       description,
       expiration,
@@ -123,9 +132,9 @@ export function lignesCompetence(f) {
     const exp = f.ambulancier?.badge_112_validite
     const etat = exp ? etatExpiration(exp) : 'ok'
     rows.push({
-      categorie: 'Secourisme',
-      type: 'Badge 112',
-      description: `Badge 112 · ${String(f.ambulancier.badge_112)}`,
+      categorie: 'AMU',
+      type: 'AMU',
+      description: `AMU · ${String(f.ambulancier.badge_112)}`,
       expiration: exp ? fmtDate(exp) : 'Sans date',
       statut: etat === 'ok' ? 'principale' : etat,
     })
@@ -191,30 +200,94 @@ export function manquesProfil(prof, f) {
   return CHAMPS_PROFIL.filter(([k]) => !ok[k]).map(([, l]) => l)
 }
 
-const STATUTS_ECARTES = new Set(['annule', 'non_realise', 'demande_info_externe'])
+/** Hors bilan : annulés / attente externe. Les non réalisés restent visibles. */
+const STATUTS_ECARTES = new Set(['annule', 'demande_info_externe'])
 
+export function libelleStatutSouhaitBilan(statut) {
+  return STATUTS_SOUHAIT[statut]?.l || statut || '—'
+}
+
+function dateEffectiveSouhait(s) {
+  if (s?.statut === 'realise' && s.date_realisee) return s.date_realisee
+  return s?.date_souhaitee || s?.date_fin || s?.date_realisee || null
+}
+
+/** Activités déjà jointes (RPC bilan) ou via inscriptions. */
 export function lignesActivites(activites, inscriptions) {
-  const parId = new Map((activites || []).map(a => [a.id, a]))
+  const liste = Array.isArray(activites) ? activites : []
+  // Nouveau format RPC : chaque activité est déjà une ligne pour le volontaire.
+  if (!inscriptions || inscriptions.length === 0) {
+    return liste.map(a => {
+      if (!a?.id) return null
+      const estDps = a.type === 'preventif'
+      return {
+        id: `a-${a.id}`,
+        lien: `/app/secours/activites/${a.id}`,
+        date: a.debut,
+        fin: a.fin,
+        famille: estDps ? 'DPS' : libelleTypeActivite(a.type),
+        cle: estDps ? 'dps' : (a.type || 'activite'),
+        titre: a.titre || 'Activité',
+        lieu: a.lieu || '',
+        fonction: '',
+        heures: heuresEntre(a.debut, a.fin),
+        statut: '',
+        categorie: estDps ? 'dps' : 'autre',
+      }
+    }).filter(Boolean)
+  }
+  const parId = new Map(liste.map(a => [a.id, a]))
   return (inscriptions || []).map(i => {
     const a = parId.get(i.activite_id)
     if (!a) return null
+    const estDps = a.type === 'preventif'
     return {
       id: `a-${a.id}`,
       lien: `/app/secours/activites/${a.id}`,
       date: a.debut,
       fin: a.fin,
-      famille: libelleTypeActivite(a.type),
-      cle: a.type || 'activite',
+      famille: estDps ? 'DPS' : libelleTypeActivite(a.type),
+      cle: estDps ? 'dps' : (a.type || 'activite'),
       titre: a.titre || 'Activité',
       lieu: a.lieu || '',
       fonction: '',
       heures: heuresEntre(a.debut, a.fin),
+      statut: '',
+      categorie: estDps ? 'dps' : 'autre',
     }
   }).filter(Boolean)
 }
 
+/**
+ * Souhaits du bilan.
+ * - Format RPC : chaque élément a déjà role_mission (+ champs souhait).
+ * - Ancien format : souhaits + lignes personnel séparées.
+ */
 export function lignesSouhaits(souhaits, personnel) {
-  const parId = new Map((souhaits || []).map(s => [s.id, s]))
+  const liste = Array.isArray(souhaits) ? souhaits : []
+  // RPC : role_mission présent sur la même ligne que le souhait.
+  if (!personnel || personnel.length === 0) {
+    return liste.map(s => {
+      if (!s || s.fictif) return null
+      if (STATUTS_ECARTES.has(s.statut)) return null
+      const titre = [s.beneficiaire_prenom, s.description].filter(Boolean).join(' — ') || 'Souhait'
+      return {
+        id: `s-${s.id}`,
+        lien: s.id ? `/app/souhaits/${s.id}` : '',
+        date: dateEffectiveSouhait(s),
+        fin: s.date_fin,
+        famille: 'Souhait',
+        cle: 'souhait',
+        titre,
+        lieu: s.localisation || '',
+        fonction: s.role_mission ? lblRoleMission(s.role_mission) : '',
+        heures: null,
+        statut: s.statut || '',
+        categorie: 'souhait',
+      }
+    }).filter(Boolean)
+  }
+  const parId = new Map(liste.map(s => [s.id, s]))
   return (personnel || []).map(p => {
     const s = parId.get(p.souhait_id)
     if (!s || s.fictif) return null
@@ -222,8 +295,8 @@ export function lignesSouhaits(souhaits, personnel) {
     const titre = [s.beneficiaire_prenom, s.description].filter(Boolean).join(' — ') || 'Souhait'
     return {
       id: `s-${s.id}`,
-      lien: '',
-      date: s.date_souhaitee,
+      lien: s.id ? `/app/souhaits/${s.id}` : '',
+      date: dateEffectiveSouhait(s),
       fin: s.date_fin,
       famille: 'Souhait',
       cle: 'souhait',
@@ -232,6 +305,7 @@ export function lignesSouhaits(souhaits, personnel) {
       fonction: p.role_mission ? lblRoleMission(p.role_mission) : '',
       heures: null,
       statut: s.statut || '',
+      categorie: 'souhait',
     }
   }).filter(Boolean)
 }
@@ -244,65 +318,106 @@ export function fusionParticipations(activites, souhaits) {
   })
 }
 
-export function dansPeriode(ligne, periode, maintenant = new Date()) {
-  const d = asDate(ligne.date)
-  if (periode === 'toutes') return true
-  if (!d) return false
-  if (periode === 'a_venir') {
-    const jour = new Date(maintenant.getFullYear(), maintenant.getMonth(), maintenant.getDate())
-    const fin = asDate(ligne.fin) || d
-    return fin >= jour
-  }
-  if (periode === 'mois') return d.getFullYear() === maintenant.getFullYear() && d.getMonth() === maintenant.getMonth()
-  if (periode === 'annee') return d.getFullYear() === maintenant.getFullYear()
-  return true
+/** Fin du jour de consultation : tout ce qui est après est exclu du bilan. */
+export function finJourConsultation(maintenant = new Date()) {
+  return new Date(maintenant.getFullYear(), maintenant.getMonth(), maintenant.getDate(), 23, 59, 59, 999)
 }
 
-export function compterParticipations(lignes, maintenant = new Date()) {
-  return {
-    total: lignes.length,
-    aVenir: lignes.filter(l => dansPeriode(l, 'a_venir', maintenant)).length,
-    mois: lignes.filter(l => dansPeriode(l, 'mois', maintenant)).length,
-    annee: lignes.filter(l => dansPeriode(l, 'annee', maintenant)).length,
-  }
-}
-
-export function anneesBilan(maintenant = new Date()) {
-  const y = maintenant.getFullYear()
-  return [y - 4, y - 3, y - 2, y - 1, y]
-}
-
-const FAMILLES = [
-  ['activite', 'Activité'],
-  ['garde', 'Garde'],
-  ['manoeuvre', 'Manœuvre'],
-  ['formation', 'Formation'],
-  ['souhait', 'Souhait'],
-]
-
-/** Participations déjà commencées. Le livret ne compte pas ce qui est encore à venir. */
+/** Participations déjà passées (pas le futur). */
 export function participationsDuLivret(lignes, maintenant = new Date()) {
-  const finJour = new Date(maintenant.getFullYear(), maintenant.getMonth(), maintenant.getDate(), 23, 59, 59, 999)
+  const finJour = finJourConsultation(maintenant)
   return (lignes || []).filter(l => {
     const d = asDate(l.date)
     return d && d.getTime() <= finJour.getTime()
   })
 }
 
+export function estPasse(ligne, maintenant = new Date()) {
+  const d = asDate(ligne?.date)
+  if (!d) return false
+  return d.getTime() <= finJourConsultation(maintenant).getTime()
+}
+
+export function dansPeriode(ligne, periode, maintenant = new Date()) {
+  if (!estPasse(ligne, maintenant)) return false
+  const d = asDate(ligne.date)
+  if (!d) return false
+  if (periode === 'toutes' || periode === 'passe') return true
+  if (periode === 'mois') return d.getFullYear() === maintenant.getFullYear() && d.getMonth() === maintenant.getMonth()
+  if (periode === 'annee') return d.getFullYear() === maintenant.getFullYear()
+  const an = Number(periode)
+  if (Number.isFinite(an) && an > 1900) return d.getFullYear() === an
+  return true
+}
+
+/** Compteurs du bilan : uniquement le passé, souhaits et DPS séparés. */
+export function compterBilanActivite(lignes, maintenant = new Date()) {
+  const passe = participationsDuLivret(lignes, maintenant)
+  const souhaits = passe.filter(l => l.categorie === 'souhait' || l.cle === 'souhait')
+  const dps = passe.filter(l => l.categorie === 'dps' || l.cle === 'dps')
+  return {
+    souhaitsInscrits: souhaits.length,
+    souhaitsRealises: souhaits.filter(l => l.statut === 'realise').length,
+    souhaitsNonRealises: souhaits.filter(l => l.statut === 'non_realise').length,
+    dps: dps.length,
+  }
+}
+
+/** @deprecated Utiliser compterBilanActivite. */
+export function compterParticipations(lignes, maintenant = new Date()) {
+  const c = compterBilanActivite(lignes, maintenant)
+  return {
+    total: c.souhaitsInscrits + c.dps,
+    aVenir: 0,
+    mois: participationsDuLivret(lignes, maintenant).filter(l => dansPeriode(l, 'mois', maintenant)).length,
+    annee: participationsDuLivret(lignes, maintenant).filter(l => dansPeriode(l, 'annee', maintenant)).length,
+    ...c,
+  }
+}
+
+export function anneesBilan(lignes = [], maintenant = new Date()) {
+  const y = maintenant.getFullYear()
+  const fromData = new Set(
+    participationsDuLivret(lignes, maintenant)
+      .map(l => asDate(l.date)?.getFullYear())
+      .filter(n => Number.isFinite(n)),
+  )
+  for (let i = 0; i < 5; i += 1) fromData.add(y - i)
+  return [...fromData].sort((a, b) => b - a)
+}
+
+const FAMILLES = [
+  ['dps', 'DPS'],
+  ['souhait', 'Souhaits'],
+  ['activite', 'Activité'],
+  ['garde', 'Garde'],
+  ['manoeuvre', 'Manœuvre'],
+  ['formation', 'Formation'],
+]
+
 /** Nombre de participations par famille et par année. Les zéros sont de vrais zéros. */
 export function grilleAnnees(lignes, maintenant = new Date()) {
-  const annees = anneesBilan(maintenant)
+  const passe = participationsDuLivret(lignes, maintenant)
+  const annees = anneesBilan(passe, maintenant).slice(0, 5).sort((a, b) => a - b)
   const lignesGrille = FAMILLES.map(([cle, label]) => ({
     label,
-    cellules: annees.map(an => lignes.filter(l => l.cle === cle && asDate(l.date)?.getFullYear() === an).length),
+    cellules: annees.map(an => passe.filter(l => l.cle === cle && asDate(l.date)?.getFullYear() === an).length),
   }))
   const heures = annees.map(an => {
-    const somme = lignes
+    const somme = passe
       .filter(l => asDate(l.date)?.getFullYear() === an && l.heures != null)
       .reduce((s, l) => s + l.heures, 0)
     return Math.round(somme * 100) / 100
   })
   return { annees, lignes: lignesGrille, heures }
+}
+
+export function separerBilan(lignes, maintenant = new Date()) {
+  const passe = participationsDuLivret(lignes, maintenant)
+  return {
+    souhaits: passe.filter(l => l.categorie === 'souhait' || l.cle === 'souhait'),
+    dps: passe.filter(l => l.categorie === 'dps' || l.cle === 'dps'),
+  }
 }
 
 export function totalHeures(lignes) {
@@ -351,10 +466,10 @@ export function htmlLivret({
   operations = [],
 }) {
   const retenues = participationsDuLivret(operations)
-  const secours = retenues.filter(o => o.cle !== 'souhait')
-  const souhaits = retenues.filter(o => o.cle === 'souhait')
+  const { souhaits, dps } = separerBilan(retenues)
+  const comptes = compterBilanActivite(retenues)
   const grille = grilleAnnees(retenues)
-  const heuresSecours = totalHeures(secours)
+  const heuresDps = totalHeures(dps)
   const titre = `${civilite ? civilite + ' ' : ''}${(nom || '').toUpperCase()} ${prenom || ''}`.trim()
   const quand = new Date()
   const jour = fmtDate(`${quand.getFullYear()}-${pad(quand.getMonth() + 1)}-${pad(quand.getDate())}`)
@@ -365,11 +480,11 @@ export function htmlLivret({
   const headAns = grille.annees.map(a => `<th class="num">${a}</th>`).join('')
   const bodyAns = grille.lignes.map(l => `<tr><td>${esc(l.label)}</td>${l.cellules.map(n => `<td class="num">${n}</td>`).join('')}</tr>`).join('')
   const heuresAns = grille.heures.map(h => `<td class="num">${esc(fmtHeures(h))} h</td>`).join('')
-  const blocSouhaits = souhaits.length
-    ? `<h3>Souhaits</h3>
-<table><thead><tr><th>Date</th><th>Type</th><th>Description</th><th>Heures</th><th>Fonction</th></tr></thead><tbody>${lignesTableau(souhaits, '')}</tbody></table>
-<p class="note">Les souhaits n’ont pas d’heure tant qu’un début et une fin ne sont pas encodés.</p>`
-    : ''
+  const lignesSouhaitsHtml = souhaits.length
+    ? souhaits.map(o => (
+      `<tr><td>${esc(fmtDate(o.date) || '—')}</td><td>${esc(libelleStatutSouhaitBilan(o.statut))}</td><td>${esc(o.titre)}${o.lieu ? ' · ' + esc(o.lieu) : ''}</td><td>${esc(o.fonction || '—')}</td></tr>`
+    )).join('')
+    : '<tr><td colspan="4">Aucun souhait passé.</td></tr>'
   return `<!doctype html>
 <html lang="fr"><head><meta charset="utf-8"><title>Bilan d’activité — ${esc(titre)}</title>
 <style>
@@ -421,16 +536,24 @@ export function htmlLivret({
 </section>
 <h3>Compétences valides au ${esc(jour)}</h3>
 <table><thead><tr><th>Catégorie</th><th>Type</th><th>Description</th><th>Expiration</th></tr></thead><tbody>${compRows}</tbody></table>
-<h3>Opérations de secours</h3>
-<table><thead><tr><th>Date</th><th>Activité</th><th>Description</th><th>Heures</th><th>Fonction</th></tr></thead><tbody>${lignesTableau(secours, 'Aucune opération de secours enregistrée.')}</tbody></table>
-<p class="total">Total des heures de participation — opérations de secours : ${esc(fmtHeures(heuresSecours))} h</p>
-${blocSouhaits}
+<h3>Synthèse (passé uniquement)</h3>
+<table><thead><tr><th>Indicateur</th><th class="num">Nombre</th></tr></thead><tbody>
+<tr><td>Souhaits inscrits</td><td class="num">${comptes.souhaitsInscrits}</td></tr>
+<tr><td>Souhaits réalisés</td><td class="num">${comptes.souhaitsRealises}</td></tr>
+<tr><td>Souhaits non réalisés</td><td class="num">${comptes.souhaitsNonRealises}</td></tr>
+<tr><td>DPS</td><td class="num">${comptes.dps}</td></tr>
+</tbody></table>
+<h3>Souhaits</h3>
+<table><thead><tr><th>Date</th><th>Statut</th><th>Description</th><th>Fonction</th></tr></thead><tbody>${lignesSouhaitsHtml}</tbody></table>
+<h3>DPS</h3>
+<table><thead><tr><th>Date</th><th>Type</th><th>Description</th><th>Heures</th><th>Fonction</th></tr></thead><tbody>${lignesTableau(dps, 'Aucun DPS passé.')}</tbody></table>
+<p class="total">Total des heures — DPS : ${esc(fmtHeures(heuresDps))} h</p>
 <h3>Bilan des participations sur 5 ans</h3>
 <table><thead><tr><th>Activité</th>${headAns}</tr></thead><tbody>
 ${bodyAns}
-<tr class="somme"><td>TOTAL</td>${heuresAns}</tr>
+<tr class="somme"><td>TOTAL HEURES</td>${heuresAns}</tr>
 </tbody></table>
-<p class="note">Document généré automatiquement. Les heures n’apparaissent que lorsque le début et la fin sont connus. Les activités à venir n’y figurent pas.</p>
+<p class="note">Document généré automatiquement. Uniquement les participations antérieures à la date de consultation. Les activités à venir n’y figurent pas.</p>
 <footer><span>${esc(organisation)}${adresse ? ' · ' + esc(adresse) : ''}</span><span>Bilan d’activité</span></footer>
 </body></html>`
 }
