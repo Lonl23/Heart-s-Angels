@@ -211,20 +211,7 @@ export default function ScanEmport({ souhaitId, locked, onFlash, onErr, checksBa
 
       {last && <Flash kind={last.ok ? 'ok' : 'err'}>{last.msg}</Flash>}
 
-      {cov.filter(r => r.kind === 'libre').length > 0 && (
-        <div style={{ display:'flex', flexDirection:'column', gap:8, marginBottom:12 }}>
-          {cov.filter(r => r.kind === 'libre').map(r => {
-            const on = !!checksBase?.[r.libelle]
-            return (
-              <button key={r.id} type="button" disabled={locked} onClick={()=>onToggleLibre?.(r.libelle, on)}
-                className={'ha-check-btn' + (on ? ' is-on' : '')}>
-                <span className="ha-check-mark">{on ? '✓' : ''}</span>
-                <span>{r.libelle}</span>
-              </button>
-            )
-          })}
-        </div>
-      )}
+      {/* Les lignes « libres » du matériel prévu sont dans la checklist départ (CheckBlock). */}
 
       {cov.filter(r => r.kind !== 'libre').length > 0 && (
         <div style={{ display:'flex', flexDirection:'column', gap:6, marginBottom:12 }}>
