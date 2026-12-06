@@ -85,3 +85,12 @@ export function retourComplete(stups) {
   if (!r) return false
   return !!(r.signature_remettant && r.signature_receveur)
 }
+
+/** Nom de l’infirmier(ère) affecté(e) à l’équipage (role_mission), jamais l’utilisateur courant par défaut. */
+export function nomInfirmierEquipage(membres = []) {
+  const list = Array.isArray(membres) ? membres : []
+  const pick = list.find(e => e?.role_mission === 'infirmier')
+  if (!pick) return ''
+  const p = pick.profiles || pick
+  return [p.prenom || p.fiche?.prenom, p.nom || p.fiche?.nom].filter(Boolean).join(' ').trim()
+}

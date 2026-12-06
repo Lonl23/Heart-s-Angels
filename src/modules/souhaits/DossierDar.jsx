@@ -10,7 +10,7 @@ import {
 import { genererPdfRapportMedical } from './rapportMedicalPdf.js'
 import { envoyerRapportMedical } from '@/lib/envoyerInvitation'
 import { injectionsDetresse } from './missionSchema'
-import { stupefiantsMission } from './stupefiantsSchema'
+import { stupefiantsMission, nomInfirmierEquipage } from './stupefiantsSchema'
 import { genererPdfStupefiantsInstitutions, NOM_PDF_STUPS_INSTITUTIONS } from './stupefiantsInstitutionsPdf'
 import DestinataireRapportMedical, { preparerDestinataireAvantEnvoi } from './DestinataireRapportMedical'
 import MedicamentsMAR from './MedicamentsMAR'
@@ -165,6 +165,7 @@ export default function DossierDar({
   const [info, setInfo] = useState(null)
   const [busy, setBusy] = useState(false)
   const [stupsLocal, setStupsLocal] = useState(null)
+  const [infirmierEquipageNom, setInfirmierEquipageNom] = useState('')
   const sujet = sujetRapportMedical(souhait)
   const stups = stupsLocal || stupefiantsMission(souhait?.mission)
 
@@ -203,6 +204,11 @@ export default function DossierDar({
         .order('envoye_le', { ascending: false })
       setTraces(tr || [])
     }
+    const { data: pers } = await supabase
+      .from('souhait_personnel')
+      .select('role_mission, profiles(prenom, nom, fiche)')
+      .eq('souhait_id', souhaitId)
+    setInfirmierEquipageNom(nomInfirmierEquipage(pers || []))
   }
 
   useEffect(() => {
@@ -432,6 +438,8 @@ export default function DossierDar({
                 optionnel={!!individuel}
                 souhait={souhait}
                 signaturesActives={false}
+                peutAjouter={!!peutEcrire}
+                infirmierEquipageNom={infirmierEquipageNom}
               />
             </section>
           )}

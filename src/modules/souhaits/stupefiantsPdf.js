@@ -94,7 +94,9 @@ export async function genererPdfStupefiants({ souhait, stups: stupsIn } = {}) {
     y -= 10
     draw(label, 40, y, 11, bold)
     y -= 14
-    draw(`Date : ${String(bloc.date || '').slice(0, 10)}`, 40, y, 9)
+    const dateTxt = String(bloc.date || '').slice(0, 10)
+    const heureTxt = String(bloc.heure || '').trim()
+    draw(heureTxt ? `Date : ${dateTxt} à ${heureTxt}` : `Date : ${dateTxt}`, 40, y, 9)
     y -= 12
     draw(`Remettant : ${bloc.remettant_nom || ''}`, 40, y, 9)
     draw(`Receveur : ${bloc.receveur_nom || ''}`, 300, y, 9)
