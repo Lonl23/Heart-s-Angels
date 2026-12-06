@@ -822,7 +822,7 @@ export default function MissionExecution({ souhaitId, onBack }) {
   return (
     <div className="ha-terrain ha-terrain-touch" style={{ width:'100%', boxSizing:'border-box', padding:'12px 14px 110px' }}>
       <div className="ha-terrain-topbar">
-        <Btn kind="soft" onClick={onBack}>← Mes souhaits</Btn>
+        <Btn kind="soft" onClick={onBack}>← Accueil du souhait</Btn>
         <span style={{ fontSize:12.5, color: saved ? '#3B6D11' : 'var(--text-faint)' }}>{saved ? '✓ Enregistré' : ''}</span>
       </div>
       {userMedical && (
