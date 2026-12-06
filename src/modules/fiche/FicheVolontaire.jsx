@@ -177,6 +177,17 @@ export default function FicheVolontaire({ userId, onBack }) {
     if (!uid) return
     let stop = false
     ;(async () => {
+      // RPC : inclut les souhaits archivés (réalisés / non réalisés) masqués par la RLS.
+      const { data, error } = await supabase.rpc('ha_fiche_bilan_activite', { p_user_id: uid })
+      if (stop) return
+      if (!error && data?.ok) {
+        setParts(fusionParticipations(
+          lignesActivites(data.activites || []),
+          lignesSouhaits(data.souhaits || []),
+        ))
+        return
+      }
+      // Repli si l’RPC n’est pas encore déployée.
       const ins = await supabase.from('activites_secours_inscrits').select('activite_id').eq('user_id', uid)
       const ids = [...new Set((ins.data || []).map(x => x.activite_id).filter(Boolean))]
       const acts = ids.length

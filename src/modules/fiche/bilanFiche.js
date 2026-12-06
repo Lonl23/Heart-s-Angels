@@ -16,12 +16,18 @@ export function pad(n) { return String(n).padStart(2, '0') }
 
 export function asDate(v) {
   if (!v) return null
-  if (/^\d{4}-\d{2}-\d{2}$/.test(v)) {
-    const [y, m, d] = v.split('-').map(Number)
+  if (v instanceof Date) return Number.isNaN(v.getTime()) ? null : v
+  const s = String(v).trim()
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) {
+    const [y, m, d] = s.split('-').map(Number)
     return new Date(y, m - 1, d)
   }
-  const d = new Date(v)
-  return Number.isNaN(d.getTime()) ? null : d
+  // Postgres / JSON : "2026-11-15 11:00:00+00" → ISO
+  const normalise = s.includes('T') ? s : s.replace(' ', 'T').replace(/\+00$/, '+00:00')
+  const d = new Date(normalise)
+  if (!Number.isNaN(d.getTime())) return d
+  const d2 = new Date(s)
+  return Number.isNaN(d2.getTime()) ? null : d2
 }
 
 export function fmtDate(v) {
@@ -206,8 +212,31 @@ function dateEffectiveSouhait(s) {
   return s?.date_souhaitee || s?.date_fin || s?.date_realisee || null
 }
 
+/** Activités déjà jointes (RPC bilan) ou via inscriptions. */
 export function lignesActivites(activites, inscriptions) {
-  const parId = new Map((activites || []).map(a => [a.id, a]))
+  const liste = Array.isArray(activites) ? activites : []
+  // Nouveau format RPC : chaque activité est déjà une ligne pour le volontaire.
+  if (!inscriptions || inscriptions.length === 0) {
+    return liste.map(a => {
+      if (!a?.id) return null
+      const estDps = a.type === 'preventif'
+      return {
+        id: `a-${a.id}`,
+        lien: `/app/secours/activites/${a.id}`,
+        date: a.debut,
+        fin: a.fin,
+        famille: estDps ? 'DPS' : libelleTypeActivite(a.type),
+        cle: estDps ? 'dps' : (a.type || 'activite'),
+        titre: a.titre || 'Activité',
+        lieu: a.lieu || '',
+        fonction: '',
+        heures: heuresEntre(a.debut, a.fin),
+        statut: '',
+        categorie: estDps ? 'dps' : 'autre',
+      }
+    }).filter(Boolean)
+  }
+  const parId = new Map(liste.map(a => [a.id, a]))
   return (inscriptions || []).map(i => {
     const a = parId.get(i.activite_id)
     if (!a) return null
@@ -229,8 +258,36 @@ export function lignesActivites(activites, inscriptions) {
   }).filter(Boolean)
 }
 
+/**
+ * Souhaits du bilan.
+ * - Format RPC : chaque élément a déjà role_mission (+ champs souhait).
+ * - Ancien format : souhaits + lignes personnel séparées.
+ */
 export function lignesSouhaits(souhaits, personnel) {
-  const parId = new Map((souhaits || []).map(s => [s.id, s]))
+  const liste = Array.isArray(souhaits) ? souhaits : []
+  // RPC : role_mission présent sur la même ligne que le souhait.
+  if (!personnel || personnel.length === 0) {
+    return liste.map(s => {
+      if (!s || s.fictif) return null
+      if (STATUTS_ECARTES.has(s.statut)) return null
+      const titre = [s.beneficiaire_prenom, s.description].filter(Boolean).join(' — ') || 'Souhait'
+      return {
+        id: `s-${s.id}`,
+        lien: s.id ? `/app/souhaits/${s.id}` : '',
+        date: dateEffectiveSouhait(s),
+        fin: s.date_fin,
+        famille: 'Souhait',
+        cle: 'souhait',
+        titre,
+        lieu: s.localisation || '',
+        fonction: s.role_mission ? lblRoleMission(s.role_mission) : '',
+        heures: null,
+        statut: s.statut || '',
+        categorie: 'souhait',
+      }
+    }).filter(Boolean)
+  }
+  const parId = new Map(liste.map(s => [s.id, s]))
   return (personnel || []).map(p => {
     const s = parId.get(p.souhait_id)
     if (!s || s.fictif) return null
