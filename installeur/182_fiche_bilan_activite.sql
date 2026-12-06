@@ -33,7 +33,7 @@ begin
       s.date_souhaitee,
       s.date_fin,
       s.date_realisee,
-      s.statut,
+      s.statut::text as statut,
       s.localisation,
       coalesce(s.fictif, false) as fictif,
       sp.role_mission
@@ -41,7 +41,8 @@ begin
     join public.souhaits s on s.id = sp.souhait_id
     where sp.user_id = p_user_id
       and coalesce(s.fictif, false) = false
-      and coalesce(s.statut, '') not in ('annule', 'demande_info_externe')
+      and s.statut is distinct from 'annule'::statut_souhait
+      and s.statut is distinct from 'demande_info_externe'::statut_souhait
   ) x;
 
   select coalesce(jsonb_agg(to_jsonb(x) order by x.debut desc nulls last), '[]'::jsonb)
