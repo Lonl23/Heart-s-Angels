@@ -369,9 +369,16 @@ export default function DossierDar({
     synchroniserProtocoleVersTraitements(supabase, souhaitId, souhait.mission).then(async r => {
       if (!r?.ok || (!(r.ajoute) && !(r.maj))) return
       const { data } = await supabase.from('souhait_medicaments').select('*').eq('souhait_id', souhaitId)
-      if (data) onMedsChange?.(() => data)
+      if (!data) return
+      if (!individuel) {
+        onMedsChange?.(() => data)
+        return
+      }
+      const { data: sess } = await supabase.rpc('lire_session_formation', { p_souhait: souhaitId })
+      const { fusionMedsDemo } = await import('./formationSession')
+      onMedsChange?.(() => fusionMedsDemo(data, sess?.etat))
     })
-  }, [souhaitId, souhait?.mission?.protocole_detresse])
+  }, [souhaitId, souhait?.mission?.protocole_detresse, individuel])
 
   async function envoyer(e) {
     e.preventDefault()

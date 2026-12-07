@@ -53,7 +53,7 @@ function estAvance(depuis, vers) {
   return idxEtape(b) > idxEtape(a)
 }
 
-export default function MissionExecution({ souhaitId, onBack }) {
+export default function MissionExecution({ souhaitId, onBack, onFormationReset }) {
   const { user, profile, accesTotal } = useAuth()
   const [sh, setSh] = useState(null)
   const [m, setM] = useState(null)
@@ -707,6 +707,8 @@ export default function MissionExecution({ souhaitId, onBack }) {
       return
     }
     await load()
+    // MenuMission garde sinon récit / stups / prises en mémoire React.
+    await onFormationReset?.()
   }
 
   if (loading) return <div style={{ padding:24 }}><Loading /></div>

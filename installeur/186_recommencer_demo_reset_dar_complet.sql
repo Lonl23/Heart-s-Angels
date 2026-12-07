@@ -28,10 +28,19 @@ begin
    where souhait_id = p_souhait
      and auteur_id = auth.uid();
 
+  update public.souhait_medicaments
+     set prises = '{}'::jsonb
+   where souhait_id = p_souhait;
+
+  delete from public.souhait_contacts_extra
+   where souhait_id = p_souhait
+     and auteur_id = auth.uid()
+     and coalesce(individuel, false);
+
   return json_build_object('ok', true, 'statut', 'pret');
 end $$;
 
 comment on function public.recommencer_mission_demo(uuid) is
-  'Remet à zéro la session de formation du compte et TOUT son rapport médical (DAR/cibles/notes) sur ce souhait démo.';
+  'Remet à zéro session formation, DAR du compte, prises médicaments partagées, contacts individuels.';
 
 notify pgrst, 'reload schema';
