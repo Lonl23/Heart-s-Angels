@@ -45,9 +45,13 @@ export default function CheckCarrosserie({
     async function load() {
       setLoading(true); setErr(null)
       try {
-        const { data, error } = await supabase.rpc('lire_carrosserie_vehicule', { p_plaque: plaque || '' })
-        if (error) throw error
-        const anciens = Array.isArray(data?.marks) ? data.marks.map(m => ({ ...m, ancien: true })) : []
+        // Formation : pas de mémoire flotte — uniquement le snapshot de la session.
+        let anciens = []
+        if (!optionnel) {
+          const { data, error } = await supabase.rpc('lire_carrosserie_vehicule', { p_plaque: plaque || '' })
+          if (error) throw error
+          anciens = Array.isArray(data?.marks) ? data.marks.map(m => ({ ...m, ancien: true })) : []
+        }
         const locaux = Array.isArray(snapshot?.marks)
           ? snapshot.marks.filter(m => !m.ancien)
           : []
@@ -70,6 +74,7 @@ export default function CheckCarrosserie({
         if (!cancel) {
           setMarks([...byId.values()])
           if (snapshot?.confirme) setConfirme(true)
+          else if (optionnel) setConfirme(!!snapshot?.confirme)
         }
       } catch (e) {
         if (!cancel) setErr(e.message || 'Chargement carrosserie impossible.')
@@ -80,28 +85,31 @@ export default function CheckCarrosserie({
     if (schema) load()
     else setLoading(false)
     return () => { cancel = true }
-  }, [plaque, schema?.id, souhaitId])
+  }, [plaque, schema?.id, souhaitId, optionnel])
 
   if (!schema) return null
 
   async function persist(nextMarks, confirmeOui = confirme) {
     setSaving(true); setErr(null)
     try {
-      const pourFlotte = nextMarks.map(({ ancien, ...rest }) => rest)
-      const { data, error } = await supabase.rpc('sauver_carrosserie_vehicule', {
-        p_plaque: plaque,
-        p_marks: pourFlotte,
-        p_souhait: souhaitId || null,
-      })
-      if (error || data?.ok === false) throw new Error(error?.message || data?.error || 'Enregistrement impossible')
-      const nouveaux = nextMarks.filter(m => m && !m.ancien)
-      if (souhaitId && nouveaux.length > 0) {
-        await supabase.rpc('notifier_carrosserie_degat', {
-          p_souhait: souhaitId,
-          p_moment: moment === 'retour' ? 'retour' : 'depart',
-          p_plaque: plaque || '',
-          p_nb: nouveaux.length,
+      // Formation : ne pas polluer la mémoire flotte du véhicule (réparations / dégâts réels).
+      if (!optionnel) {
+        const pourFlotte = nextMarks.map(({ ancien, ...rest }) => rest)
+        const { data, error } = await supabase.rpc('sauver_carrosserie_vehicule', {
+          p_plaque: plaque,
+          p_marks: pourFlotte,
+          p_souhait: souhaitId || null,
         })
+        if (error || data?.ok === false) throw new Error(error?.message || data?.error || 'Enregistrement impossible')
+        const nouveaux = nextMarks.filter(m => m && !m.ancien)
+        if (souhaitId && nouveaux.length > 0) {
+          await supabase.rpc('notifier_carrosserie_degat', {
+            p_souhait: souhaitId,
+            p_moment: moment === 'retour' ? 'retour' : 'depart',
+            p_plaque: plaque || '',
+            p_nb: nouveaux.length,
+          })
+        }
       }
       const snap = {
         schema: schema.id,
@@ -117,6 +125,13 @@ export default function CheckCarrosserie({
     } finally {
       setSaving(false)
     }
+  }
+
+  async function effacerDegatsConnus() {
+    if (optionnel || disabled) return
+    const next = marks.filter(m => !m.ancien)
+    setMarks(next)
+    await persist(next, confirme)
   }
 
   function addMark({ vue, zoneId, zoneLabel, x, y }) {
@@ -298,6 +313,11 @@ export default function CheckCarrosserie({
         <Btn kind="soft" disabled={disabled || saving || !marks.some(m => !m.ancien)} onClick={undoLast}>
           Annuler la dernière croix
         </Btn>
+        {!optionnel && nbAnciens > 0 && (
+          <Btn kind="soft" disabled={disabled || saving} onClick={effacerDegatsConnus}>
+            Effacer les dégâts connus (réparés)
+          </Btn>
+        )}
         {!confirme && (
           <Btn disabled={disabled || saving} onClick={confirmerSansDegat}>
             {endommages.length ? 'Valider le contrôle' : 'Aucun dégât — valider'}

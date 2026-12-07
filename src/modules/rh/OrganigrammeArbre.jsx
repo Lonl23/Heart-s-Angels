@@ -48,7 +48,7 @@ function Carte({ p }) {
           ? <img src={p.photo} alt="" />
           : <span className="ha-org-initiales">{initiales(p)}</span>}
       </div>
-      <div className="ha-org-nom">{p.prenom} {p.nom}</div>
+      <div className="ha-org-nom">{p.estMedecin ? 'Dr ' : ''}{p.prenom} {p.nom}</div>
       {p.labels.map(l => <div key={l} className="ha-org-role">{l}</div>)}
       {p.niveau > 0 && (
         <div className="ha-org-niveaux">

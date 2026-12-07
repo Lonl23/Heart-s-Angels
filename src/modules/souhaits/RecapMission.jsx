@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '@/lib/supabase'
-import { Btn, Loading, Flash, AdresseAffichee, fmtAdresse } from '@/components/ui'
+import { Btn, Loading, Flash, AdresseAffichee, fmtAdresse, LiensTrajet } from '@/components/ui'
 import RappelAsbl from './RappelAsbl'
 
 const fmt = v => {
@@ -57,6 +57,13 @@ export default function RecapMission({ souhaitId, onBack }) {
         {fmtAdresse(d.base?.adresse) ? <Ligne k="Adresse" v={<AdresseAffichee value={d.base.adresse} />} /> : null}
         <Ligne k="Rendez-vous" v={fmt(d.base?.rdv)} />
         <Ligne k="Départ prévu" v={fmt(d.base?.depart) || (d.heure_depart ? String(d.heure_depart).slice(0, 5) : '')} />
+        <LiensTrajet
+          boutons={false}
+          etapes={[
+            { label: 'Base', adresse: d.base?.adresse },
+            { label: 'Prise en charge', adresse: d.pec?.adresse },
+          ]}
+        />
       </Bloc>
       <Bloc titre="Prise en charge">
         <Ligne k="Lieu" v={d.pec?.type} />
@@ -71,6 +78,13 @@ export default function RecapMission({ souhaitId, onBack }) {
         {fmtAdresse(d.destination?.adresse) ? <Ligne k="Adresse" v={<AdresseAffichee value={d.destination.adresse} />} /> : null}
         <Ligne k="Heure attendue" v={fmt(d.destination?.heure)} />
         <Ligne k="Précisions" v={d.destination?.precisions} />
+        <LiensTrajet
+          boutons={false}
+          etapes={[
+            { label: 'Prise en charge', adresse: d.pec?.adresse },
+            { label: 'Destination', adresse: d.destination?.adresse },
+          ]}
+        />
         {(d.activites || []).map(a => (
           <div key={a.id || a.nom} style={{ marginTop: 10 }}>
             <Ligne k={a.nom || 'Activité'} v={[fmt(a.heure) || a.heure, a.telephone, a.notes].filter(Boolean).join(' · ')} />
@@ -88,6 +102,14 @@ export default function RecapMission({ souhaitId, onBack }) {
         <Ligne k="Type" v={d.retour?.type} />
         <Ligne k="Heure attendue" v={fmt(d.retour?.heure) || (d.heure_retour ? String(d.heure_retour).slice(0, 5) : '')} />
         <Ligne k="Précisions" v={d.retour?.precisions} />
+        <LiensTrajet
+          boutons={false}
+          etapes={[
+            { label: 'Destination', adresse: d.destination?.adresse || d.pec?.adresse },
+            { label: 'Prise en charge', adresse: d.pec?.adresse },
+            { label: 'Base', adresse: d.base?.adresse },
+          ]}
+        />
       </Bloc>
     </div>
   )

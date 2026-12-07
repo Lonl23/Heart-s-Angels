@@ -79,23 +79,43 @@ function texte(v) {
   return String(v || '').trim()
 }
 
+function estMedecinFiche(p) {
+  const quals = Array.isArray(p?.fiche?.qualifications) ? p.fiche.qualifications : []
+  const roles = rolesDe(p)
+  return quals.includes('medecin')
+    || roles.includes('coord_medical')
+    || roles.includes('coord_medical_adjoint')
+}
+
 export function nomPersonne(p) {
-  return `${p?.prenom || ''} ${p?.nom || ''}`.trim()
+  const base = `${p?.prenom || ''} ${p?.nom || ''}`.trim()
+  if (!base) return ''
+  if (estMedecinFiche(p) || p?.estMedecin) return `Dr ${base}`
+  return base
 }
 
 export function vuePersonne(p) {
   const roles = rolesDe(p)
   const civilite = p.fiche?.civilite || ''
+  const estMed = estMedecinFiche(p)
+  const labels = libelles(roles, civilite)
+  if (estMed && !labels.some(l => /médecin/i.test(l))) {
+    labels.unshift('Médecin référent')
+  } else if (estMed) {
+    // Coordinateur médical → aussi noté médecin référent à l’affichage / impression.
+    if (!labels.includes('Médecin référent')) labels.push('Médecin référent')
+  }
   return {
     id: p.id,
     prenom: p.prenom || '',
     nom: p.nom || '',
     civilite,
+    estMedecin: estMed,
     photo: p.fiche?.photo_url || '',
     email: texte(p.email),
     telephone: texte(p.fiche?.telephone) || texte(p.telephone),
     actif: p.actif !== false,
-    labels: libelles(roles, civilite),
+    labels,
     aUnRole: roles.length > 0,
   }
 }

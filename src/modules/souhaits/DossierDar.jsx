@@ -182,19 +182,30 @@ export default function DossierDar({
   }
 
   async function charger() {
-    const { data, error } = await supabase
+    const uid = (await supabase.auth.getUser()).data.user?.id
+    let qCibles = supabase
       .from('souhait_dar_cibles')
-      .select('id, probleme, donnee, action, resultat, besoin_n, besoin_libelle, created_at, updated_at, auteur_id, updated_by, profiles:auteur_id(prenom, nom), maj_profiles:updated_by(prenom, nom)')
+      .select('id, probleme, donnee, action, resultat, besoin_n, besoin_libelle, created_at, updated_at, auteur_id, updated_by, individuel, profiles:auteur_id(prenom, nom), maj_profiles:updated_by(prenom, nom)')
       .eq('souhait_id', souhaitId)
       .order('created_at', { ascending: true })
-    if (error) setErr(error.message)
-    else setCibles(data || [])
-    const { data: lignes, error: errNotes } = await supabase
+    let qNotes = supabase
       .from('souhait_dar')
-      .select('id, genre, texte, created_at, auteur_id, profiles:auteur_id(prenom, nom)')
+      .select('id, genre, texte, created_at, auteur_id, individuel, profiles:auteur_id(prenom, nom)')
       .eq('souhait_id', souhaitId)
       .eq('genre', 'note')
       .order('created_at', { ascending: true })
+    // Formation : chaque compte ne voit que son rapport individuel.
+    if (individuel && uid) {
+      qCibles = qCibles.eq('individuel', true).eq('auteur_id', uid)
+      qNotes = qNotes.eq('individuel', true).eq('auteur_id', uid)
+    } else if (!individuel) {
+      qCibles = qCibles.or('individuel.is.null,individuel.eq.false')
+      qNotes = qNotes.or('individuel.is.null,individuel.eq.false')
+    }
+    const { data, error } = await qCibles
+    if (error) setErr(error.message)
+    else setCibles(data || [])
+    const { data: lignes, error: errNotes } = await qNotes
     if (errNotes) setErr(errNotes.message)
     else setNotes(lignes || [])
     if (peutExporter) {
@@ -220,7 +231,7 @@ export default function DossierDar({
       .subscribe()
     const timer = setInterval(charger, 8000)
     return () => { supabase.removeChannel(ch); clearInterval(timer) }
-  }, [souhaitId])
+  }, [souhaitId, individuel])
 
   async function creerDepuisPopup({ probleme, besoin_n, besoin_libelle }) {
     const titre = String(probleme || '').trim()
