@@ -19,7 +19,7 @@ import {
   COTES, CoinPhotos, PhotoAnnotator, PhotosCotesVue, TicketPhoto, PleinCarburant,
   JaugeEssence, pleinCarburantOk, uploadMissionPhoto, aDesPhotosCotes,
 } from './TerrainPhotos'
-import CheckCarrosserie, { aSchemaCarrosserie, CarrosserieVue } from './CheckCarrosserie'
+import CheckCarrosserie, { aSchemaCarrosserie, schemaPourPlaque, CarrosserieVue } from './CheckCarrosserie'
 import ScanConso from '@/modules/stock/ScanConso'
 import ScanEmport from '@/modules/stock/ScanEmport'
 import StupefiantsMission from './StupefiantsMission'
@@ -87,6 +87,7 @@ export default function MissionExecution({ souhaitId, onBack, onFormationReset }
   useEffect(() => { load() }, [souhaitId, user?.id, profile?.role, profile?.fiche])
   useEffect(() => { window.scrollTo(0, 0) }, [etape])
   const [kmPrefillDone, setKmPrefillDone] = useState(false)
+  const [schemaFlotte, setSchemaFlotte] = useState(null)
   // Si consentements déjà OK en préparation : cocher les cases PEC correspondantes.
   useEffect(() => {
     if (loading || locked || etape !== 'pec_sur_place' || !complet) return
@@ -211,7 +212,20 @@ export default function MissionExecution({ souhaitId, onBack, onFormationReset }
     ? equipe.filter(e => e.vecteur_id === vecteurId)
     : (rpc?.equipage || [])
   const jouette = !!(sh?.fictif || rpc?.fictif || sh?.mission?.demo_cle || rpc?.demo_cle)
-  const hasSchemaCarros = aSchemaCarrosserie(vecteur?.plaque)
+  // Schéma SVG : map locale + fiche flotte (schema_carrosserie), pour les plaques démo aussi.
+  useEffect(() => {
+    let cancel = false
+    const p = vecteur?.plaque
+    if (!p) { setSchemaFlotte(null); return }
+    const local = schemaPourPlaque(p)?.id || null
+    ;(async () => {
+      const { data } = await supabase.rpc('lire_carrosserie_vehicule', { p_plaque: p })
+      if (cancel) return
+      setSchemaFlotte(data?.schema || local || null)
+    })()
+    return () => { cancel = true }
+  }, [vecteur?.plaque])
+  const hasSchemaCarros = aSchemaCarrosserie(vecteur?.plaque, schemaFlotte)
 
   // Vrai souhait : préremplir KMs départ avec le dernier km connu de la plaque.
   useEffect(() => {
@@ -959,6 +973,7 @@ export default function MissionExecution({ souhaitId, onBack, onFormationReset }
                 {hasSchemaCarros ? (
                   <CheckCarrosserie
                     plaque={vecteur.plaque}
+                    schemaForce={schemaFlotte}
                     souhaitId={souhaitId}
                     vecteurId={vecteurId}
                     snapshot={photos.carrosserie_depart}
@@ -1190,7 +1205,7 @@ export default function MissionExecution({ souhaitId, onBack, onFormationReset }
               {photosDepartOk && (
                 <Section titre={hasSchemaCarros ? 'Carrosserie départ — à conserver' : 'Photos départ — dégâts à conserver'}>
                   {hasSchemaCarros
-                    ? <CarrosserieVue plaque={vecteur?.plaque} marks={photos.carrosserie_depart?.marks || []} />
+                    ? <CarrosserieVue plaque={vecteur?.plaque} schemaForce={schemaFlotte} marks={photos.carrosserie_depart?.marks || []} />
                     : <PhotosCotesVue coins={photos.coins || {}} />}
                 </Section>
               )}
@@ -1198,6 +1213,7 @@ export default function MissionExecution({ souhaitId, onBack, onFormationReset }
                 {hasSchemaCarros ? (
                   <CheckCarrosserie
                     plaque={vecteur?.plaque}
+                    schemaForce={schemaFlotte}
                     souhaitId={souhaitId}
                     vecteurId={vecteurId}
                     snapshot={photos.carrosserie_retour}

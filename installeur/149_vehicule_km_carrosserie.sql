@@ -85,7 +85,7 @@ begin
   limit 1;
 
   schema_def := coalesce(r.schema_carrosserie,
-    case when cle = '2BNZ474' then 'ford_transit_l2h2' else null end);
+    case when cle in ('2BNZ474', '1ABC123') then 'ford_transit_l2h2' else null end);
 
   if r.id is null then
     return json_build_object(
