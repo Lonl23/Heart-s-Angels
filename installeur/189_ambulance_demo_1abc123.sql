@@ -46,7 +46,11 @@ set mission = jsonb_set(
               'plaque', '1-ABC-123',
               'nom', coalesce(nullif(v->>'nom', ''), 'Ambulance démo'),
               'type_transport', coalesce(nullif(v->>'type_transport', ''), 'Ambulance'),
-              'roles_requis', coalesce(v->'roles_requis', '["ambulancier","infirmier"]'::jsonb)
+              'roles_requis', case
+                when jsonb_typeof(v->'roles_requis') = 'array' and jsonb_array_length(v->'roles_requis') > 0
+                  then v->'roles_requis'
+                else '["ambulancier","infirmier"]'::jsonb
+              end
             )
         else v
       end
