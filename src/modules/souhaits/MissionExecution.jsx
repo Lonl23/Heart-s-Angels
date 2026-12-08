@@ -26,6 +26,7 @@ import ScanConso from '@/modules/stock/ScanConso'
 import ScanEmport from '@/modules/stock/ScanEmport'
 import StupefiantsMission from './StupefiantsMission'
 import { stupefiantsMission, nomInfirmierEquipage } from './stupefiantsSchema'
+import ConsentementsTerrain from './ConsentementsTerrain'
 import { synchroniserProtocoleVersTraitements } from './traitementsMission'
 import { PopupDetresse } from './ProtocoleDetresse'
 import { BandeauMedecin } from './EquipePluri'
@@ -466,7 +467,30 @@ export default function MissionExecution({ souhaitId, onBack, onFormationReset }
       if (!Number.isFinite(essenceMaintenant) || essenceMaintenant < 100) {
         await saveKms({ essence_pct: '100' })
       }
+      // Même notif que ticket : refacturation éventuelle (trésorerie / bureau).
+      const suite = async () => {
+        const { error } = await supabase.rpc('notifier_ticket_plein', { p_souhait: souhaitId })
+        if (error) setErr(error.message)
+        const partiel = normaliserEtape(etape) === 'depart_plein'
+        if (partiel) await aller('depart_pec', { apresTicket: true, apresFormation: true, apresRappel: true })
+      }
+      if (jouette) setRappel({ kind: 'formation', suite })
+      else await suite()
     }
+  }
+
+  async function patchMissionClefs(patch) {
+    const keys = Object.keys(patch || {})
+    for (const cle of keys) {
+      const { error, data } = await supabase.rpc('patch_mission_cle', {
+        p_souhait: souhaitId, p_cle: cle, p_valeur: patch[cle], p_mode: 'set',
+      })
+      if (error || data?.ok === false) {
+        throw new Error(error?.message || data?.error || `Enregistrement ${cle} impossible.`)
+      }
+    }
+    setM(prev => ({ ...(prev || {}), ...patch }))
+    flash()
   }
 
   async function resetPleinCarburant(slot) {
@@ -795,19 +819,18 @@ export default function MissionExecution({ souhaitId, onBack, onFormationReset }
   /* Checklist / emport matériel : aussi pendant le départ partiel plein (sinon elle « disparaît »). */
   const showChecklistDepart = aLaBase || etape === 'depart_plein'
   const showCloture = etape === 'base_rentre'
-  /* Stups : uniquement de sur place PEC → sur place retour.
-     Signatures : départ sur place PEC, retour sur place retour.
-     Formation : visible aussi pour le staff (comme Rapport médical). */
+  /* Stups dans les statuts : uniquement signatures prise/remise (PEC) et retour.
+     Les traitements restent dans le rapport médical / MAR. */
   const peutGererStups = complet && (userMedical || (jouette && staffFormation(true))) && (vecteurMedical || jouette)
   const idxCourant = idxEtape(etape)
   const showStups = peutGererStups
-    && idxCourant >= idxEtape('pec_sur_place')
-    && idxCourant <= idxEtape('retour_sur_place')
+    && (etape === 'pec_sur_place' || etape === 'retour_sur_place')
   const stupsSignatures = etape === 'pec_sur_place' ? 'remise'
     : etape === 'retour_sur_place' ? 'retour'
       : false
-  // Ajout de stups uniquement sur place PEC (pas en statuts intermédiaires ni au retour).
+  // Ajout de stups uniquement sur place PEC (pas au retour).
   const stupsPeutAjouter = stupsSignatures === 'remise'
+  const showConsentementsPec = complet && etape === 'pec_sur_place' && !showCloture
   // Toujours l’infirmier affecté au vecteur / souhait — pas l’utilisateur connecté.
   const infirmierEquipageNom = nomInfirmierEquipage(crewVecteur?.length ? crewVecteur : equipe)
     || nomInfirmierEquipage(equipe)
@@ -1063,7 +1086,7 @@ export default function MissionExecution({ souhaitId, onBack, onFormationReset }
             />
           )}
           {showStups && (
-            <Section titre="Stupéfiants">
+            <Section titre={stupsSignatures === 'retour' ? 'Stupéfiants — signature retour' : 'Stupéfiants — signature prise / remise'}>
               <StupefiantsMission
                 mode="all"
                 value={stupefiantsMission(m || rpc)}
@@ -1167,6 +1190,18 @@ export default function MissionExecution({ souhaitId, onBack, onFormationReset }
               {def.checklist === 'pec' && itemsVis.pec.length > 0 && (
                 <Section titre="À cocher">
                   <CheckBlock items={itemsVis.pec} etat={checks.pec} onToggle={(it,on)=>toggleCheck('pec', it, on)} />
+                </Section>
+              )}
+              {showConsentementsPec && (
+                <Section titre="Consentements">
+                  <ConsentementsTerrain
+                    m={m || {}}
+                    souhaitId={souhaitId}
+                    souhait={sh}
+                    locked={locked}
+                    optionnel={jouette}
+                    onPatch={patchMissionClefs}
+                  />
                 </Section>
               )}
               {showPecNotes && pecMedicalACharge && (

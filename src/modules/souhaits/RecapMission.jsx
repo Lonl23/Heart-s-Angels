@@ -1,7 +1,20 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '@/lib/supabase'
 import { Btn, Loading, Flash, AdresseAffichee, fmtAdresse, LiensTrajet } from '@/components/ui'
+import { lblAutorisationPhotos, normaliserAutorisationPhotos } from './missionSchema'
+import { consentementLibreOk, libellePhotosConsentement } from './ConsentementsTerrain'
 import RappelAsbl from './RappelAsbl'
+
+function consentementsDepuisMission(mission) {
+  const m = mission && typeof mission === 'object' ? mission : {}
+  const photos = normaliserAutorisationPhotos(m.autorisation_photos)
+  return {
+    libre_eclaire_ok: consentementLibreOk(m),
+    libre_eclaire_detail: consentementLibreOk(m) ? 'Validé' : 'Non validé',
+    autorisation_photos: photos || '',
+    photos_libelle: libellePhotosConsentement(m),
+  }
+}
 
 const fmt = v => {
   if (!v) return ''
@@ -35,11 +48,21 @@ export default function RecapMission({ souhaitId, onBack }) {
 
   useEffect(() => {
     let stop = false
-    supabase.rpc('recap_mission', { p_souhait: souhaitId }).then(({ data, error }) => {
+    ;(async () => {
+      const { data, error } = await supabase.rpc('recap_mission', { p_souhait: souhaitId })
       if (stop) return
-      if (error || data?.ok === false) setErr(error?.message || data?.error || 'Récapitulatif inaccessible.')
-      else setD(data)
-    })
+      if (error || data?.ok === false) {
+        setErr(error?.message || data?.error || 'Récapitulatif inaccessible.')
+        return
+      }
+      let next = data
+      if (!data?.consentements) {
+        const { data: row } = await supabase.from('souhaits').select('mission').eq('id', souhaitId).maybeSingle()
+        if (stop) return
+        next = { ...data, consentements: consentementsDepuisMission(row?.mission) }
+      }
+      setD(next)
+    })()
     return () => { stop = true }
   }, [souhaitId])
 
@@ -73,6 +96,21 @@ export default function RecapMission({ souhaitId, onBack }) {
         <Ligne k="Heure attendue" v={fmt(d.pec?.heure)} />
         <Ligne k="Départ souhaité" v={fmt(d.pec?.depart)} />
         <Ligne k="Précisions" v={d.pec?.precisions} />
+      </Bloc>
+      <Bloc titre="Consentements">
+        <Ligne
+          k="Consentement libre & éclairé"
+          v={d.consentements?.libre_eclaire_ok
+            ? (d.consentements?.libre_eclaire_detail || 'Validé')
+            : (d.consentements ? 'Non validé' : null)}
+        />
+        <Ligne
+          k="Autorisation photos"
+          v={d.consentements?.photos_libelle
+            || (d.consentements?.autorisation_photos
+              ? lblAutorisationPhotos(d.consentements.autorisation_photos)
+              : null)}
+        />
       </Bloc>
       <Bloc titre="Destination et activités">
         {fmtAdresse(d.destination?.adresse) ? <Ligne k="Adresse" v={<AdresseAffichee value={d.destination.adresse} />} /> : null}

@@ -89,7 +89,11 @@ export function retourComplete(stups) {
 /** Nom de l’infirmier(ère) affecté(e) à l’équipage (role_mission), jamais l’utilisateur courant par défaut. */
 export function nomInfirmierEquipage(membres = []) {
   const list = Array.isArray(membres) ? membres : []
-  const pick = list.find(e => e?.role_mission === 'infirmier')
+  const estInf = e => {
+    const r = String(e?.role_mission || '').toLowerCase()
+    return r === 'infirmier' || r.includes('infirm')
+  }
+  const pick = list.find(estInf)
   if (!pick) return ''
   const p = pick.profiles || pick
   return [p.prenom || p.fiche?.prenom, p.nom || p.fiche?.nom].filter(Boolean).join(' ').trim()
