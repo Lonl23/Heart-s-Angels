@@ -4,7 +4,10 @@ export function normaliserPlaque(p) {
   return String(p || '').toUpperCase().replace(/[^A-Z0-9]/g, '')
 }
 
-/** Association plaque → id de schéma. D’autres types arriveront ensuite. */
+/**
+ * Suggestions à la création en flotte (pas la règle terrain).
+ * En mission : seul `plaques_vehicules.schema_carrosserie` compte.
+ */
 export const SCHEMA_PAR_PLAQUE = {
   '2BNZ474': 'ford_transit_l2h2',
   '1ABC123': 'ford_transit_l2h2', // Ambulance démo / formation

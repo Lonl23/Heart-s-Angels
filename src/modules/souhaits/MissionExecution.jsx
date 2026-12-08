@@ -19,7 +19,7 @@ import {
   COTES, CoinPhotos, PhotoAnnotator, PhotosCotesVue, TicketPhoto, PleinCarburant,
   JaugeEssence, pleinCarburantOk, uploadMissionPhoto, aDesPhotosCotes,
 } from './TerrainPhotos'
-import CheckCarrosserie, { aSchemaCarrosserie, schemaPourPlaque, CarrosserieVue } from './CheckCarrosserie'
+import CheckCarrosserie, { schemaPourPlaque, CarrosserieVue } from './CheckCarrosserie'
 import ScanConso from '@/modules/stock/ScanConso'
 import ScanEmport from '@/modules/stock/ScanEmport'
 import StupefiantsMission from './StupefiantsMission'
@@ -212,20 +212,22 @@ export default function MissionExecution({ souhaitId, onBack, onFormationReset }
     ? equipe.filter(e => e.vecteur_id === vecteurId)
     : (rpc?.equipage || [])
   const jouette = !!(sh?.fictif || rpc?.fictif || sh?.mission?.demo_cle || rpc?.demo_cle)
-  // Schéma SVG : map locale + fiche flotte (schema_carrosserie), pour les plaques démo aussi.
+  // Schéma SVG seulement si la fiche flotte a un schéma encodé ; sinon photos des 4 côtés.
+  // Se recalcule à chaque changement de plaque / véhicule.
   useEffect(() => {
     let cancel = false
     const p = vecteur?.plaque
-    if (!p) { setSchemaFlotte(null); return }
-    const local = schemaPourPlaque(p)?.id || null
+    setSchemaFlotte(null)
+    if (!p) return
     ;(async () => {
       const { data } = await supabase.rpc('lire_carrosserie_vehicule', { p_plaque: p })
       if (cancel) return
-      setSchemaFlotte(data?.schema || local || null)
+      const id = data?.schema || null
+      setSchemaFlotte(id && schemaPourPlaque(null, id) ? id : null)
     })()
     return () => { cancel = true }
   }, [vecteur?.plaque])
-  const hasSchemaCarros = aSchemaCarrosserie(vecteur?.plaque, schemaFlotte)
+  const hasSchemaCarros = !!schemaPourPlaque(null, schemaFlotte)
 
   // Vrai souhait : préremplir KMs départ avec le dernier km connu de la plaque.
   useEffect(() => {

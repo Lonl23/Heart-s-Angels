@@ -84,8 +84,8 @@ begin
   where public.normaliser_plaque(pv.plaque) = cle
   limit 1;
 
-  schema_def := coalesce(r.schema_carrosserie,
-    case when cle in ('2BNZ474', '1ABC123') then 'ford_transit_l2h2' else null end);
+  -- Uniquement le schéma encodé en fiche flotte (pas de fallback plaque).
+  schema_def := nullif(trim(coalesce(r.schema_carrosserie, '')), '');
 
   if r.id is null then
     return json_build_object(
