@@ -26,7 +26,7 @@ import ScanConso from '@/modules/stock/ScanConso'
 import ScanEmport from '@/modules/stock/ScanEmport'
 import StupefiantsMission from './StupefiantsMission'
 import { stupefiantsMission, nomInfirmierEquipage } from './stupefiantsSchema'
-import ConsentementsTerrain from './ConsentementsTerrain'
+import ConsentementsTerrain, { consentementLibreOk, consentementPhotosOk } from './ConsentementsTerrain'
 import { synchroniserProtocoleVersTraitements } from './traitementsMission'
 import { PopupDetresse } from './ProtocoleDetresse'
 import { BandeauMedecin } from './EquipePluri'
@@ -91,6 +91,20 @@ export default function MissionExecution({ souhaitId, onBack, onFormationReset }
   useEffect(() => { load() }, [souhaitId, user?.id, profile?.role, profile?.fiche])
   useEffect(() => { window.scrollTo(0, 0) }, [etape])
   const [kmPrefillDone, setKmPrefillDone] = useState(false)
+  // Si consentements déjà OK en préparation : cocher les cases PEC correspondantes.
+  useEffect(() => {
+    if (loading || locked || etape !== 'pec_sur_place' || !complet) return
+    let stop = false
+    ;(async () => {
+      if (consentementLibreOk(m) && !checks.pec?.Consentement) {
+        if (!stop) await toggleCheck('pec', 'Consentement', false)
+      }
+      if (consentementPhotosOk(m) && !checks.pec?.['Autorisation photos']) {
+        if (!stop) await toggleCheck('pec', 'Autorisation photos', false)
+      }
+    })()
+    return () => { stop = true }
+  }, [loading, etape, complet, m?.consentement, m?.autorisation_photos, m?.rencontre])
 
   async function load() {
     if (!user?.id) return
@@ -299,6 +313,16 @@ export default function MissionExecution({ souhaitId, onBack, onFormationReset }
         : 'Photographiez les 4 côtés du véhicule avant de partir.')
       return
     }
+    // Consentements : si absents en préparation, bloquer la sortie de la PEC.
+    if (!locked && !jouette && depuis === 'pec_sur_place' && estAvance(depuis, n) && complet) {
+      const missCons = []
+      if (!consentementLibreOk(m)) missCons.push('consentement libre & éclairé')
+      if (!consentementPhotosOk(m)) missCons.push('autorisation photos')
+      if (missCons.length) {
+        setErr(`À la prise en charge : validez / photographiez — ${missCons.join(' et ')}.`)
+        return
+      }
+    }
     if (!locked && jouette && estAvance(depuis, n) && !opts.apresFormation) {
       setRappel({ kind: 'formation', suite: () => aller(n, { ...opts, apresFormation: true }) })
       return
@@ -489,7 +513,17 @@ export default function MissionExecution({ souhaitId, onBack, onFormationReset }
         throw new Error(error?.message || data?.error || `Enregistrement ${cle} impossible.`)
       }
     }
-    setM(prev => ({ ...(prev || {}), ...patch }))
+    const nextM = { ...(m || {}), ...patch }
+    setM(nextM)
+    // Aligner les cases checklist PEC si le document est maintenant valide.
+    if (etape === 'pec_sur_place') {
+      if (consentementLibreOk(nextM) && !checks.pec?.Consentement) {
+        await toggleCheck('pec', 'Consentement', false)
+      }
+      if (consentementPhotosOk(nextM) && !checks.pec?.['Autorisation photos']) {
+        await toggleCheck('pec', 'Autorisation photos', false)
+      }
+    }
     flash()
   }
 
@@ -808,9 +842,14 @@ export default function MissionExecution({ souhaitId, onBack, onFormationReset }
   const essenceConnue = vecteur && vecteur.essence_pct !== '' && vecteur.essence_pct != null && Number.isFinite(essenceN)
   const besoinPleinMatin = !!(essenceConnue && essenceN < 100)
   // Le choix carte/ticket se fait à la pompe (départ partiel), pas au check véhicule.
-  const extrasManquants = (!jouette && etape === 'depart_plein' && !pleinCarburantOk(photos?.ticket_carburant_matin))
-    ? ['justifier le plein (carte essence ou ticket / pompe)']
-    : []
+  const extrasManquants = []
+  if (!jouette && etape === 'depart_plein' && !pleinCarburantOk(photos?.ticket_carburant_matin)) {
+    extrasManquants.push('justifier le plein (carte essence ou ticket / pompe)')
+  }
+  if (!jouette && complet && etape === 'pec_sur_place') {
+    if (!consentementLibreOk(m)) extrasManquants.push('consentement libre & éclairé (photo / signature)')
+    if (!consentementPhotosOk(m)) extrasManquants.push('autorisation photos')
+  }
   const manquantsHint = jouette ? null : ([...miss, ...extrasManquants].join(', ') || null)
   /* Traitements : tant que le patient est à bord (PEC → retour inclus, y compris en route). */
   const showMAR = userMedical && vecteurMedical && complet && !!def.patient
