@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { supabase } from '@/lib/supabase'
+import { useAuth } from '@/hooks/useAuth'
 import { Btn, Loading, Flash, inp } from '@/components/ui'
 import { htmlDocumentA4, telechargerHtml } from './documentA4'
 import {
@@ -167,6 +168,7 @@ export default function DossierDar({
   const [busy, setBusy] = useState(false)
   const [stupsLocal, setStupsLocal] = useState(null)
   const [infirmierEquipageNom, setInfirmierEquipageNom] = useState('')
+  const { profile } = useAuth()
   const sujet = sujetRapportMedical(souhait)
   const stups = stupsLocal || stupefiantsMission(souhait?.mission)
 
@@ -220,7 +222,11 @@ export default function DossierDar({
       .from('souhait_personnel')
       .select('role_mission, profiles(prenom, nom, fiche)')
       .eq('souhait_id', souhaitId)
-    setInfirmierEquipageNom(nomInfirmierEquipage(pers || []))
+    const affecte = nomInfirmierEquipage(pers || [])
+    const moi = [profile?.prenom || profile?.fiche?.prenom, profile?.nom || profile?.fiche?.nom]
+      .filter(Boolean).join(' ').trim()
+    // Formation sans équipage : préremplir avec le compte médical connecté.
+    setInfirmierEquipageNom(affecte || (individuel && moi ? moi : ''))
   }
 
   useEffect(() => {
