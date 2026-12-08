@@ -7,6 +7,7 @@ export function normaliserPlaque(p) {
 /** Association plaque → id de schéma. D’autres types arriveront ensuite. */
 export const SCHEMA_PAR_PLAQUE = {
   '2BNZ474': 'ford_transit_l2h2',
+  '1ABC123': 'ford_transit_l2h2', // Ambulance démo / formation
 }
 
 export const SCHEMAS = {
