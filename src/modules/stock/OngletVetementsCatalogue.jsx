@@ -135,7 +135,7 @@ export default function OngletVetementsCatalogue({ fournisseurs, onChange, onOk,
       variantesDe(cats, parent.id, { inclureInactifs: true }).map(v => String(v.variante || '').toUpperCase()),
     )
     const aCreer = TAILLES_STD.filter(t => !existantes.has(t))
-    if (!aCreer.length) { onOk?.('Toutes les tailles XS–XXL sont déjà là.'); return }
+    if (!aCreer.length) { onOk?.('Toutes les tailles XS–4XL sont déjà là.'); return }
     setBusy(true)
     const rows = aCreer.map(t => payloadVarianteVetement(parent, t))
     const { error } = await supabase.from('stock_catalogue').insert(rows)
@@ -312,7 +312,7 @@ export default function OngletVetementsCatalogue({ fournisseurs, onChange, onOk,
                       <Btn kind="soft" style={{ padding: '5px 10px' }} onClick={() => ouvrirModifier(p)}>Modifier</Btn>
                       <Btn kind="soft" style={{ padding: '5px 10px' }} onClick={() => ouvrirTaille(p.id)}>+ Taille</Btn>
                       <Btn kind="soft" style={{ padding: '5px 10px' }} disabled={busy} onClick={() => ajouterTaillesStd(p)}>
-                        + XS–XXL
+                        + XS–4XL
                       </Btn>
                       {p.actif !== false && (
                         <Btn kind="danger" style={{ padding: '5px 10px' }} disabled={busy} onClick={() => desactiver(p)}>
@@ -325,7 +325,7 @@ export default function OngletVetementsCatalogue({ fournisseurs, onChange, onOk,
 
                 {vars.length === 0 ? (
                   <div style={{ fontSize: 13, color: 'var(--text-muted)', marginTop: 10 }}>
-                    Aucune taille. Ajoutez XS–XXL ou une variante libre (pantalon, chaussures…).
+                    Aucune taille. Ajoutez XS–4XL ou une variante libre (pantalon, chaussures…).
                   </div>
                 ) : (
                   <div style={{ marginTop: 10, display: 'flex', flexDirection: 'column', gap: 6 }}>

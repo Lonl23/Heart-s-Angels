@@ -609,8 +609,8 @@ begin
     'vecteurs', jsonb_build_array(
       jsonb_build_object(
         'id', 'a1e0d000-0000-4000-8000-000000000001',
-        'nom', '',
-        'plaque', '',
+        'nom', 'Ambulance démo',
+        'plaque', '1-ABC-123',
         'type_transport', 'Ambulance',
         'roles_requis', jsonb_build_array('ambulancier', 'infirmier')
       )

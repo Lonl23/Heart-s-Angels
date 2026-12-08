@@ -87,10 +87,10 @@ export default function Organigramme() {
 
       {apercu && (
         <div className="ha-fiche-apercu">
-          <div className="ha-fiche-apercu-bar no-print">
+          <div className="ha-fiche-apercu-bar no-print" style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+            <Btn kind="soft" onClick={() => setApercu(null)}>← Retour à l’organigramme</Btn>
             <Btn onClick={() => imprimerApercuIframe(apercuRef.current)}>🖨 Imprimer / PDF</Btn>
             <Btn kind="soft" onClick={telecharger}>Télécharger</Btn>
-            <Btn kind="soft" onClick={() => setApercu(null)}>Fermer</Btn>
           </div>
           <iframe ref={apercuRef} title="Organigramme" srcDoc={apercu} />
         </div>

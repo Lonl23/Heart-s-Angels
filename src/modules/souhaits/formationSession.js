@@ -22,9 +22,8 @@ export function fusionMissionDemo(mission, etat, vecteurId, userId) {
   next.rapport_observations = e.observations || ''
   next.rapport_medical = e.rapport_medical || ''
   next.injections_detresse = Array.isArray(e.injections) ? e.injections : []
-  if (e.stupefiants && typeof e.stupefiants === 'object') {
-    next.stupefiants = e.stupefiants
-  }
+  // Toujours reprendre la session (vide après « Recommencer ») — ne pas garder le registre partagé.
+  next.stupefiants = (e.stupefiants && typeof e.stupefiants === 'object') ? e.stupefiants : {}
   if (vecteurId) {
     next.vecteur_etapes = { ...(next.vecteur_etapes || {}), [vecteurId]: etape }
     next.vecteur_statuts = { ...(next.vecteur_statuts || {}), [vecteurId]: e.vecteur_statut || null }
@@ -58,7 +57,7 @@ export function fusionRpcDemo(rpc, etat) {
     check_retour_base: e.checks?.retour_base || {},
     rapport_observations: e.observations || '',
     statut_base: e.statut_base || '',
-    stupefiants: e.stupefiants && typeof e.stupefiants === 'object' ? e.stupefiants : (rpc?.stupefiants || null),
+    stupefiants: e.stupefiants && typeof e.stupefiants === 'object' ? e.stupefiants : {},
     vecteur,
   }
 }

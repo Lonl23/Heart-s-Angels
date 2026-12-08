@@ -14,7 +14,7 @@ export const TYPES_NOTIF = [
   { v: 'oxygene_basse', l: 'Oxygène bas', icon: '🫁' },
   { v: 'entretien_materiel', l: 'Entretien de matériel', icon: '🔧' },
   { v: 'commande_rappel', l: 'Commande à relancer', icon: '🛒' },
-  { v: 'ticket_plein', l: 'Ticket de plein du matin', icon: '⛽' },
+  { v: 'ticket_plein', l: 'Plein du matin (refacturation)', icon: '⛽' },
   { v: 'protocole_detresse', l: 'Protocole de détresse', icon: '🚨' },
   { v: 'rapport_medical_envoye', l: 'Rapport médical envoyé', icon: '📄' },
   { v: 'helpdesk_nouveau', l: 'Nouveau bug ou suggestion', icon: '🛠️' },

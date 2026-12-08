@@ -169,6 +169,7 @@ export default function MenuMission({ souhaitId, onBack }) {
               <MissionExecution
                 souhaitId={souhaitId}
                 onBack={() => setOnglet('recap')}
+                onFormationReset={() => charger()}
               />
             </>
           )

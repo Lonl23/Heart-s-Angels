@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { supabase } from '@/lib/supabase'
+import { useAuth } from '@/hooks/useAuth'
 import { Btn, Loading, Flash, inp } from '@/components/ui'
 import { htmlDocumentA4, telechargerHtml } from './documentA4'
 import {
@@ -167,6 +168,7 @@ export default function DossierDar({
   const [busy, setBusy] = useState(false)
   const [stupsLocal, setStupsLocal] = useState(null)
   const [infirmierEquipageNom, setInfirmierEquipageNom] = useState('')
+  const { profile } = useAuth()
   const sujet = sujetRapportMedical(souhait)
   const stups = stupsLocal || stupefiantsMission(souhait?.mission)
 
@@ -182,19 +184,30 @@ export default function DossierDar({
   }
 
   async function charger() {
-    const { data, error } = await supabase
+    const uid = (await supabase.auth.getUser()).data.user?.id
+    let qCibles = supabase
       .from('souhait_dar_cibles')
-      .select('id, probleme, donnee, action, resultat, besoin_n, besoin_libelle, created_at, updated_at, auteur_id, updated_by, profiles:auteur_id(prenom, nom), maj_profiles:updated_by(prenom, nom)')
+      .select('id, probleme, donnee, action, resultat, besoin_n, besoin_libelle, created_at, updated_at, auteur_id, updated_by, individuel, profiles:auteur_id(prenom, nom), maj_profiles:updated_by(prenom, nom)')
       .eq('souhait_id', souhaitId)
       .order('created_at', { ascending: true })
-    if (error) setErr(error.message)
-    else setCibles(data || [])
-    const { data: lignes, error: errNotes } = await supabase
+    let qNotes = supabase
       .from('souhait_dar')
-      .select('id, genre, texte, created_at, auteur_id, profiles:auteur_id(prenom, nom)')
+      .select('id, genre, texte, created_at, auteur_id, individuel, profiles:auteur_id(prenom, nom)')
       .eq('souhait_id', souhaitId)
       .eq('genre', 'note')
       .order('created_at', { ascending: true })
+    // Formation : chaque compte ne voit que son rapport individuel.
+    if (individuel && uid) {
+      qCibles = qCibles.eq('individuel', true).eq('auteur_id', uid)
+      qNotes = qNotes.eq('individuel', true).eq('auteur_id', uid)
+    } else if (!individuel) {
+      qCibles = qCibles.or('individuel.is.null,individuel.eq.false')
+      qNotes = qNotes.or('individuel.is.null,individuel.eq.false')
+    }
+    const { data, error } = await qCibles
+    if (error) setErr(error.message)
+    else setCibles(data || [])
+    const { data: lignes, error: errNotes } = await qNotes
     if (errNotes) setErr(errNotes.message)
     else setNotes(lignes || [])
     if (peutExporter) {
@@ -209,7 +222,11 @@ export default function DossierDar({
       .from('souhait_personnel')
       .select('role_mission, profiles(prenom, nom, fiche)')
       .eq('souhait_id', souhaitId)
-    setInfirmierEquipageNom(nomInfirmierEquipage(pers || []))
+    const affecte = nomInfirmierEquipage(pers || [])
+    const moi = [profile?.prenom || profile?.fiche?.prenom, profile?.nom || profile?.fiche?.nom]
+      .filter(Boolean).join(' ').trim()
+    // Formation sans équipage : préremplir avec le compte médical connecté.
+    setInfirmierEquipageNom(affecte || (individuel && moi ? moi : ''))
   }
 
   useEffect(() => {
@@ -220,7 +237,7 @@ export default function DossierDar({
       .subscribe()
     const timer = setInterval(charger, 8000)
     return () => { supabase.removeChannel(ch); clearInterval(timer) }
-  }, [souhaitId])
+  }, [souhaitId, individuel])
 
   async function creerDepuisPopup({ probleme, besoin_n, besoin_libelle }) {
     const titre = String(probleme || '').trim()
@@ -358,9 +375,16 @@ export default function DossierDar({
     synchroniserProtocoleVersTraitements(supabase, souhaitId, souhait.mission).then(async r => {
       if (!r?.ok || (!(r.ajoute) && !(r.maj))) return
       const { data } = await supabase.from('souhait_medicaments').select('*').eq('souhait_id', souhaitId)
-      if (data) onMedsChange?.(() => data)
+      if (!data) return
+      if (!individuel) {
+        onMedsChange?.(() => data)
+        return
+      }
+      const { data: sess } = await supabase.rpc('lire_session_formation', { p_souhait: souhaitId })
+      const { fusionMedsDemo } = await import('./formationSession')
+      onMedsChange?.(() => fusionMedsDemo(data, sess?.etat))
     })
-  }, [souhaitId, souhait?.mission?.protocole_detresse])
+  }, [souhaitId, souhait?.mission?.protocole_detresse, individuel])
 
   async function envoyer(e) {
     e.preventDefault()

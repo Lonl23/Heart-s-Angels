@@ -34,6 +34,19 @@ export default function Layout() {
   const courant = departementActif(loc.pathname, departements)
   const surGarde = !!courant && loc.pathname === cheminDepartement(courant)
   const { nonLues, nbNonLues, marquerLues, traiter } = useNotifications()
+  // Évite d’afficher 2× la même alerte digest empilée (même type + titre).
+  const alertesCloche = useMemo(() => {
+    const seen = new Set()
+    const out = []
+    for (const n of nonLues) {
+      const k = `${n.type || ''}|${n.titre || ''}`
+      if (seen.has(k)) continue
+      seen.add(k)
+      out.push(n)
+      if (out.length >= 8) break
+    }
+    return out
+  }, [nonLues])
   const [cloche, setCloche] = useState(false)
   const clocheRef = useRef(null)
 
@@ -153,8 +166,8 @@ export default function Layout() {
                     <button type="button" onClick={() => marquerLues()} style={{ background:'none', border:'none', color:'var(--accent)', fontSize:12, fontWeight:600, cursor:'pointer' }}>Tout lu</button>
                   )}
                 </div>
-                {nonLues.length === 0 && <div style={{ fontSize:13, color:'var(--text-muted)' }}>Aucune alerte non lue.</div>}
-                {nonLues.slice(0, 8).map(n => (
+                {alertesCloche.length === 0 && <div style={{ fontSize:13, color:'var(--text-muted)' }}>Aucune alerte non lue.</div>}
+                {alertesCloche.map(n => (
                   <div key={n.id} className="ha-notif-item">
                     <Link to={n.lien || '/app'} onClick={() => { if (!n.groupe_id) marquerLues([n.id]); setCloche(false) }} style={{ display:'flex', gap:10, flex:1, minWidth:0, textDecoration:'none', color:'inherit' }}>
                       <span>{iconTypeNotif(n.type)}</span>

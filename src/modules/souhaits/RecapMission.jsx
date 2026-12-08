@@ -1,7 +1,20 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '@/lib/supabase'
-import { Btn, Loading, Flash, AdresseAffichee, fmtAdresse } from '@/components/ui'
+import { Btn, Loading, Flash, AdresseAffichee, fmtAdresse, LiensTrajet } from '@/components/ui'
+import { lblAutorisationPhotos, normaliserAutorisationPhotos } from './missionSchema'
+import { consentementLibreOk, libellePhotosConsentement } from './ConsentementsTerrain'
 import RappelAsbl from './RappelAsbl'
+
+function consentementsDepuisMission(mission) {
+  const m = mission && typeof mission === 'object' ? mission : {}
+  const photos = normaliserAutorisationPhotos(m.autorisation_photos)
+  return {
+    libre_eclaire_ok: consentementLibreOk(m),
+    libre_eclaire_detail: consentementLibreOk(m) ? 'Validé' : 'Non validé',
+    autorisation_photos: photos || '',
+    photos_libelle: libellePhotosConsentement(m),
+  }
+}
 
 const fmt = v => {
   if (!v) return ''
@@ -35,11 +48,21 @@ export default function RecapMission({ souhaitId, onBack }) {
 
   useEffect(() => {
     let stop = false
-    supabase.rpc('recap_mission', { p_souhait: souhaitId }).then(({ data, error }) => {
+    ;(async () => {
+      const { data, error } = await supabase.rpc('recap_mission', { p_souhait: souhaitId })
       if (stop) return
-      if (error || data?.ok === false) setErr(error?.message || data?.error || 'Récapitulatif inaccessible.')
-      else setD(data)
-    })
+      if (error || data?.ok === false) {
+        setErr(error?.message || data?.error || 'Récapitulatif inaccessible.')
+        return
+      }
+      let next = data
+      if (!data?.consentements) {
+        const { data: row } = await supabase.from('souhaits').select('mission').eq('id', souhaitId).maybeSingle()
+        if (stop) return
+        next = { ...data, consentements: consentementsDepuisMission(row?.mission) }
+      }
+      setD(next)
+    })()
     return () => { stop = true }
   }, [souhaitId])
 
@@ -57,6 +80,13 @@ export default function RecapMission({ souhaitId, onBack }) {
         {fmtAdresse(d.base?.adresse) ? <Ligne k="Adresse" v={<AdresseAffichee value={d.base.adresse} />} /> : null}
         <Ligne k="Rendez-vous" v={fmt(d.base?.rdv)} />
         <Ligne k="Départ prévu" v={fmt(d.base?.depart) || (d.heure_depart ? String(d.heure_depart).slice(0, 5) : '')} />
+        <LiensTrajet
+          boutons={false}
+          etapes={[
+            { label: 'Base', adresse: d.base?.adresse },
+            { label: 'Prise en charge', adresse: d.pec?.adresse },
+          ]}
+        />
       </Bloc>
       <Bloc titre="Prise en charge">
         <Ligne k="Lieu" v={d.pec?.type} />
@@ -67,10 +97,32 @@ export default function RecapMission({ souhaitId, onBack }) {
         <Ligne k="Départ souhaité" v={fmt(d.pec?.depart)} />
         <Ligne k="Précisions" v={d.pec?.precisions} />
       </Bloc>
+      <Bloc titre="Consentements">
+        <Ligne
+          k="Consentement libre & éclairé"
+          v={d.consentements?.libre_eclaire_ok
+            ? (d.consentements?.libre_eclaire_detail || 'Validé')
+            : (d.consentements ? 'Non validé' : null)}
+        />
+        <Ligne
+          k="Autorisation photos"
+          v={d.consentements?.photos_libelle
+            || (d.consentements?.autorisation_photos
+              ? lblAutorisationPhotos(d.consentements.autorisation_photos)
+              : null)}
+        />
+      </Bloc>
       <Bloc titre="Destination et activités">
         {fmtAdresse(d.destination?.adresse) ? <Ligne k="Adresse" v={<AdresseAffichee value={d.destination.adresse} />} /> : null}
         <Ligne k="Heure attendue" v={fmt(d.destination?.heure)} />
         <Ligne k="Précisions" v={d.destination?.precisions} />
+        <LiensTrajet
+          boutons={false}
+          etapes={[
+            { label: 'Prise en charge', adresse: d.pec?.adresse },
+            { label: 'Destination', adresse: d.destination?.adresse },
+          ]}
+        />
         {(d.activites || []).map(a => (
           <div key={a.id || a.nom} style={{ marginTop: 10 }}>
             <Ligne k={a.nom || 'Activité'} v={[fmt(a.heure) || a.heure, a.telephone, a.notes].filter(Boolean).join(' · ')} />
@@ -88,6 +140,14 @@ export default function RecapMission({ souhaitId, onBack }) {
         <Ligne k="Type" v={d.retour?.type} />
         <Ligne k="Heure attendue" v={fmt(d.retour?.heure) || (d.heure_retour ? String(d.heure_retour).slice(0, 5) : '')} />
         <Ligne k="Précisions" v={d.retour?.precisions} />
+        <LiensTrajet
+          boutons={false}
+          etapes={[
+            { label: 'Destination', adresse: d.destination?.adresse || d.pec?.adresse },
+            { label: 'Prise en charge', adresse: d.pec?.adresse },
+            { label: 'Base', adresse: d.base?.adresse },
+          ]}
+        />
       </Bloc>
     </div>
   )

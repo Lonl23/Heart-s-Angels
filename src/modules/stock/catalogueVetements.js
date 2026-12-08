@@ -11,7 +11,7 @@ export const CLES_VETEMENT = [
   { v: 'autre', l: 'Autre' },
 ]
 
-export const TAILLES_STD = ['XS', 'S', 'M', 'L', 'XL', 'XXL']
+export const TAILLES_STD = ['XS', 'S', 'M', 'L', 'XL', 'XXL', '3XL', '4XL']
 
 export function lblCleVetement(v) {
   return CLES_VETEMENT.find(c => c.v === v)?.l || v || 'Article'

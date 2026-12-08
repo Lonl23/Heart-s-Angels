@@ -83,6 +83,8 @@ export const TAILLES_STD = [
   { v: 'L', l: 'L' },
   { v: 'XL', l: 'XL' },
   { v: 'XXL', l: 'XXL' },
+  { v: '3XL', l: '3XL' },
+  { v: '4XL', l: '4XL' },
 ]
 
 /** Prix indicatifs (€) — le volontaire paie ; la RH peut ajuster sur la commande. */

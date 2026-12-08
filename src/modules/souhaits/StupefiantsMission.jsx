@@ -260,13 +260,17 @@ export default function StupefiantsMission({
         Stupéfiants — feuille institutions
       </div>
       <p style={{ fontSize: 13.5, color: 'var(--text-muted)', marginTop: 0 }}>
-        {peutSignerRemise
-          ? 'Sur place prise en charge : encodez (y compris sacs), administrez si besoin, et faites signer le départ.'
-          : peutSignerRetour
-            ? 'Sur place retour : quantités rendues, administrations éventuelles, et signatures de retour.'
-            : ajoutBloqueIntermediaire
-              ? 'Statut intermédiaire : administrations possibles, pas d’ajout de stupéfiant. Signatures : sur place PEC / sur place retour.'
-              : 'Encodage et administrations (avec justification) ici ou dans Rapport médical. Signatures : sur place PEC / sur place retour.'}
+        {peutSignerRemise && !ajoutOk
+          ? 'Sur place prise en charge : signature de prise / remise. L’encodage des stupéfiants se fait dans Rapport médical.'
+          : peutSignerRetour && !ajoutOk
+            ? 'Sur place retour : signature de retour. L’encodage reste dans Rapport médical.'
+            : peutSignerRemise
+              ? 'Sur place prise en charge : encodez (y compris sacs), administrez si besoin, et faites signer le départ.'
+              : peutSignerRetour
+                ? 'Sur place retour : quantités rendues, administrations éventuelles, et signatures de retour.'
+                : ajoutBloqueIntermediaire
+                  ? 'Statut intermédiaire : administrations possibles, pas d’ajout de stupéfiant. Signatures : sur place PEC / sur place retour.'
+                  : 'Encodage et administrations (avec justification) ici ou dans Rapport médical. Signatures : sur place PEC / sur place retour.'}
         {optionnel ? ' (facultatif en formation)' : ''}
       </p>
       {err && <Flash kind="err">{err}</Flash>}

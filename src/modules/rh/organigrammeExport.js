@@ -31,7 +31,10 @@ function blocPersonne(p, chaine) {
   if (chaine?.length) {
     html += `<div class="org-chaine">${escHtml(['Volontaire (N)', ...[...chaine].reverse()].join(' → '))}</div>`
   }
-  html += `<div class="org-nom">${escHtml(`${p.prenom || ''} ${p.nom || ''}`.trim())}</div>`
+  const nomAffiche = p.estMedecin
+    ? `Dr ${`${p.prenom || ''} ${p.nom || ''}`.trim()}`.trim()
+    : `${p.prenom || ''} ${p.nom || ''}`.trim()
+  html += `<div class="org-nom">${escHtml(nomAffiche)}</div>`
   for (const l of p.labels || []) {
     html += `<div class="org-role">${escHtml(l)}</div>`
   }

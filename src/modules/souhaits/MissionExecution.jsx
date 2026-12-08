@@ -8,7 +8,6 @@ import {
   estALaBase, NB_ECRANS_TERRAIN, numEcranTerrain,
   marquerHeureEtape, marquerHeurePersonnel, injectionsDetresse,
   medecinPluri, nomPluri, telPluri, telGardePluri, personneDeGarde, lblRolePluri,
-  equipePluri, personnePluriRemplie,
   etapeProtocoleDetresse, etapeDuVecteur,
   lieuxAnnexes, prochainsTransports, documentsSejourVisibles, lblTypeLieu,
   parseEtapeActivite,
@@ -16,20 +15,19 @@ import {
 import { signedDocSejour } from './sejour'
 import { personneEstMedicale, vecteurAEquipageMedical, lblRoleMission } from '@/modules/fiche/ficheSchema'
 import { fmtDatesSouhait } from './datesSouhait'
-import MedicamentsMAR from './MedicamentsMAR'
 import {
   COTES, CoinPhotos, PhotoAnnotator, PhotosCotesVue, TicketPhoto, PleinCarburant,
   JaugeEssence, pleinCarburantOk, uploadMissionPhoto, aDesPhotosCotes,
 } from './TerrainPhotos'
-import CheckCarrosserie, { aSchemaCarrosserie, CarrosserieVue } from './CheckCarrosserie'
+import CheckCarrosserie, { schemaPourPlaque, CarrosserieVue } from './CheckCarrosserie'
 import ScanConso from '@/modules/stock/ScanConso'
 import ScanEmport from '@/modules/stock/ScanEmport'
 import StupefiantsMission from './StupefiantsMission'
 import { stupefiantsMission, nomInfirmierEquipage } from './stupefiantsSchema'
-import { synchroniserProtocoleVersTraitements } from './traitementsMission'
+import ConsentementsTerrain, { consentementLibreOk, consentementPhotosOk } from './ConsentementsTerrain'
 import { PopupDetresse } from './ProtocoleDetresse'
 import { BandeauMedecin } from './EquipePluri'
-import { fusionMissionDemo, fusionRpcDemo, fusionMedsDemo } from './formationSession'
+import { fusionMissionDemo, fusionRpcDemo } from './formationSession'
 import RappelAsbl from './RappelAsbl'
 import {
   navCibleTerrain, arretsVehicule, arretParKey, peutRetourUrgence,
@@ -53,14 +51,13 @@ function estAvance(depuis, vers) {
   return idxEtape(b) > idxEtape(a)
 }
 
-export default function MissionExecution({ souhaitId, onBack }) {
+export default function MissionExecution({ souhaitId, onBack, onFormationReset }) {
   const { user, profile, accesTotal } = useAuth()
   const [sh, setSh] = useState(null)
   const [m, setM] = useState(null)
   const [rpc, setRpc] = useState(null)
   const [aff, setAff] = useState(null)
   const [equipe, setEquipe] = useState([])
-  const [meds, setMeds] = useState([])
   const [loading, setLoading] = useState(true)
   const [saved, setSaved] = useState(false)
   const [err, setErr] = useState(null)
@@ -90,6 +87,21 @@ export default function MissionExecution({ souhaitId, onBack }) {
   useEffect(() => { load() }, [souhaitId, user?.id, profile?.role, profile?.fiche])
   useEffect(() => { window.scrollTo(0, 0) }, [etape])
   const [kmPrefillDone, setKmPrefillDone] = useState(false)
+  const [schemaFlotte, setSchemaFlotte] = useState(null)
+  // Si consentements déjà OK en préparation : cocher les cases PEC correspondantes.
+  useEffect(() => {
+    if (loading || locked || etape !== 'pec_sur_place' || !complet) return
+    let stop = false
+    ;(async () => {
+      if (consentementLibreOk(m) && !checks.pec?.Consentement) {
+        if (!stop) await toggleCheck('pec', 'Consentement', false)
+      }
+      if (consentementPhotosOk(m) && !checks.pec?.['Autorisation photos']) {
+        if (!stop) await toggleCheck('pec', 'Autorisation photos', false)
+      }
+    })()
+    return () => { stop = true }
+  }, [loading, etape, complet, m?.consentement, m?.autorisation_photos, m?.rencontre])
 
   async function load() {
     if (!user?.id) return
@@ -131,25 +143,6 @@ export default function MissionExecution({ souhaitId, onBack }) {
       setSh({ ...full, statut: statutPose, mission })
       setM(mission)
       setEtape(etapeDefaut(etapeDuVecteur(mission, vid, vstat), vstat))
-      if (voirComplet) {
-        const { data: ints } = await supabase.from('souhait_medicaments').select('*').eq('souhait_id', souhaitId)
-        let all = ints || []
-        const { data: dem } = await supabase.from('demandes_souhaits').select('id').eq('souhait_id', souhaitId).limit(1)
-        if (dem?.[0]) {
-          const { data: pm } = await supabase.from('souhait_medicaments').select('*').eq('demande_id', dem[0].id)
-          all = [...all, ...(pm || [])]
-        }
-        await synchroniserProtocoleVersTraitements(supabase, souhaitId, mission)
-        const { data: ints2 } = await supabase.from('souhait_medicaments').select('*').eq('souhait_id', souhaitId)
-        let all2 = ints2 || []
-        if (dem?.[0]) {
-          const { data: pm2 } = await supabase.from('souhait_medicaments').select('*').eq('demande_id', dem[0].id)
-          all2 = [...all2, ...(pm2 || [])]
-        }
-        const baseMeds = all2.length ? all2 : all
-        const jouetteMeds = !!(full?.fictif || mission?.demo_cle)
-        setMeds(jouetteMeds ? fusionMedsDemo(baseMeds, etatFormation) : baseMeds)
-      }
       const { data: ap } = await supabase.rpc('coordonnees_appel', { p_souhait: souhaitId })
       setAppel(ap?.ok ? ap : null)
     } else {
@@ -219,7 +212,22 @@ export default function MissionExecution({ souhaitId, onBack }) {
     ? equipe.filter(e => e.vecteur_id === vecteurId)
     : (rpc?.equipage || [])
   const jouette = !!(sh?.fictif || rpc?.fictif || sh?.mission?.demo_cle || rpc?.demo_cle)
-  const hasSchemaCarros = aSchemaCarrosserie(vecteur?.plaque)
+  // Schéma SVG seulement si la fiche flotte a un schéma encodé ; sinon photos des 4 côtés.
+  // Se recalcule à chaque changement de plaque / véhicule.
+  useEffect(() => {
+    let cancel = false
+    const p = vecteur?.plaque
+    setSchemaFlotte(null)
+    if (!p) return
+    ;(async () => {
+      const { data } = await supabase.rpc('lire_carrosserie_vehicule', { p_plaque: p })
+      if (cancel) return
+      const id = data?.schema || null
+      setSchemaFlotte(id && schemaPourPlaque(null, id) ? id : null)
+    })()
+    return () => { cancel = true }
+  }, [vecteur?.plaque])
+  const hasSchemaCarros = !!schemaPourPlaque(null, schemaFlotte)
 
   // Vrai souhait : préremplir KMs départ avec le dernier km connu de la plaque.
   useEffect(() => {
@@ -297,6 +305,16 @@ export default function MissionExecution({ souhaitId, onBack }) {
         ? 'Validez le check carrosserie avant de partir.'
         : 'Photographiez les 4 côtés du véhicule avant de partir.')
       return
+    }
+    // Consentements : si absents en préparation, bloquer la sortie de la PEC.
+    if (!locked && !jouette && depuis === 'pec_sur_place' && estAvance(depuis, n) && complet) {
+      const missCons = []
+      if (!consentementLibreOk(m)) missCons.push('consentement libre & éclairé')
+      if (!consentementPhotosOk(m)) missCons.push('autorisation photos')
+      if (missCons.length) {
+        setErr(`À la prise en charge : validez / photographiez — ${missCons.join(' et ')}.`)
+        return
+      }
     }
     if (!locked && jouette && estAvance(depuis, n) && !opts.apresFormation) {
       setRappel({ kind: 'formation', suite: () => aller(n, { ...opts, apresFormation: true }) })
@@ -466,7 +484,40 @@ export default function MissionExecution({ souhaitId, onBack }) {
       if (!Number.isFinite(essenceMaintenant) || essenceMaintenant < 100) {
         await saveKms({ essence_pct: '100' })
       }
+      // Même notif que ticket : refacturation éventuelle (trésorerie / bureau).
+      const suite = async () => {
+        const { error } = await supabase.rpc('notifier_ticket_plein', { p_souhait: souhaitId })
+        if (error) setErr(error.message)
+        const partiel = normaliserEtape(etape) === 'depart_plein'
+        if (partiel) await aller('depart_pec', { apresTicket: true, apresFormation: true, apresRappel: true })
+      }
+      if (jouette) setRappel({ kind: 'formation', suite })
+      else await suite()
     }
+  }
+
+  async function patchMissionClefs(patch) {
+    const keys = Object.keys(patch || {})
+    for (const cle of keys) {
+      const { error, data } = await supabase.rpc('patch_mission_cle', {
+        p_souhait: souhaitId, p_cle: cle, p_valeur: patch[cle], p_mode: 'set',
+      })
+      if (error || data?.ok === false) {
+        throw new Error(error?.message || data?.error || `Enregistrement ${cle} impossible.`)
+      }
+    }
+    const nextM = { ...(m || {}), ...patch }
+    setM(nextM)
+    // Aligner les cases checklist PEC si le document est maintenant valide.
+    if (etape === 'pec_sur_place') {
+      if (consentementLibreOk(nextM) && !checks.pec?.Consentement) {
+        await toggleCheck('pec', 'Consentement', false)
+      }
+      if (consentementPhotosOk(nextM) && !checks.pec?.['Autorisation photos']) {
+        await toggleCheck('pec', 'Autorisation photos', false)
+      }
+    }
+    flash()
   }
 
   async function resetPleinCarburant(slot) {
@@ -613,46 +664,6 @@ export default function MissionExecution({ souhaitId, onBack }) {
     if (error) setErr(error.message); else flash()
   }
 
-  async function saveMed(med, prises) {
-    setMeds(list => list.map(x => x.id === med.id ? { ...x, prises } : x))
-    // Fiche test : prises personnelles en session (sinon elles survivent au « Recommencer »).
-    if (jouette) {
-      const { error, data } = await supabase.rpc('formation_appliquer', {
-        p_souhait: souhaitId,
-        p_op: 'patch',
-        p_a: 'med_prises',
-        p_b: 'merge',
-        p_meta: { [med.id]: prises },
-      })
-      if (error || data?.ok === false) {
-        setErr(error?.message || data?.error || 'Prises non enregistrées.')
-        return
-      }
-      flash()
-      return
-    }
-    await supabase.from('souhait_medicaments').update({ prises }).eq('id', med.id)
-    flash()
-  }
-
-  async function ajouterTraitementMission(payload) {
-    const { data, error } = await supabase.from('souhait_medicaments').insert({
-      souhait_id: souhaitId,
-      medicament: payload.medicament,
-      dosage: payload.dosage,
-      voie: payload.voie,
-      type_admin: payload.type_admin || 'si_necessaire',
-      horaires: payload.horaires,
-      posologie_max: payload.posologie_max,
-      notes: payload.notes,
-      meta: payload.meta || {},
-      prises: {},
-    }).select('*').single()
-    if (error) throw new Error(error.message)
-    setMeds(list => [...list, data])
-    flash()
-  }
-
   async function saveStupefiants(next) {
     setM(prev => ({ ...(prev || {}), stupefiants: next }))
     const { error, data } = await supabase.rpc('patch_mission_cle', {
@@ -707,6 +718,8 @@ export default function MissionExecution({ souhaitId, onBack }) {
       return
     }
     await load()
+    // MenuMission garde sinon récit / stups / prises en mémoire React.
+    await onFormationReset?.()
   }
 
   if (loading) return <div style={{ padding:24 }}><Loading /></div>
@@ -782,34 +795,37 @@ export default function MissionExecution({ souhaitId, onBack }) {
   const essenceConnue = vecteur && vecteur.essence_pct !== '' && vecteur.essence_pct != null && Number.isFinite(essenceN)
   const besoinPleinMatin = !!(essenceConnue && essenceN < 100)
   // Le choix carte/ticket se fait à la pompe (départ partiel), pas au check véhicule.
-  const extrasManquants = (!jouette && etape === 'depart_plein' && !pleinCarburantOk(photos?.ticket_carburant_matin))
-    ? ['justifier le plein (carte essence ou ticket / pompe)']
-    : []
+  const extrasManquants = []
+  if (!jouette && etape === 'depart_plein' && !pleinCarburantOk(photos?.ticket_carburant_matin)) {
+    extrasManquants.push('justifier le plein (carte essence ou ticket / pompe)')
+  }
+  if (!jouette && complet && etape === 'pec_sur_place') {
+    if (!consentementLibreOk(m)) extrasManquants.push('consentement libre & éclairé (photo / signature)')
+    if (!consentementPhotosOk(m)) extrasManquants.push('autorisation photos')
+  }
   const manquantsHint = jouette ? null : ([...miss, ...extrasManquants].join(', ') || null)
-  /* Traitements : tant que le patient est à bord (PEC → retour inclus, y compris en route). */
-  const showMAR = userMedical && vecteurMedical && complet && !!def.patient
   /* Matériel consommé (conso + O₂) : dès qu’on n’est plus au check véhicule initial. */
   const showScanConso = userMedical && vecteurMedical && !aLaBase
-  /* Checklist / emport matériel : aussi pendant le départ partiel plein (sinon elle « disparaît »). */
-  const showChecklistDepart = aLaBase || etape === 'depart_plein'
   const showCloture = etape === 'base_rentre'
-  /* Stups : uniquement de sur place PEC → sur place retour.
-     Signatures : départ sur place PEC, retour sur place retour.
-     Formation : visible aussi pour le staff (comme Rapport médical). */
+  /* Checklist / emport matériel : base, plein, et tout le reste du parcours jusqu’à clôture. */
+  const showChecklistDepart = aLaBase || etape === 'depart_plein'
+    || (userMedical && vecteurMedical && !showCloture)
+  /* Stups dans les statuts : signatures seulement (PEC / retour). Encodage dans Rapport médical. */
   const peutGererStups = complet && (userMedical || (jouette && staffFormation(true))) && (vecteurMedical || jouette)
-  const idxCourant = idxEtape(etape)
   const showStups = peutGererStups
-    && idxCourant >= idxEtape('pec_sur_place')
-    && idxCourant <= idxEtape('retour_sur_place')
+    && (etape === 'pec_sur_place' || etape === 'retour_sur_place')
   const stupsSignatures = etape === 'pec_sur_place' ? 'remise'
     : etape === 'retour_sur_place' ? 'retour'
       : false
-  // Ajout de stups uniquement sur place PEC (pas en statuts intermédiaires ni au retour).
-  const stupsPeutAjouter = stupsSignatures === 'remise'
-  // Toujours l’infirmier affecté au vecteur / souhait — pas l’utilisateur connecté.
-  const infirmierEquipageNom = nomInfirmierEquipage(crewVecteur?.length ? crewVecteur : equipe)
+  const showConsentementsPec = complet && etape === 'pec_sur_place' && !showCloture
+  // Infirmier équipage ; en formation sans affectation → volontaire connecté (médical).
+  const infirmierAffecte = nomInfirmierEquipage(crewVecteur?.length ? crewVecteur : equipe)
     || nomInfirmierEquipage(equipe)
     || nomInfirmierEquipage(rpc?.equipage || [])
+  const nomConnecte = [profile?.prenom || profile?.fiche?.prenom, profile?.nom || profile?.fiche?.nom]
+    .filter(Boolean).join(' ').trim()
+  const infirmierEquipageNom = infirmierAffecte
+    || (jouette && userMedical && nomConnecte ? nomConnecte : '')
   const showRapportMedical = userMedical && vecteurMedical && complet && idxEtape(etape) >= idxEtape('depart_base')
   const showPecNotes = def.checklist === 'pec'
   const showDetresse = userMedical && complet && vecteur && etapeProtocoleDetresse(etape) && !locked
@@ -959,6 +975,7 @@ export default function MissionExecution({ souhaitId, onBack }) {
                 {hasSchemaCarros ? (
                   <CheckCarrosserie
                     plaque={vecteur.plaque}
+                    schemaForce={schemaFlotte}
                     souhaitId={souhaitId}
                     vecteurId={vecteurId}
                     snapshot={photos.carrosserie_depart}
@@ -994,9 +1011,14 @@ export default function MissionExecution({ souhaitId, onBack }) {
 
           {showChecklistDepart && (
             <Section titre={vecteurMedical ? 'Checklist matériel / départ' : 'Kilomètres et essence'}>
-              {etape === 'depart_plein' && (
+              {(aLaBase || etape === 'depart_plein') && userMedical && vecteurMedical && (
                 <p style={{ fontSize: 13.5, color: 'var(--text-muted)', marginTop: 0, lineHeight: 1.45 }}>
-                  Checklist toujours disponible pendant le plein — O₂, sacs et cases à cocher.
+                  Checklist matériel disponible aussi après le départ (O₂, sacs, cases).
+                </p>
+              )}
+              {!aLaBase && etape !== 'depart_plein' && userMedical && vecteurMedical && (
+                <p style={{ fontSize: 13.5, color: 'var(--text-muted)', marginTop: 0, lineHeight: 1.45 }}>
+                  Emport / checklist matériel — toujours accessible pendant la mission.
                 </p>
               )}
               {userMedical && vecteurMedical && (
@@ -1046,31 +1068,17 @@ export default function MissionExecution({ souhaitId, onBack }) {
             </Section>
           )}
 
-          {showMAR && (
-            <MedicamentsMAR
-              meds={meds}
-              onSavePrises={saveMed}
-              peutAjouter={!locked}
-              onAjouterTraitement={ajouterTraitementMission}
-              medecinsSuggestions={(equipePluri(complet ? m : null) || [])
-                .filter(r => r.role === 'medecin' && personnePluriRemplie(r))
-                .map(r => ({ v: nomPluri(r), l: nomPluri(r) }))
-                .filter(x => x.l)}
-              stups={stupefiantsMission(m || rpc)}
-              onSaveStups={saveStupefiants}
-            />
-          )}
           {showStups && (
-            <Section titre="Stupéfiants">
+            <Section titre={stupsSignatures === 'retour' ? 'Stupéfiants — signature retour' : 'Stupéfiants — signature prise / remise'}>
               <StupefiantsMission
-                mode="all"
+                mode={stupsSignatures || 'remise'}
                 value={stupefiantsMission(m || rpc)}
                 onSave={saveStupefiants}
                 locked={locked}
                 optionnel={jouette}
                 souhait={sh}
                 signaturesActives={stupsSignatures}
-                peutAjouter={stupsPeutAjouter}
+                peutAjouter={false}
                 infirmierEquipageNom={infirmierEquipageNom}
               />
             </Section>
@@ -1167,6 +1175,18 @@ export default function MissionExecution({ souhaitId, onBack }) {
                   <CheckBlock items={itemsVis.pec} etat={checks.pec} onToggle={(it,on)=>toggleCheck('pec', it, on)} />
                 </Section>
               )}
+              {showConsentementsPec && (
+                <Section titre="Consentements">
+                  <ConsentementsTerrain
+                    m={m || {}}
+                    souhaitId={souhaitId}
+                    souhait={sh}
+                    locked={locked}
+                    optionnel={jouette}
+                    onPatch={patchMissionClefs}
+                  />
+                </Section>
+              )}
               {showPecNotes && pecMedicalACharge && (
                 <p style={{ fontSize:13.5, color:'var(--text-muted)', margin:'12px 0 0' }}>Checklist patient : à charge du médical de ce véhicule.</p>
               )}
@@ -1187,7 +1207,7 @@ export default function MissionExecution({ souhaitId, onBack }) {
               {photosDepartOk && (
                 <Section titre={hasSchemaCarros ? 'Carrosserie départ — à conserver' : 'Photos départ — dégâts à conserver'}>
                   {hasSchemaCarros
-                    ? <CarrosserieVue plaque={vecteur?.plaque} marks={photos.carrosserie_depart?.marks || []} />
+                    ? <CarrosserieVue plaque={vecteur?.plaque} schemaForce={schemaFlotte} marks={photos.carrosserie_depart?.marks || []} />
                     : <PhotosCotesVue coins={photos.coins || {}} />}
                 </Section>
               )}
@@ -1195,6 +1215,7 @@ export default function MissionExecution({ souhaitId, onBack }) {
                 {hasSchemaCarros ? (
                   <CheckCarrosserie
                     plaque={vecteur?.plaque}
+                    schemaForce={schemaFlotte}
                     souhaitId={souhaitId}
                     vecteurId={vecteurId}
                     snapshot={photos.carrosserie_retour}

@@ -132,11 +132,12 @@ export default function DocumentsRencontre({ m, setM, lecture, souhait }) {
     const stock = cle === 'photos'
       ? niveauPhotosPourStockage(next.niveau, next.supports)
       : null
+    const signeOuScan = !!(next.signature || next.document_signe?.path)
     setM(o => ({
       ...o,
       rencontre: { ...(o.rencontre || {}), [cle]: next },
-      ...(cle === 'consentement' ? { consentement: !!(next.signature && next.accepte) } : {}),
-      ...(cle === 'photos' ? { autorisation_photos: next.signature ? stock : o.autorisation_photos } : {}),
+      ...(cle === 'consentement' ? { consentement: !!(signeOuScan && next.accepte !== false) } : {}),
+      ...(cle === 'photos' ? { autorisation_photos: signeOuScan ? (stock || next.niveau || o.autorisation_photos) : o.autorisation_photos } : {}),
     }))
   }
 
