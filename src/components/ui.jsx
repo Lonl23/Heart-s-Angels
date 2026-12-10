@@ -296,14 +296,15 @@ export function LiensTrajet({ etapes, wazeMode = 'naviguer', boutons = true }) {
     const t = setTimeout(() => {
       if (!stop) setAttente(true)
       mesurerEtapes(textes).then(rows => {
-        if (!stop) { setLegs(rows); setAttente(false) }
-      }).catch(() => { if (!stop) setAttente(false) })
-    }, 600)
+        if (!stop) { setLegs(Array.isArray(rows) ? rows : []); setAttente(false) }
+      }).catch(() => { if (!stop) { setLegs([]); setAttente(false) } })
+    }, 400)
     return () => { stop = true; clearTimeout(t) }
   }, [cle])
   if (pts.length < 2) return null
   const maps = urlItineraireMaps(pts.map(p => p.q))
   const total = Array.isArray(legs) ? totalMesures(legs) : null
+  const echec = Array.isArray(legs) && legs.length > 0 && !legs.some(l => l && Number.isFinite(l.metres))
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 8, margin: '8px 0 12px' }}>
       {pts.slice(0, -1).map((p, i) => {
@@ -318,7 +319,10 @@ export function LiensTrajet({ etapes, wazeMode = 'naviguer', boutons = true }) {
                 {mesure}{pts.length === 2 ? ' · Conditions normales' : ''}
               </span>
             )}
-            {attente && !mesure && <span style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>…</span>}
+            {attente && !mesure && <span style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>calcul…</span>}
+            {!attente && !mesure && echec && (
+              <span style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>estimation indisponible</span>
+            )}
             {boutons && leg && <a className="ha-gps-btn" href={leg} target="_blank" rel="noopener noreferrer">Google Maps</a>}
             {boutons && (
               <a className="ha-gps-btn is-waze" href={hrefWaze(dest.q, wazeMode)} target="_blank" rel="noopener noreferrer" title={wazeMode === 'planifier' ? 'Planifier sur Waze Live Map' : 'Ouvrir dans Waze'}>Waze</a>

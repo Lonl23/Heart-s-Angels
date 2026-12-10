@@ -1,8 +1,12 @@
+import { supabase } from '@/lib/supabase'
+import config from '@/app.config'
+
 const GEO = 'https://photon.komoot.io/api/'
 const ROUTES = [
   'https://routing.openstreetmap.de/routed-car/route/v1/driving/',
   'https://router.project-osrm.org/route/v1/driving/',
 ]
+const FETCH_MS = 7000
 
 const geoCache = new Map()
 const routeCache = new Map()
@@ -71,31 +75,63 @@ export function totalMesures(legs) {
   }), { metres: 0, secondes: 0 })
 }
 
-async function fetchGeoPhoton(q) {
-  const url = `${GEO}?q=${encodeURIComponent(q)}&limit=5&lang=fr&lat=50.5&lon=4.7`
-  const res = await fetch(url)
-  if (!res.ok) return null
-  const data = await res.json()
-  return choisirLieu(data.features, q)
+function withTimeout(ms) {
+  const ctrl = new AbortController()
+  const to = setTimeout(() => ctrl.abort(), ms)
+  return { signal: ctrl.signal, done: () => clearTimeout(to) }
 }
 
-/** Secours Nominatim (Belgique) si Photon ne renvoie rien d’exploitable. */
+async function fetchGeoPhoton(q) {
+  const { signal, done } = withTimeout(FETCH_MS)
+  try {
+    const url = `${GEO}?q=${encodeURIComponent(q)}&limit=5&lang=fr&lat=50.5&lon=4.7`
+    const res = await fetch(url, { signal })
+    if (!res.ok) return null
+    const data = await res.json()
+    return choisirLieu(data.features, q)
+  } finally {
+    done()
+  }
+}
+
+/** Secours Nominatim (Belgique) — souvent 403 depuis le navigateur (UA). */
 async function fetchGeoNominatim(q) {
-  const url = `https://nominatim.openstreetmap.org/search?format=json&limit=5&countrycodes=be&q=${encodeURIComponent(q)}`
-  const res = await fetch(url, { headers: { Accept: 'application/json' } })
-  if (!res.ok) return null
-  const rows = await res.json()
-  const best = Array.isArray(rows) ? rows[0] : null
-  const lat = Number(best?.lat)
-  const lon = Number(best?.lon)
-  if (!Number.isFinite(lat) || !Number.isFinite(lon)) return null
-  return { lat, lon }
+  const { signal, done } = withTimeout(FETCH_MS)
+  try {
+    const url = `https://nominatim.openstreetmap.org/search?format=json&limit=5&countrycodes=be&q=${encodeURIComponent(q)}`
+    const res = await fetch(url, { headers: { Accept: 'application/json' }, signal })
+    if (!res.ok) return null
+    const rows = await res.json()
+    const best = Array.isArray(rows) ? rows[0] : null
+    const lat = Number(best?.lat)
+    const lon = Number(best?.lon)
+    if (!Number.isFinite(lat) || !Number.isFinite(lon)) return null
+    return { lat, lon }
+  } finally {
+    done()
+  }
+}
+
+function variantesAdresse(q) {
+  const raw = String(q || '').replace(/\s+/g, ' ').trim()
+  if (!raw) return []
+  const sansPays = raw
+    .replace(/,?\s*(belgique|belgium|belgië|belgien)\s*$/i, '')
+    .replace(/,\s*$/, '')
+    .trim()
+  const out = [raw]
+  if (sansPays && sansPays !== raw) out.push(sansPays)
+  return out
 }
 
 async function fetchGeo(q) {
-  const photon = await fetchGeoPhoton(q).catch(() => null)
-  if (photon) return photon
-  return fetchGeoNominatim(q).catch(() => null)
+  for (const v of variantesAdresse(q)) {
+    const photon = await fetchGeoPhoton(v).catch(() => null)
+    if (photon) return photon
+    const nom = await fetchGeoNominatim(v).catch(() => null)
+    if (nom) return nom
+  }
+  return null
 }
 
 function geocoder(q) {
@@ -109,14 +145,17 @@ function geocoder(q) {
 
 async function fetchRoute(path) {
   for (const base of ROUTES) {
+    const { signal, done } = withTimeout(FETCH_MS)
     try {
-      const res = await fetch(`${base}${path}?overview=false`)
+      const res = await fetch(`${base}${path}?overview=false`, { signal })
       if (!res.ok) continue
       const data = await res.json()
       const legs = data.routes?.[0]?.legs
       if (!legs?.length) continue
       return legs.map(l => ({ metres: l.distance, secondes: l.duration }))
-    } catch { /* serveur suivant */ }
+    } catch { /* serveur suivant */ } finally {
+      done()
+    }
   }
   return null
 }
@@ -129,9 +168,41 @@ function router(points) {
   return routeCache.get(path)
 }
 
-export async function mesurerEtapes(textes) {
-  const pts = []
-  for (const t of textes || []) pts.push(await geocoder(t))
+async function jetonFrais() {
+  const { data: refreshed } = await supabase.auth.refreshSession()
+  if (refreshed?.session?.access_token) return refreshed.session.access_token
+  const { data: sess } = await supabase.auth.getSession()
+  return sess?.session?.access_token || ''
+}
+
+/** Edge function : Nominatim (UA serveur) + OSRM — fiable depuis la bêta. */
+async function mesurerViaEdge(textes) {
+  const token = await jetonFrais()
+  if (!token) return null
+  const url = `${String(config.supabase.url).replace(/\/$/, '')}/functions/v1/mesurer-trajet`
+  const { signal, done } = withTimeout(18000)
+  try {
+    const res = await fetch(url, {
+      method: 'POST',
+      signal,
+      headers: {
+        'Content-Type': 'application/json',
+        apikey: config.supabase.anonKey,
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ etapes: textes }),
+    })
+    if (!res.ok) return null
+    const data = await res.json().catch(() => null)
+    if (!data?.ok || !Array.isArray(data.legs)) return null
+    return data.legs
+  } finally {
+    done()
+  }
+}
+
+async function mesurerCoteClient(textes) {
+  const pts = await Promise.all((textes || []).map(t => geocoder(t)))
   if (pts.length < 2) return []
   if (pts.every(Boolean)) {
     const legs = await router(pts)
@@ -144,4 +215,14 @@ export async function mesurerEtapes(textes) {
     out.push(legs?.[0] || null)
   }
   return out
+}
+
+export async function mesurerEtapes(textes) {
+  const list = (textes || []).map(t => String(t || '').trim()).filter(Boolean)
+  if (list.length < 2) return []
+  try {
+    const viaEdge = await mesurerViaEdge(list)
+    if (viaEdge && viaEdge.some(Boolean)) return viaEdge
+  } catch { /* fallback client */ }
+  return mesurerCoteClient(list)
 }
