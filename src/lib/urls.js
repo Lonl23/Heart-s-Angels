@@ -50,23 +50,24 @@ export function urlConnexion({ partenaire = false } = {}) {
   return partenaire ? `${urlLiens()}/login/partenaire` : `${urlLiens()}/login`
 }
 
-export function urlModeEmploi(typeBenevole) {
+export function audienceModeEmploi({ partenaire, typeBenevole, role } = {}) {
+  if (partenaire) return 'partenaire'
+  const t = String(typeBenevole || role || '')
+  if (t === 'medical' || t === 'volontaire_medical') return 'volontaire_medical'
+  return 'volontaire_non_medical'
+}
+
+export function urlModeEmploi(typeBenevole, fichier) {
+  if (fichier) return `${urlLiens()}/guides/${encodeURIComponent(fichier)}`
   const t = String(typeBenevole || '')
   const medical = t === 'medical' || t === 'volontaire_medical'
-  const fichier = medical
+  const nom = medical
     ? 'Mode-emploi-volontaire-medical.pdf'
     : 'Mode-emploi-volontaire-non-medical.pdf'
-  return `${urlLiens()}/guides/${fichier}`
+  return `${urlLiens()}/guides/${nom}`
 }
 
-function libellePdfVolontaire(typeBenevole) {
-  const t = String(typeBenevole || '')
-  if (t === 'medical' || t === 'volontaire_medical') return 'du volontaire médical'
-  if (t === 'non_medical' || t === 'volontaire_non_medical') return 'du volontaire non médical'
-  return 'du volontaire (médical ou non médical, selon le type de l’invitation)'
-}
-
-/** Texte du mail d’invitation (envoi auto HTML : bouton « Crée ton compte »). */
+/** Texte du mail d’invitation (copie manuelle). Les boutons PDF sont gérés par l’edge selon IT → Modes d’emploi. */
 export function messageInvitation({ prenom, partenaire, nomInstitution, typeBenevole } = {}) {
   if (partenaire) {
     const inst = nomInstitution ? ` « ${nomInstitution} »` : ''
@@ -78,6 +79,8 @@ Cliquez sur « Activer l’accès » dans le mail (valable 7 jours) pour choisir
 
 Ensuite, connectez-vous avec le nom exact de l’institution, votre e-mail professionnel et ce mot de passe.
 
+Les modes d’emploi configurés pour les partenaires sont proposés dans le mail (IT → Modes d’emploi).
+
 Heart's Angels ASBL`
   }
   const salut = prenom ? `Bonjour ${prenom},` : 'Bonjour,'
@@ -85,7 +88,7 @@ Heart's Angels ASBL`
 
 Pour créer ton compte Heart's Angels, clique sur « Crée ton compte » dans le mail (valable 7 jours). Il te suffit ensuite de choisir un mot de passe.
 
-Le mode d’emploi ${libellePdfVolontaire(typeBenevole)} se télécharge via le bouton du mail.
+Les modes d’emploi configurés pour ton type d’accès (${audienceModeEmploi({ typeBenevole }) === 'volontaire_medical' ? 'volontaire médical' : 'volontaire non médical'}) se téléchargent via les boutons du mail.
 
 Heart's Angels ASBL`
 }
