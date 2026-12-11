@@ -533,6 +533,7 @@ begin
     'depart_base', h->>'depart_base',
     'pec_type', 'Institution',
     'pec_inst_source', 'demandeuse',
+    'pec_annuaire_id', v_inst_pec,
     'pec_institution', 'MRS Les Tilleuls (TEST FICTIF)',
     'pec_adresse', jsonb_build_object(
       'rue', 'Rue de l’Hôpital', 'numero', '12', 'cp', '4100',
@@ -545,10 +546,13 @@ begin
     'arrivee_pec', h->>'arrivee_pec',
     'depart_pec', h->>'depart_pec',
     'pec_precisions', 'FICTIF — badge visiteur à l’accueil. Patient en chaise, O₂ lunettes 2 L/min. Briefing détresse avec l’équipage avant de quitter l’institution.',
+    'dest_annuaire_id', v_inst_dest,
+    'dest_nom', 'Aquarium-Muséum de Liège (TEST FICTIF)',
     'dest_adresse', jsonb_build_object(
       'rue', 'Quai Van Beneden', 'numero', '1', 'cp', '4020',
       'localite', 'Liège', 'pays', 'Belgique'
     ),
+    'dest_privee', false,
     'dest_precisions', 'Aquarium-Muséum (accès PMR côté quai). Stationnement dépose minute. Durée sur place ~ 3 h. FICTIF.',
     'arrivee_destination', h->>'arrivee_destination',
     'retour_type', 'Patient attendu à une heure',
@@ -673,6 +677,28 @@ begin
     )
   );
 
+  -- Adresses PEC / destination = source de vérité annuaire (si renseignées).
+  m := m || jsonb_build_object(
+    'pec_annuaire_id', v_inst_pec,
+    'pec_institution', coalesce(
+      (select nom from public.annuaire where id = v_inst_pec),
+      m->>'pec_institution'
+    ),
+    'pec_adresse', coalesce(
+      (select data->'adresse' from public.annuaire where id = v_inst_pec),
+      m->'pec_adresse'
+    ),
+    'dest_annuaire_id', v_inst_dest,
+    'dest_nom', coalesce(
+      (select nom from public.annuaire where id = v_inst_dest),
+      m->>'dest_nom'
+    ),
+    'dest_adresse', coalesce(
+      (select data->'adresse' from public.annuaire where id = v_inst_dest),
+      m->'dest_adresse'
+    )
+  );
+
   if v_souhait is null then
     insert into public.souhaits (
       beneficiaire_nom, beneficiaire_prenom, beneficiaire_ddn, beneficiaire_contact,
@@ -748,6 +774,41 @@ begin
            fictif = true,
            mission = public.appliquer_jour_mission_demo(m, v_jour)
      where id = v_souhait;
+  else
+    -- Souhait déjà avancé : conserver le canevas, mais rétablir les liens
+    -- annuaire et resynchroniser les adresses PEC / destination depuis l’annuaire.
+    update public.souhaits s
+       set partenaire_id = coalesce(s.partenaire_id, v_partenaire),
+           annuaire_externe_id = coalesce(s.annuaire_externe_id, v_inst_pec),
+           origine = coalesce(nullif(s.origine, ''), 'institution'),
+           mission = coalesce(s.mission, '{}'::jsonb)
+             || jsonb_build_object(
+                  'pec_annuaire_id', v_inst_pec,
+                  'pec_inst_source', coalesce(s.mission->>'pec_inst_source', 'demandeuse'),
+                  'pec_institution', coalesce(
+                    (select nom from public.annuaire where id = v_inst_pec),
+                    s.mission->>'pec_institution',
+                    'MRS Les Tilleuls (TEST FICTIF)'
+                  ),
+                  'pec_adresse', coalesce(
+                    (select data->'adresse' from public.annuaire where id = v_inst_pec),
+                    s.mission->'pec_adresse'
+                  ),
+                  'dest_annuaire_id', coalesce(
+                    nullif(s.mission->>'dest_annuaire_id', '')::uuid,
+                    v_inst_dest
+                  ),
+                  'dest_nom', coalesce(
+                    (select nom from public.annuaire where id = v_inst_dest),
+                    s.mission->>'dest_nom',
+                    'Aquarium-Muséum de Liège (TEST FICTIF)'
+                  ),
+                  'dest_adresse', coalesce(
+                    (select data->'adresse' from public.annuaire where id = v_inst_dest),
+                    s.mission->'dest_adresse'
+                  )
+                )
+     where s.id = v_souhait;
   end if;
 
   insert into public.souhait_medicaments (

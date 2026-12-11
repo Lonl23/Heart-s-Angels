@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { supabase } from '@/lib/supabase'
 import { useAuth } from '@/hooks/useAuth'
-import { Card, Btn, F, TA, Sel, PhoneF, AddressFields, Modal, phoneValide } from '@/components/ui'
+import { Card, Btn, F, TA, Sel, PhoneF, AddressFields, Modal, phoneValide, fmtAdresse } from '@/components/ui'
 import { STATUTS, PIPELINE_ENCODE, statutsDisponibles, peutPasserNonRealise } from './statuts'
 import { GenrePicker, NissF } from '@/modules/annuaire/genre'
 import {
@@ -436,9 +436,13 @@ export default function FormSouhait({ initial, onDone, onPatch, inline = false }
       const { data: cur } = await supabase.from('souhaits').select('mission').eq('id', sid).maybeSingle()
       const prev = (cur?.mission && typeof cur.mission === 'object') ? cur.mission : {}
       const local = (f.mission && typeof f.mission === 'object') ? f.mission : {}
+      const domicile = fmtAdresse(f.beneficiaire_adresse_residence)
+        ? f.beneficiaire_adresse_residence
+        : (fmtAdresse(f.beneficiaire_adresse) ? f.beneficiaire_adresse : null)
       const mission = {
         ...prev,
         ...local,
+        ...(domicile ? { patient_adresse: domicile } : {}),
         categories: {
           ...(prev.categories || {}),
           ...(local.categories || {}),

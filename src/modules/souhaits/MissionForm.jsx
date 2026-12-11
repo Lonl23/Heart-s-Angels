@@ -71,6 +71,7 @@ export default function MissionForm({ souhaitId, souhait: souhaitProp, onSouhait
     const orig = data?.mission || {}
     let next = programme ? prefillBase(orig) : orig
     next = prefillDepuisBeneficiaire(next, data)
+    next = await synchroniserAdressesDepuisAnnuaire(next, data)
     setSouhait(data || null)
     setM(next)
     precedent.current = next
@@ -84,9 +85,22 @@ export default function MissionForm({ souhaitId, souhait: souhaitProp, onSouhait
     if (!souhaitProp) return
     setSouhait(souhaitProp)
     chargerInstitutionDemandeuse(souhaitProp).then(setInstDemandeuse)
-    setM(o => o ? prefillDepuisBeneficiaire(o, souhaitProp) : o)
+    let stop = false
+    setM(o => {
+      if (!o) return o
+      const pref = prefillDepuisBeneficiaire(o, souhaitProp)
+      synchroniserAdressesDepuisAnnuaire(pref, souhaitProp).then(synced => {
+        if (stop) return
+        const patch = diffAnnuaireAdresses(pref, synced)
+        if (!Object.keys(patch).length) return
+        setM(cur => (cur ? { ...prefillDepuisBeneficiaire(cur, souhaitProp), ...patch } : synced))
+      })
+      return pref
+    })
+    return () => { stop = true }
   }, [
     souhaitProp?.beneficiaire_adresse,
+    souhaitProp?.beneficiaire_adresse_residence,
     souhaitProp?.beneficiaire_niss,
     souhaitProp?.beneficiaire_prenom,
     souhaitProp?.beneficiaire_nom,
@@ -98,6 +112,60 @@ export default function MissionForm({ souhaitId, souhait: souhaitProp, onSouhait
     souhaitProp?.partenaire_id,
     souhaitProp?.annuaire_externe_id,
   ])
+
+  // Institution demandeuse : l’annuaire est la source de vérité pour nom / adresse PEC.
+  useEffect(() => {
+    if (!instDemandeuse || !chargee.current) return
+    setM(o => {
+      if (!o || o.pec_type !== 'Institution') return o
+      if ((o.pec_inst_source || '') !== 'demandeuse') return o
+      const patch = {}
+      if (instDemandeuse.nom && o.pec_institution !== instDemandeuse.nom) {
+        patch.pec_institution = instDemandeuse.nom
+      }
+      if (fmtAdresse(instDemandeuse.adresse)
+        && JSON.stringify(o.pec_adresse) !== JSON.stringify(instDemandeuse.adresse)) {
+        patch.pec_adresse = instDemandeuse.adresse
+      }
+      const annId = instDemandeuse.annuaire_id || null
+      if (annId && o.pec_annuaire_id !== annId) patch.pec_annuaire_id = annId
+      return Object.keys(patch).length ? { ...o, ...patch } : o
+    })
+  }, [
+    instDemandeuse?.id,
+    instDemandeuse?.annuaire_id,
+    instDemandeuse?.nom,
+    JSON.stringify(instDemandeuse?.adresse || null),
+  ])
+
+  // Au retour sur l’onglet (ex. après édition annuaire), recharger les adresses liées.
+  useEffect(() => {
+    if (!souhaitId) return
+    let stop = false
+    async function rafraichirDepuisAnnuaire() {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return
+      const { data } = await supabase.from('souhaits').select('*').eq('id', souhaitId).maybeSingle()
+      if (!data || stop) return
+      setInstDemandeuse(await chargerInstitutionDemandeuse(data))
+      setM(o => {
+        if (!o) return o
+        synchroniserAdressesDepuisAnnuaire(o, data).then(synced => {
+          if (stop) return
+          const patch = diffAnnuaireAdresses(o, synced)
+          if (!Object.keys(patch).length) return
+          setM(cur => (cur ? { ...cur, ...patch } : synced))
+        })
+        return o
+      })
+    }
+    document.addEventListener('visibilitychange', rafraichirDepuisAnnuaire)
+    window.addEventListener('focus', rafraichirDepuisAnnuaire)
+    return () => {
+      stop = true
+      document.removeEventListener('visibilitychange', rafraichirDepuisAnnuaire)
+      window.removeEventListener('focus', rafraichirDepuisAnnuaire)
+    }
+  }, [souhaitId])
 
   // Resynchronise les champs tenus par FormSouhait pour ne pas les écraser à l’enregistrement.
   const missionPrepCle = JSON.stringify(
@@ -258,11 +326,21 @@ function adresseVide(a) {
   return !fmtAdresse(a)
 }
 
+/** Domicile PEC = résidence si renseignée, sinon adresse légale (fiche bénéficiaire). */
+function adresseDomicileDepuisBeneficiaire(s) {
+  if (!s) return null
+  if (fmtAdresse(s.beneficiaire_adresse_residence)) return s.beneficiaire_adresse_residence
+  if (fmtAdresse(s.beneficiaire_adresse)) return s.beneficiaire_adresse
+  return null
+}
+
 function prefillDepuisBeneficiaire(mission, s) {
   if (!s || !mission) return mission
   const patch = {}
-  if (adresseVide(mission.patient_adresse) && s.beneficiaire_adresse && fmtAdresse(s.beneficiaire_adresse)) {
-    patch.patient_adresse = s.beneficiaire_adresse
+  // Source de vérité = fiche bénéficiaire (affichée en lecture seule sous « Domicile du patient »).
+  const domicile = adresseDomicileDepuisBeneficiaire(s)
+  if (domicile && JSON.stringify(mission.patient_adresse) !== JSON.stringify(domicile)) {
+    patch.patient_adresse = domicile
   }
   if (!mission.registre_national && s.beneficiaire_niss) patch.registre_national = s.beneficiaire_niss
   if (!mission.date_demande && s.created_at) patch.date_demande = String(s.created_at).slice(0, 10)
@@ -290,6 +368,7 @@ async function chargerInstitutionDemandeuse(s) {
         adresse: data.data?.adresse || null,
         tel: data.telephone || data.data?.telephone || '',
         id: data.id,
+        annuaire_id: data.id,
       }
     }
   }
@@ -298,20 +377,109 @@ async function chargerInstitutionDemandeuse(s) {
     if (!p) return null
     let adresse = null
     if (p.annuaire_id) {
-      const { data: a } = await supabase.from('annuaire').select('nom,data,telephone').eq('id', p.annuaire_id).maybeSingle()
+      const { data: a } = await supabase.from('annuaire').select('id,nom,data,telephone').eq('id', p.annuaire_id).maybeSingle()
       adresse = a?.data?.adresse || null
       return {
         nom: a?.nom || p.nom,
         adresse,
         tel: p.tel_general || a?.telephone || '',
         id: p.id,
+        annuaire_id: a?.id || p.annuaire_id,
       }
     }
     if (p.adresse) adresse = { rue: p.adresse, localite: p.ville || '', pays: 'Belgique' }
     else if (p.ville) adresse = { localite: p.ville, pays: 'Belgique' }
-    return { nom: p.nom, adresse, tel: p.tel_general || '', id: p.id }
+    return { nom: p.nom, adresse, tel: p.tel_general || '', id: p.id, annuaire_id: null }
   }
   return null
+}
+
+/** Champs mission tirés de l’annuaire (PEC / destination). */
+const CLEFS_ANNUAIRE_MISSION = [
+  'pec_adresse', 'pec_institution', 'pec_annuaire_id', 'pec_inst_source',
+  'dest_adresse', 'dest_nom', 'dest_annuaire_id',
+]
+
+function diffAnnuaireAdresses(avant, apres) {
+  const patch = {}
+  for (const k of CLEFS_ANNUAIRE_MISSION) {
+    if (JSON.stringify(avant?.[k]) !== JSON.stringify(apres?.[k])) patch[k] = apres?.[k]
+  }
+  return patch
+}
+
+/**
+ * Reprend nom/adresse depuis l’annuaire quand le lieu PEC ou destination y est lié.
+ * L’annuaire est la source de vérité : une modif d’adresse dans l’annuaire
+ * doit se refléter à la (re)ouverture de la préparation.
+ */
+async function synchroniserAdressesDepuisAnnuaire(mission, s) {
+  if (!mission) return mission
+  let next = { ...mission }
+  let changed = false
+
+  let pecId = next.pec_annuaire_id || null
+  const sourceDemandeuse = next.pec_type === 'Institution'
+    && (next.pec_inst_source === 'demandeuse' || !next.pec_inst_source)
+  if (!pecId && sourceDemandeuse) {
+    if (s?.annuaire_externe_id) pecId = s.annuaire_externe_id
+    else if (s?.partenaire_id) {
+      const { data: p } = await supabase
+        .from('partenaires')
+        .select('annuaire_id')
+        .eq('id', s.partenaire_id)
+        .maybeSingle()
+      if (p?.annuaire_id) pecId = p.annuaire_id
+    }
+  }
+
+  if (pecId && next.pec_type === 'Institution') {
+    const { data } = await supabase
+      .from('annuaire')
+      .select('id,nom,data,telephone')
+      .eq('id', pecId)
+      .maybeSingle()
+    if (data) {
+      if (next.pec_annuaire_id !== data.id) {
+        next.pec_annuaire_id = data.id
+        changed = true
+      }
+      if (data.nom && next.pec_institution !== data.nom) {
+        next.pec_institution = data.nom
+        changed = true
+      }
+      const adr = data.data?.adresse || null
+      if (fmtAdresse(adr) && JSON.stringify(next.pec_adresse) !== JSON.stringify(adr)) {
+        next.pec_adresse = adr
+        changed = true
+      }
+      if (s?.annuaire_externe_id === data.id && next.pec_inst_source !== 'demandeuse' && !next.pec_inst_source) {
+        next.pec_inst_source = 'demandeuse'
+        changed = true
+      }
+    }
+  }
+
+  if (next.dest_annuaire_id) {
+    const { data } = await supabase
+      .from('annuaire')
+      .select('id,nom,data')
+      .eq('id', next.dest_annuaire_id)
+      .maybeSingle()
+    if (data) {
+      if (data.nom && next.dest_nom !== data.nom) {
+        next.dest_nom = data.nom
+        changed = true
+      }
+      const adr = data.data?.adresse || null
+      if (fmtAdresse(adr) && JSON.stringify(next.dest_adresse) !== JSON.stringify(adr)) {
+        next.dest_adresse = adr
+        changed = true
+      }
+    }
+  }
+
+  return changed ? next : mission
 }
 
 function jourSouhaitDefaut(souhait, m) {
@@ -744,29 +912,44 @@ function PriseEnCharge({ m, set, setM, lecture, instDemandeuse, souhaitId, souha
   }
   function choisirDemandeuse() {
     if (lecture || !instDemandeuse) return
-    set('pec_inst_source', 'demandeuse')
-    set('pec_institution', instDemandeuse.nom || '')
-    if (fmtAdresse(instDemandeuse.adresse)) set('pec_adresse', instDemandeuse.adresse)
+    setM(o => ({
+      ...o,
+      pec_inst_source: 'demandeuse',
+      pec_institution: instDemandeuse.nom || '',
+      pec_adresse: fmtAdresse(instDemandeuse.adresse) ? instDemandeuse.adresse : o.pec_adresse,
+      pec_annuaire_id: instDemandeuse.annuaire_id || o.pec_annuaire_id || null,
+    }))
   }
   function choisirAutre() {
     if (lecture) return
-    set('pec_inst_source', 'autre')
     if (source === 'demandeuse') {
-      set('pec_institution', '')
-      set('pec_adresse', null)
+      setM(o => ({
+        ...o,
+        pec_inst_source: 'autre',
+        pec_institution: '',
+        pec_adresse: null,
+        pec_annuaire_id: null,
+      }))
+      return
     }
+    set('pec_inst_source', 'autre')
   }
   async function appliquerRecherche(hit) {
     if (lecture) return
-    set('pec_inst_source', 'autre')
-    set('pec_institution', hit.nom || '')
-    if (hit.adresse) set('pec_adresse', hit.adresse)
+    const depuisAnnuaire = hit.via === 'Annuaire' && hit.id
+    setM(o => ({
+      ...o,
+      pec_inst_source: 'autre',
+      pec_institution: hit.nom || '',
+      pec_adresse: hit.adresse || o.pec_adresse,
+      pec_annuaire_id: depuisAnnuaire ? hit.id : null,
+    }))
     let docsInst = docsDepuisLieu(hit)
     if (!docsInst.length && hit.via === 'Référentiel' && hit.id) {
       const { data } = await supabase.from('referentiel_institutions').select('documents').eq('id', hit.id).maybeSingle()
       docsInst = Array.isArray(data?.documents) ? data.documents : []
     }
-    if (!docsInst.length && hit.via === 'Annuaire' && hit.id) {
+    if (!docsInst.length && depuisAnnuaire) {
       const { data } = await supabase.from('annuaire').select('data').eq('id', hit.id).maybeSingle()
       docsInst = Array.isArray(data?.data?.documents) ? data.data.documents : []
     }
