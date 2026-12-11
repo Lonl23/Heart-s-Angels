@@ -9,3 +9,5 @@ avec le souhait de formation **Camille**, sans compte ni serveur.
 - Affiche QR : `/affiche/`
 
 URL publiée : https://mes-souhaits-soiree.apps.grok.bot
+
+Rebuild (11 déc. 2026) : écrans Mes souhaits / mission à jour depuis l’app (rapport logistique mocké en local).

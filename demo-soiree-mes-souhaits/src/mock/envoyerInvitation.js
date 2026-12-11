@@ -17,6 +17,12 @@ export async function envoyerDocumentRencontre() {
 export async function envoyerRapportMedical() {
   return { ok: true, message: 'Simulation : rapport non envoyé (démo locale).' }
 }
+export async function envoyerRapportLogistique() {
+  return { ok: true, message: 'Simulation : rapport logistique non envoyé (démo locale).' }
+}
+export async function envoyerRenouvellementAdhesion() {
+  return { ok: false, error: 'Démo locale — envoi désactivé.' }
+}
 export async function demanderResetMotDePasse() {
   return { ok: false, error: 'Démo locale — envoi désactivé.' }
 }
