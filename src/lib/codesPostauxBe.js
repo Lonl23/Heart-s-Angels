@@ -14,6 +14,24 @@ function normaliserPlace(name) {
 }
 
 /**
+ * Choisit une localité par défaut quand le CP a plusieurs entrées
+ * (ex. 4317 → « Faimes » plutôt que « Faimes Celles »).
+ */
+export function localiteParDefaut(places) {
+  if (!Array.isArray(places) || !places.length) return null
+  if (places.length === 1) return places[0]
+  const sorted = [...places].sort((a, b) => a.localite.length - b.localite.length
+    || a.localite.localeCompare(b.localite, 'fr'))
+  const court = sorted[0]
+  const base = court.localite.toLowerCase()
+  const toutesAutour = places.every(p => {
+    const n = p.localite.toLowerCase()
+    return n === base || n.startsWith(`${base} `) || n.startsWith(`${base}-`)
+  })
+  return toutesAutour ? court : null
+}
+
+/**
  * @returns {Promise<Array<{ localite: string, cp: string, pays: string }>>}
  */
 export async function localitesDepuisCp(cp) {
@@ -26,6 +44,8 @@ export async function localitesDepuisCp(cp) {
       headers: { Accept: 'application/json' },
     })
     if (!r.ok) {
+      // Ne pas cacher définitivement les 5xx / réseau intermittent
+      if (r.status >= 500) return []
       cache.set(code, [])
       return []
     }
@@ -46,7 +66,7 @@ export async function localitesDepuisCp(cp) {
     cache.set(code, places)
     return places
   } catch {
-    cache.set(code, [])
+    // CSP / réseau : ne pas figer un échec dans le cache
     return []
   }
 }
