@@ -100,6 +100,7 @@ export default function MissionForm({ souhaitId, souhait: souhaitProp, onSouhait
     return () => { stop = true }
   }, [
     souhaitProp?.beneficiaire_adresse,
+    souhaitProp?.beneficiaire_adresse_residence,
     souhaitProp?.beneficiaire_niss,
     souhaitProp?.beneficiaire_prenom,
     souhaitProp?.beneficiaire_nom,
@@ -325,11 +326,21 @@ function adresseVide(a) {
   return !fmtAdresse(a)
 }
 
+/** Domicile PEC = résidence si renseignée, sinon adresse légale (fiche bénéficiaire). */
+function adresseDomicileDepuisBeneficiaire(s) {
+  if (!s) return null
+  if (fmtAdresse(s.beneficiaire_adresse_residence)) return s.beneficiaire_adresse_residence
+  if (fmtAdresse(s.beneficiaire_adresse)) return s.beneficiaire_adresse
+  return null
+}
+
 function prefillDepuisBeneficiaire(mission, s) {
   if (!s || !mission) return mission
   const patch = {}
-  if (adresseVide(mission.patient_adresse) && s.beneficiaire_adresse && fmtAdresse(s.beneficiaire_adresse)) {
-    patch.patient_adresse = s.beneficiaire_adresse
+  // Source de vérité = fiche bénéficiaire (affichée en lecture seule sous « Domicile du patient »).
+  const domicile = adresseDomicileDepuisBeneficiaire(s)
+  if (domicile && JSON.stringify(mission.patient_adresse) !== JSON.stringify(domicile)) {
+    patch.patient_adresse = domicile
   }
   if (!mission.registre_national && s.beneficiaire_niss) patch.registre_national = s.beneficiaire_niss
   if (!mission.date_demande && s.created_at) patch.date_demande = String(s.created_at).slice(0, 10)
