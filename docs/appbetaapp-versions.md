@@ -4,7 +4,7 @@ Chaque livraison bêta est un zip plat nommé :
 
 `appbetaappV1.{x}.dist.zip`
 
-où `{x}` s’incrémente à chaque nouveau dist.  
+où `{x}` s’incrémente à chaque nouveau dist.
 Lien raw GitHub :
 
 `https://raw.githubusercontent.com/Lonl23/Heart-s-Angels/<branche>/appbetaappV1.{x}.dist.zip`
@@ -18,11 +18,19 @@ Construction : `npm run pack:beta -- --change "…"`
 
 | Version | Date (Europe/Brussels) | Fichier | Résumé |
 |---------|------------------------|---------|--------|
-| **1.0** | 11 décembre 2026 à 14:54 | `appbetaappV1.0.dist.zip` | Prise en charge : adresse domicile synchronisée avec la fiche bénéficiaire (légale / résidence) |
+| **1.1** | 2026-12-11 15:09 | `appbetaappV1.1.dist.zip` | Accès dossiers souhaits : libre récolteur / coord. transport (+ adjoints) ; motif obligatoire pour le reste du staff ; formation sans justificatif |
+| **1.0** | 2026-12-11 14:54 | `appbetaappV1.0.dist.zip` | Prise en charge : adresse domicile synchronisée avec la fiche bénéficiaire (légale / résidence) |
 
 ---
 
 ## Détail
+
+### V1.1 — 11 décembre 2026 à 15:09
+
+Fichier : `appbetaappV1.1.dist.zip`  
+Branche de build : `cursor/souhaits-acces-motif-c1aa`
+
+- Accès dossiers souhaits : libre récolteur / coord. transport (+ adjoints) ; motif obligatoire pour le reste du staff ; formation sans justificatif
 
 ### V1.0 — 11 décembre 2026 à 14:54
 
