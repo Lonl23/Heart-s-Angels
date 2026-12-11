@@ -5,10 +5,26 @@ import { useAuth } from '@/hooks/useAuth'
 import { Page, Card, Empty, Loading, Btn } from '@/components/ui'
 import { STATUTS_NOTE, fmtEuro, titrePeriode } from '@/modules/defraiements/constantes'
 
+/** Totales = cumul atteint + suivants ; en attente = encore à ce stade. */
 const TUILES = [
-  { l: 'Demandées', pred: s => s === 'soumise' },
-  { l: 'Vérifiées', pred: s => s === 'verifiee' },
-  { l: 'Autorisées', pred: s => s === 'approuve_n1' || s === 'approuve_n2' },
+  {
+    l: 'Demandées totales',
+    pred: s => ['soumise', 'verifiee', 'approuve_n1', 'approuve_n2', 'paye'].includes(s),
+  },
+  { l: 'Demandées en attente', pred: s => s === 'soumise' },
+  {
+    l: 'Vérifiées totales',
+    pred: s => ['verifiee', 'approuve_n1', 'approuve_n2', 'paye'].includes(s),
+  },
+  { l: 'Vérifiées en attente', pred: s => s === 'verifiee' },
+  {
+    l: 'Validées totales',
+    pred: s => ['approuve_n1', 'approuve_n2', 'paye'].includes(s),
+  },
+  {
+    l: 'Validées en attente',
+    pred: s => s === 'approuve_n1' || s === 'approuve_n2',
+  },
   { l: 'Payées', pred: s => s === 'paye' },
 ]
 
@@ -104,11 +120,11 @@ export default function Tresorerie() {
       {err && <div style={{ color: '#A32D2D', fontSize: 13, marginBottom: 10 }}>{err}</div>}
       {notes === null ? <Loading /> : (
         <>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(140px, 1fr))', gap: 10, marginBottom: 18 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: 10, marginBottom: 18 }}>
             {TUILES.map(t => (
               <Card key={t.l} style={{ padding: '12px 14px' }}>
-                <div style={{ fontSize: 12, color: 'var(--text-muted)', fontWeight: 600 }}>{t.l}</div>
-                <div style={{ fontSize: '1.25rem', color: 'var(--heading)', marginTop: 4 }}>{fmtEuro(somme(t.pred))}</div>
+                <div style={{ fontSize: 12, color: 'var(--text-muted)', fontWeight: 600, lineHeight: 1.25 }}>{t.l}</div>
+                <div style={{ fontSize: '1.2rem', color: 'var(--heading)', marginTop: 4 }}>{fmtEuro(somme(t.pred))}</div>
               </Card>
             ))}
           </div>

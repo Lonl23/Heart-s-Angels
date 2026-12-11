@@ -1,6 +1,6 @@
 {
   "scheme": "appbetaappV1.{minor}.dist.zip",
-  "latest": "1.6",
+  "latest": "1.7",
   "versions": [
     {
       "version": "1.0",
@@ -85,6 +85,16 @@
       "changes": [
         "Retour livraison zip (compressé) pour upload cPanel appbetaapp",
         "Biométrie PC + règles accès souhaits incluses"
+      ]
+    },
+    {
+      "version": "1.7",
+      "file": "appbetaappV1.7.dist.zip",
+      "date": "2026-12-11T16:06:54+01:00",
+      "dateLabel": "11 décembre 2026 à 16:06",
+      "branch": "cursor/tresorerie-tuiles-detail-c1aa",
+      "changes": [
+        "Trésorerie : tuiles Demandées/Vérifiées/Validées totales + en attente + Payées"
       ]
     }
   ],
