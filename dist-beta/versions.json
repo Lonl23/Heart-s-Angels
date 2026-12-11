@@ -1,6 +1,6 @@
 {
   "scheme": "appbetaappV1.{minor}.dist.zip",
-  "latest": "1.1",
+  "latest": "1.2",
   "versions": [
     {
       "version": "1.0",
@@ -24,6 +24,17 @@
       "branch": "cursor/souhaits-acces-motif-c1aa",
       "changes": [
         "Accès dossiers souhaits : libre récolteur / coord. transport (+ adjoints) ; motif obligatoire pour le reste du staff ; formation sans justificatif"
+      ]
+    },
+    {
+      "version": "1.2",
+      "file": "appbetaappV1.2.dist.zip",
+      "date": "2026-12-11T15:50:16+01:00",
+      "dateLabel": "11 décembre 2026 à 15:50",
+      "branch": "cursor/biometrie-pc-lecteur-c1aa",
+      "changes": [
+        "Lecteur biométrique PC (Windows Hello / empreinte) pour ouvrir sans QR téléphone",
+        "Config 2FA : e-mail + bio suffisent ; app authenticator facultative"
       ]
     }
   ]

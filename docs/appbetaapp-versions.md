@@ -18,12 +18,21 @@ Construction : `npm run pack:beta -- --change "…"`
 
 | Version | Date (Europe/Brussels) | Fichier | Résumé |
 |---------|------------------------|---------|--------|
+| **1.2** | 2026-12-11 15:50 | `appbetaappV1.2.dist.zip` | Lecteur biométrique PC (Windows Hello / empreinte) pour ouvrir sans QR téléphone |
 | **1.1** | 2026-12-11 15:09 | `appbetaappV1.1.dist.zip` | Accès dossiers souhaits : libre récolteur / coord. transport (+ adjoints) ; motif obligatoire pour le reste du staff ; formation sans justificatif |
 | **1.0** | 2026-12-11 14:54 | `appbetaappV1.0.dist.zip` | Prise en charge : adresse domicile synchronisée avec la fiche bénéficiaire (légale / résidence) |
 
 ---
 
 ## Détail
+
+### V1.2 — 11 décembre 2026 à 15:50
+
+Fichier : `appbetaappV1.2.dist.zip`  
+Branche de build : `cursor/biometrie-pc-lecteur-c1aa`
+
+- Lecteur biométrique PC (Windows Hello / empreinte) pour ouvrir sans QR téléphone
+- Config 2FA : e-mail + bio suffisent ; app authenticator facultative
 
 ### V1.1 — 11 décembre 2026 à 15:09
 
