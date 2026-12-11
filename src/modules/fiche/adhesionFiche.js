@@ -19,7 +19,7 @@ export function servicesAdhesionNormalises(raw) {
 }
 
 export function adresseDetailVide() {
-  return { rue: '', cp: '', localite: '', pays: 'Belgique' }
+  return { rue: '', numero: '', cp: '', localite: '', pays: 'Belgique' }
 }
 
 export function adresseDetailNormalisee(raw, adresseLibre) {
@@ -27,6 +27,7 @@ export function adresseDetailNormalisee(raw, adresseLibre) {
   if (raw && typeof raw === 'object') {
     return {
       rue: String(raw.rue || '').trim(),
+      numero: String(raw.numero || '').trim(),
       cp: String(raw.cp || '').trim(),
       localite: String(raw.localite || '').trim(),
       pays: String(raw.pays || 'Belgique').trim() || 'Belgique',
@@ -39,8 +40,9 @@ export function adresseDetailNormalisee(raw, adresseLibre) {
 
 export function adresseLigne(detail) {
   const d = adresseDetailNormalisee(detail)
+  const rue = [d.rue, d.numero].filter(Boolean).join(' ')
   const ville = [d.cp, d.localite].filter(Boolean).join(' ')
-  return [d.rue, ville, d.pays].filter(Boolean).join(', ')
+  return [rue, ville, d.pays].filter(Boolean).join(', ')
 }
 
 /** Chiffres seuls du registre national belge (max 11). */

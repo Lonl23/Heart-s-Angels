@@ -377,12 +377,16 @@ export function AdresseAffichee({ value, texte, label, compact, wazeMode = 'navi
   )
 }
 
-export function AddressFields({ value, set, wazeMode = 'naviguer' }) {
+export function AddressFields({ value, set, wazeMode = 'naviguer', recherche = true }) {
   const a = value && typeof value === 'object' ? value : {}
   const up = (k, v) => set({ ...a, [k]: v })
   const txt = fmtAdresse(a)
   const [suggestions, setSuggestions] = useState([])
   const [cpBusy, setCpBusy] = useState(false)
+  const [q, setQ] = useState('')
+  const [hits, setHits] = useState([])
+  const [rechBusy, setRechBusy] = useState(false)
+  const [rechErr, setRechErr] = useState(null)
   const cp = String(a.cp || '').replace(/\D/g, '').slice(0, 4)
   const localiteVide = !String(a.localite || '').trim()
 
@@ -421,8 +425,90 @@ export function AddressFields({ value, set, wazeMode = 'naviguer' }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- fill once when CP resolves
   }, [suggestions, cp, localiteVide])
 
+  useEffect(() => {
+    if (!recherche) return undefined
+    const needle = q.trim()
+    if (needle.length < 3) {
+      setHits([])
+      setRechBusy(false)
+      setRechErr(null)
+      return undefined
+    }
+    let stop = false
+    setRechBusy(true)
+    setRechErr(null)
+    const t = setTimeout(() => {
+      import('@/lib/rechercheAdresse').then(({ rechercherAdresses }) => rechercherAdresses(needle)).then(rows => {
+        if (stop) return
+        setHits(rows)
+        setRechBusy(false)
+      }).catch(e => {
+        if (stop) return
+        setHits([])
+        setRechBusy(false)
+        setRechErr(e?.message || 'Recherche impossible')
+      })
+    }, 350)
+    return () => { stop = true; clearTimeout(t) }
+  }, [q, recherche])
+
+  function appliquerHit(hit) {
+    const adr = hit?.adresse || {}
+    set({
+      ...a,
+      rue: adr.rue || '',
+      numero: adr.numero || '',
+      cp: adr.cp || '',
+      localite: adr.localite || '',
+      pays: adr.pays || a.pays || 'Belgique',
+    })
+    setQ('')
+    setHits([])
+    setRechErr(null)
+  }
+
   return (
     <div>
+      {recherche && (
+        <div style={{ marginBottom: 10 }}>
+          <F
+            label="Rechercher une adresse"
+            value={q}
+            set={setQ}
+            placeholder="Ex. Rue de la Loi 16 Bruxelles"
+          />
+          {rechBusy && <div style={{ fontSize: 12.5, color: 'var(--text-muted)', marginTop: -4 }}>Recherche…</div>}
+          {rechErr && <div style={{ fontSize: 12.5, color: 'var(--danger, #B42318)', marginTop: -4 }}>{rechErr}</div>}
+          {!rechBusy && hits.length > 0 && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 6 }}>
+              {hits.map((h, i) => (
+                <button
+                  key={`${h.libelle}-${i}`}
+                  type="button"
+                  onClick={() => appliquerHit(h)}
+                  style={{
+                    textAlign: 'left',
+                    padding: '10px 12px',
+                    borderRadius: 10,
+                    cursor: 'pointer',
+                    border: '1px solid var(--border)',
+                    background: 'var(--card)',
+                    fontFamily: 'inherit',
+                  }}
+                >
+                  <div style={{ fontWeight: 600, color: 'var(--text)', fontSize: 14 }}>{h.libelle}</div>
+                  <div style={{ fontSize: 12.5, color: 'var(--text-muted)', marginTop: 2 }}>
+                    Remplit rue, n°, code postal, localité et pays
+                  </div>
+                </button>
+              ))}
+            </div>
+          )}
+          {!rechBusy && q.trim().length >= 3 && !hits.length && !rechErr && (
+            <div style={{ fontSize: 12.5, color: 'var(--text-muted)', marginTop: 4 }}>Aucun résultat</div>
+          )}
+        </div>
+      )}
       <div style={{ display:'grid', gridTemplateColumns:'minmax(0,2fr) minmax(0,1fr)', gap:'0 10px' }}>
         <F label="Rue" value={a.rue||''} set={v=>up('rue',v)} />
         <F label="Numéro" value={a.numero||''} set={v=>up('numero',v)} />

@@ -580,7 +580,7 @@ function BlocBase({ m, set, lecture, souhaitId, souhait }) {
       )}
       <div style={{ marginTop: 8 }}>
         <div style={{ fontSize: 12.5, color: 'var(--text-muted)', marginBottom: 4 }}>Adresse</div>
-        <AddressFields value={m.base_adresse} set={v => { if (!lecture) set('base_adresse', v) }} wazeMode="planifier" />
+        <AddressFields value={m.base_adresse} set={v => { if (!lecture) set('base_adresse', v) }} wazeMode="planifier" recherche={!lecture} />
         <DocsAdresse
           souhaitId={souhaitId}
           slotId="base"
@@ -821,7 +821,7 @@ function BlocDestinations({ m, set, setM, lecture, souhaitId, souhait }) {
         <F label="Nom du lieu" value={m.dest_nom || ''} set={v => set('dest_nom', v)} readOnly={lecture} />
       )}
       <div style={{ fontSize: 12.5, color: 'var(--text-muted)', marginBottom: 4 }}>Adresse</div>
-      <AddressFields value={m.dest_adresse} set={v => { if (!lecture) set('dest_adresse', v) }} wazeMode="planifier" />
+      <AddressFields value={m.dest_adresse} set={v => { if (!lecture) set('dest_adresse', v) }} wazeMode="planifier" recherche={!lecture} />
       <DocsAdresse
         souhaitId={souhaitId}
         slotId="destination"
@@ -860,7 +860,7 @@ function BlocDestinations({ m, set, setM, lecture, souhaitId, souhait }) {
             <F label="Téléphone" value={a.telephone || ''} set={v => majAct(a.id, { telephone: v })} readOnly={lecture} />
             <TA label="Notes" value={a.notes || ''} set={v => majAct(a.id, { notes: v })} rows={2} />
             <div style={{ fontSize: 12.5, color: 'var(--text-muted)', marginBottom: 4 }}>Adresse</div>
-            <AddressFields value={a.adresse} set={v => { if (!lecture) majAct(a.id, { adresse: v }) }} wazeMode="planifier" />
+            <AddressFields value={a.adresse} set={v => { if (!lecture) majAct(a.id, { adresse: v }) }} wazeMode="planifier" recherche={!lecture} />
             <DocsAdresse
               souhaitId={souhaitId}
               slotId={a.id}
@@ -1254,7 +1254,7 @@ function Champ({ f, val, set, lecture, souhaitId, slotId, docs, onDocs, jourDefa
     return (
       <div style={{ gridColumn:'1 / -1', margin:'8px 0' }}>
         <label style={lbl}>{f.l}</label>
-        <AddressFields value={val} set={lock ? (()=>{}) : set} wazeMode="planifier" />
+        <AddressFields value={val} set={lock ? (()=>{}) : set} wazeMode="planifier" recherche={!lock} />
         {(souhaitId && slotId) && (
           <DocsAdresse
             souhaitId={souhaitId}

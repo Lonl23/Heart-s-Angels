@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, useRef } from 'react'
 import { Link } from 'react-router-dom'
 import { supabase } from '@/lib/supabase'
 import { useAuth } from '@/hooks/useAuth'
-import { Page, Card, Btn, F, Sel, PhoneF, lbl } from '@/components/ui'
+import { Page, Card, Btn, F, Sel, PhoneF, lbl, AddressFields } from '@/components/ui'
 import config from '@/app.config'
 import { QUALIFS, ROLES_COMPTE, SPECIALISATIONS_INF, lblRoleCompte, qualifsPourType, qualificationsAvecSelection, qualificationsCompatibles, EQUIPES_ASBL, aRoleAsblParticulier, equipeAsblOuverteParDefaut, libellesRolesAsblPropres, rangsDeLequipe, rolesAsblPourEnregistrement, rolesAsblSpecifiques } from './ficheSchema'
 import {
@@ -611,35 +611,13 @@ export default function FicheVolontaire({ userId, onBack }) {
           <F label="E-mail perso" value={f.email_perso || ''} set={v=>set('email_perso', v)} placeholder="optionnel" />
           <PhoneF label="Téléphone" value={f.telephone} set={v=>set('telephone',v)} />
           <F label="IBAN (défraiements)" value={f.iban||''} set={v=>set('iban', v.toUpperCase())} placeholder="BE00 0000 0000 0000" />
-          <F
-            label="Adresse (rue / n°)"
-            value={f.adresse_detail?.rue || ''}
-            set={v => set('adresse_detail', { ...adresseDetailNormalisee(f.adresse_detail), rue: v })}
-            placeholder="Rue et numéro"
-          />
-          <F
-            label="Code postal"
-            value={f.adresse_detail?.cp || ''}
-            set={v => set('adresse_detail', { ...adresseDetailNormalisee(f.adresse_detail), cp: v })}
-          />
-          <F
-            label="Ville"
-            value={f.adresse_detail?.localite || ''}
-            set={v => set('adresse_detail', { ...adresseDetailNormalisee(f.adresse_detail), localite: v })}
-          />
-          <Sel
-            label="Pays"
-            value={f.adresse_detail?.pays || 'Belgique'}
-            set={v => set('adresse_detail', { ...adresseDetailNormalisee(f.adresse_detail), pays: v })}
-            options={[
-              { v: 'Belgique', l: 'Belgique' },
-              { v: 'France', l: 'France' },
-              { v: 'Luxembourg', l: 'Luxembourg' },
-              { v: 'Allemagne', l: 'Allemagne' },
-              { v: 'Pays-Bas', l: 'Pays-Bas' },
-              { v: 'Autre', l: 'Autre' },
-            ]}
-          />
+          <div style={{ gridColumn: '1 / -1' }}>
+            <AddressFields
+              value={adresseDetailNormalisee(f.adresse_detail)}
+              set={v => set('adresse_detail', adresseDetailNormalisee(v))}
+              wazeMode="planifier"
+            />
+          </div>
         </div>
       </Card>
       </>
