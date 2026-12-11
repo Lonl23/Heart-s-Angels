@@ -1,45 +1,60 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Navigate } from 'react-router-dom'
 import { supabase } from '@/lib/supabase'
 import { useAuth } from '@/hooks/useAuth'
-import { Page, Card, Btn, F, Flash, Loading } from '@/components/ui'
+import { Page, Card, Btn, Flash, Loading } from '@/components/ui'
+import config from '@/app.config'
 import { URL_APP_PROD } from '@/lib/environnement'
+
+const BUCKET = 'modes-emploi'
 
 const AUDIENCES = [
   {
     id: 'volontaire_medical',
     titre: 'Volontaires médicaux',
-    desc: 'Envoyés avec l’invitation « Configurer le compte » (type médical).',
+    desc: 'Joint automatiquement à l’invitation « Configurer le compte » (médical).',
   },
   {
     id: 'volontaire_non_medical',
     titre: 'Volontaires non médicaux',
-    desc: 'Envoyés avec l’invitation « Configurer le compte » (type non médical).',
+    desc: 'Joint automatiquement à l’invitation « Configurer le compte » (non médical).',
   },
   {
     id: 'partenaire',
     titre: 'Partenaires',
-    desc: 'Envoyés avec l’invitation d’accès institution (Administration → Partenaires).',
+    desc: 'Joint automatiquement à l’invitation d’accès institution.',
   },
 ]
 
-/** Fichiers déjà présents sous /guides/ — on peut en ajouter d’autres si uploadés sur le serveur. */
-const CATALOGUE = [
-  { fichier: 'Mode-emploi-volontaire-medical.pdf', libelle: 'Mode d’emploi volontaire médical' },
-  { fichier: 'Mode-emploi-volontaire-non-medical.pdf', libelle: 'Mode d’emploi volontaire non médical' },
-  { fichier: 'Mode-emploi-partenaire.pdf', libelle: 'Mode d’emploi partenaire' },
-]
+function urlPublique(row) {
+  if (row.storage_path) {
+    const base = String(config.supabase.url || '').replace(/\/$/, '')
+    return `${base}/storage/v1/object/public/${BUCKET}/${row.storage_path.split('/').map(encodeURIComponent).join('/')}`
+  }
+  if (row.fichier) return `${URL_APP_PROD}/guides/${encodeURIComponent(row.fichier)}`
+  return null
+}
 
-function urlGuide(fichier) {
-  return `${URL_APP_PROD}/guides/${encodeURIComponent(fichier)}`
+function libelleDepuisFichier(nom) {
+  return String(nom || '')
+    .replace(/\.pdf$/i, '')
+    .replace(/[-_]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim() || 'Mode d’emploi'
+}
+
+function sanitiserNom(nom) {
+  const base = String(nom || 'document.pdf').replace(/\\/g, '/').split('/').pop()
+  const safe = base.replace(/[^A-Za-z0-9._\- ()]/g, '_').replace(/\.+$/, '')
+  return /\.pdf$/i.test(safe) ? safe : `${safe || 'document'}.pdf`
 }
 
 export default function ModesEmploi() {
   const { peutGererApp } = useAuth()
-  const [rows, setRows] = useState([])
-  const [busy, setBusy] = useState(false)
+  const [rows, setRows] = useState(null)
+  const [busy, setBusy] = useState(null)
   const [msg, setMsg] = useState(null)
-  const [ajout, setAjout] = useState({})
+  const inputs = useRef({})
 
   async function load() {
     const { data, error } = await supabase
@@ -48,14 +63,14 @@ export default function ModesEmploi() {
       .order('ordre')
       .order('libelle')
     if (error) setMsg({ kind: 'err', t: error.message })
-    else setRows(data || [])
+    setRows(data || [])
   }
 
   useEffect(() => { load() }, [])
 
   const parAudience = useMemo(() => {
     const map = Object.fromEntries(AUDIENCES.map(a => [a.id, []]))
-    for (const r of rows) {
+    for (const r of rows || []) {
       if (!map[r.audience]) map[r.audience] = []
       map[r.audience].push(r)
     }
@@ -63,167 +78,135 @@ export default function ModesEmploi() {
   }, [rows])
 
   if (!peutGererApp?.()) return <Navigate to="/app" replace />
+  if (rows === null) return <div style={{ padding: 24 }}><Loading /></div>
 
-  async function basculer(row) {
-    setBusy(true)
-    setMsg(null)
-    const { error } = await supabase
-      .from('app_modes_emploi')
-      .update({ actif: !row.actif })
-      .eq('id', row.id)
-    setBusy(false)
-    if (error) { setMsg({ kind: 'err', t: error.message }); return }
-    await load()
-  }
-
-  async function supprimer(row) {
-    if (!confirm(`Retirer « ${row.libelle} » pour ${libAudience(row.audience)} ?`)) return
-    setBusy(true)
-    setMsg(null)
-    const { error } = await supabase.from('app_modes_emploi').delete().eq('id', row.id)
-    setBusy(false)
-    if (error) { setMsg({ kind: 'err', t: error.message }); return }
-    await load()
-  }
-
-  async function ajouter(audience) {
-    const form = ajout[audience] || {}
-    const fichier = String(form.fichier || '').trim()
-    const libelle = String(form.libelle || '').trim()
-      || CATALOGUE.find(c => c.fichier === fichier)?.libelle
-      || fichier
-    if (!/^[A-Za-z0-9._\-]+\.pdf$/.test(fichier)) {
-      setMsg({ kind: 'err', t: 'Nom de fichier PDF invalide (ex. Mode-emploi-partenaire.pdf).' })
+  async function televerser(audience, file) {
+    if (!file) return
+    if (file.type && file.type !== 'application/pdf') {
+      setMsg({ kind: 'err', t: 'PDF uniquement.' })
       return
     }
-    setBusy(true)
+    if (file.size > 15 * 1024 * 1024) {
+      setMsg({ kind: 'err', t: 'Fichier trop volumineux (15 Mo max).' })
+      return
+    }
+    setBusy(audience)
     setMsg(null)
+    const fichier = sanitiserNom(file.name)
+    const id = crypto.randomUUID?.() || `m${Date.now()}`
+    const path = `${audience}/${id}.pdf`
+    const up = await supabase.storage.from(BUCKET).upload(path, file, {
+      contentType: 'application/pdf',
+      upsert: false,
+    })
+    if (up.error) {
+      setBusy(null)
+      setMsg({ kind: 'err', t: up.error.message })
+      return
+    }
     const existants = parAudience[audience] || []
     const { error } = await supabase.from('app_modes_emploi').insert({
       audience,
       fichier,
-      libelle,
+      libelle: libelleDepuisFichier(fichier),
+      storage_path: path,
       actif: true,
       ordre: (existants.length + 1) * 10,
     })
-    setBusy(false)
     if (error) {
-      setMsg({ kind: 'err', t: error.code === '23505' ? 'Ce fichier est déjà associé à ce type d’accès.' : error.message })
+      await supabase.storage.from(BUCKET).remove([path]).catch(() => {})
+      setBusy(null)
+      setMsg({ kind: 'err', t: error.message })
       return
     }
-    setAjout(s => ({ ...s, [audience]: { fichier: '', libelle: '' } }))
-    setMsg({ kind: 'ok', t: 'Mode d’emploi ajouté. Il sera proposé dans le prochain mail d’invitation.' })
+    setBusy(null)
+    setMsg({ kind: 'ok', t: 'Document enregistré — il partira avec les prochaines invitations.' })
     await load()
   }
 
-  function choisirCatalogue(audience, fichier) {
-    const cat = CATALOGUE.find(c => c.fichier === fichier)
-    setAjout(s => ({
-      ...s,
-      [audience]: {
-        fichier,
-        libelle: cat?.libelle || s[audience]?.libelle || '',
-      },
-    }))
+  async function supprimer(row) {
+    if (!confirm(`Supprimer « ${row.libelle} » ?`)) return
+    setBusy(row.id)
+    setMsg(null)
+    if (row.storage_path) {
+      await supabase.storage.from(BUCKET).remove([row.storage_path]).catch(() => {})
+    }
+    const { error } = await supabase.from('app_modes_emploi').delete().eq('id', row.id)
+    setBusy(null)
+    if (error) { setMsg({ kind: 'err', t: error.message }); return }
+    await load()
   }
 
   return (
     <Page
       title="Modes d’emploi"
-      subtitle="Quels PDF /guides/ joindre au mail quand on configure un accès volontaire ou partenaire."
+      subtitle="Téléverse un PDF : il est joint tout seul aux mails d’invitation du type d’accès."
     >
       {msg && (
         <div onClick={() => setMsg(null)} style={{ cursor: 'pointer' }}>
           <Flash kind={msg.kind === 'err' ? 'err' : 'ok'}>{msg.t}</Flash>
         </div>
       )}
-      <p style={{ fontSize: 13.5, color: 'var(--text-muted)', marginBottom: 16, maxWidth: 720 }}>
-        Les fichiers doivent être présents sur le serveur sous <code>/guides/</code>.
-        Plusieurs modes d’emploi peuvent être activés par type d’accès : chaque mail d’invitation affichera un bouton de téléchargement par document actif.
-      </p>
-      {!rows && <Loading />}
       {AUDIENCES.map(a => {
         const liste = parAudience[a.id] || []
-        const form = ajout[a.id] || { fichier: '', libelle: '' }
-        const deja = new Set(liste.map(r => r.fichier))
-        const dispo = CATALOGUE.filter(c => !deja.has(c.fichier))
+        const enCours = busy === a.id
         return (
           <Card key={a.id} style={{ marginBottom: 16 }}>
             <div style={{ fontWeight: 700, fontSize: '1.05rem', color: 'var(--heading)', marginBottom: 4 }}>{a.titre}</div>
             <div style={{ fontSize: 13, color: 'var(--text-muted)', marginBottom: 12 }}>{a.desc}</div>
             {liste.length === 0 && (
               <div style={{ fontSize: 13.5, color: 'var(--text-muted)', marginBottom: 10 }}>
-                Aucun mode d’emploi — le mail d’invitation n’affichera pas de bouton PDF.
+                Aucun document — le mail n’aura pas de bouton mode d’emploi.
               </div>
             )}
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-              {liste.map(r => (
-                <div
-                  key={r.id}
-                  style={{
-                    display: 'flex',
-                    gap: 10,
-                    flexWrap: 'wrap',
-                    alignItems: 'center',
-                    padding: '10px 12px',
-                    background: 'var(--bg-alt)',
-                    borderRadius: 10,
-                    opacity: r.actif ? 1 : 0.55,
-                  }}
-                >
-                  <label style={{ display: 'flex', gap: 8, alignItems: 'center', flex: 1, minWidth: 200, cursor: 'pointer' }}>
-                    <input
-                      type="checkbox"
-                      checked={!!r.actif}
-                      disabled={busy}
-                      onChange={() => basculer(r)}
-                    />
-                    <span>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginBottom: 12 }}>
+              {liste.map(r => {
+                const href = urlPublique(r)
+                return (
+                  <div
+                    key={r.id}
+                    style={{
+                      display: 'flex',
+                      gap: 10,
+                      flexWrap: 'wrap',
+                      alignItems: 'center',
+                      padding: '10px 12px',
+                      background: 'var(--bg-alt)',
+                      borderRadius: 10,
+                    }}
+                  >
+                    <div style={{ flex: 1, minWidth: 180 }}>
                       <strong>{r.libelle}</strong>
                       <span style={{ display: 'block', fontSize: 12.5, color: 'var(--text-muted)' }}>{r.fichier}</span>
-                    </span>
-                  </label>
-                  <a className="ha-gps-btn" href={urlGuide(r.fichier)} target="_blank" rel="noopener noreferrer">Ouvrir</a>
-                  <Btn kind="soft" disabled={busy} onClick={() => supprimer(r)}>Retirer</Btn>
-                </div>
-              ))}
+                    </div>
+                    {href && (
+                      <a className="ha-gps-btn" href={href} target="_blank" rel="noopener noreferrer">Ouvrir</a>
+                    )}
+                    <Btn kind="soft" disabled={!!busy} onClick={() => supprimer(r)}>Supprimer</Btn>
+                  </div>
+                )
+              })}
             </div>
-            <div style={{ marginTop: 14, paddingTop: 12, borderTop: '1px solid var(--border)' }}>
-              <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 8 }}>Ajouter un mode d’emploi</div>
-              {dispo.length > 0 && (
-                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 8 }}>
-                  {dispo.map(c => (
-                    <Btn key={c.fichier} kind="soft" disabled={busy} onClick={() => choisirCatalogue(a.id, c.fichier)}>
-                      {c.libelle}
-                    </Btn>
-                  ))}
-                </div>
-              )}
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(220px,1fr))', gap: 10 }}>
-                <F
-                  label="Fichier (/guides/…)"
-                  value={form.fichier}
-                  set={v => setAjout(s => ({ ...s, [a.id]: { ...form, fichier: v } }))}
-                  placeholder="Mode-emploi-….pdf"
-                />
-                <F
-                  label="Libellé (bouton du mail)"
-                  value={form.libelle}
-                  set={v => setAjout(s => ({ ...s, [a.id]: { ...form, libelle: v } }))}
-                  placeholder="Mode d’emploi…"
-                />
-              </div>
-              <div style={{ marginTop: 8 }}>
-                <Btn disabled={busy || !form.fichier} onClick={() => ajouter(a.id)}>Ajouter</Btn>
-              </div>
-            </div>
+            <input
+              ref={el => { inputs.current[a.id] = el }}
+              type="file"
+              accept="application/pdf,.pdf"
+              style={{ display: 'none' }}
+              onChange={e => {
+                const f = e.target.files?.[0]
+                e.target.value = ''
+                televerser(a.id, f)
+              }}
+            />
+            <Btn
+              disabled={!!busy}
+              onClick={() => inputs.current[a.id]?.click()}
+            >
+              {enCours ? 'Téléversement…' : 'Téléverser un PDF'}
+            </Btn>
           </Card>
         )
       })}
     </Page>
   )
-}
-
-function libAudience(id) {
-  return AUDIENCES.find(a => a.id === id)?.titre || id
 }
