@@ -5,7 +5,6 @@ import { useAuth } from '@/hooks/useAuth'
 import { COPYRIGHT } from '@/copyright'
 import { Card, Btn, F, TA, Pill, PillFictif, Empty, Loading, Logo, PhoneF, AddressFields, Flash } from '@/components/ui'
 import { ApercuPartenaire } from '@/modules/souhaits/RapportPartenaire'
-import DossierDar from '@/modules/souhaits/DossierDar'
 import { GenrePicker } from '@/modules/annuaire/genre'
 import BadgeBeta from '@/components/BadgeBeta'
 import { ReglageDeuxFacteurs } from '@/components/DeuxFacteurs'
@@ -67,7 +66,7 @@ export default function PartenairePortail() {
           <NouvelleDemande profile={profile} onDone={() => setView('liste')} />
         )}
         {view === 'detail' && (
-          <DetailDemande id={selId} onBack={() => setView('liste')} />
+          <DetailDemande id={selId} profile={profile} onBack={() => setView('liste')} />
         )}
         <div style={{ fontSize:10.5, color:'var(--text-faint)', marginTop:24, textAlign:'center' }}>{COPYRIGHT}</div>
       </div>
@@ -80,9 +79,14 @@ function ListeDemandes({ profile, onNew, onOpen }) {
   const [items, setItems] = useState([])
   const [loading, setLoading] = useState(true)
   useEffect(() => { (async () => {
-    const { data } = await supabase.from('demandes_souhaits').select('*').order('created_at', { ascending:false })
+    // Filtre institution explicite (défense en profondeur — RLS filtre aussi).
+    if (!profile?.partenaire_id) { setItems([]); setLoading(false); return }
+    const { data } = await supabase.from('demandes_souhaits')
+      .select('id,patient_prenom,patient_nom,souhait_description,souhait_date,souhait_lieu,statut,fictif,created_at,partenaire_id')
+      .eq('partenaire_id', profile.partenaire_id)
+      .order('created_at', { ascending: false })
     setItems(data || []); setLoading(false)
-  })() }, [])
+  })() }, [profile?.partenaire_id])
 
   return (
     <div>
@@ -274,20 +278,36 @@ function NouvelleDemande({ profile, onDone }) {
   )
 }
 
-// ── Détail d'une demande (médicaments + rapport publié) ───────────────────────
-function DetailDemande({ id, onBack }) {
+// ── Détail d'une demande (médicaments de la demande + rapport publié) ─────────
+function DetailDemande({ id, onBack, profile }) {
   const [d, setD] = useState(null)
   const [meds, setMeds] = useState([])
   const [rapport, setRapport] = useState(null)
 
-  useEffect(() => { load() }, [id])
+  useEffect(() => { load() }, [id, profile?.partenaire_id])
   async function load() {
-    const { data: dem } = await supabase.from('demandes_souhaits').select('*').eq('id', id).single()
-    setD(dem)
-    const { data: m } = await supabase.from('souhait_medicaments').select('*').eq('demande_id', id).order('ordre')
+    if (!profile?.partenaire_id) { setD(null); return }
+    // Pas de select('*') ni de DAR interne : uniquement ce qui concerne l’institution.
+    let q = supabase.from('demandes_souhaits')
+      .select('id,patient_prenom,patient_nom,souhait_description,souhait_date,souhait_lieu,statut,fictif,created_at,partenaire_id,souhait_id')
+      .eq('id', id)
+      .eq('partenaire_id', profile.partenaire_id)
+      .maybeSingle()
+    const { data: dem } = await q
+    setD(dem || null)
+    if (!dem) return
+    const { data: m } = await supabase.from('souhait_medicaments')
+      .select('id,medicament,dosage,voie,frequence,horaires,notes,ordre')
+      .eq('demande_id', id)
+      .order('ordre')
     setMeds(m || [])
     if (dem?.souhait_id) {
-      const { data: r } = await supabase.from('souhait_rapports').select('*').eq('souhait_id', dem.souhait_id).eq('publie', true).order('created_at', { ascending:false }).limit(1)
+      const { data: r } = await supabase.from('souhait_rapports')
+        .select('id,horaires,deroulement,etat_patient,observations,publie,created_at')
+        .eq('souhait_id', dem.souhait_id)
+        .eq('publie', true)
+        .order('created_at', { ascending: false })
+        .limit(1)
       setRapport(r?.[0] || null)
     }
   }
@@ -345,19 +365,7 @@ function DetailDemande({ id, onBack }) {
           <div style={{ fontSize:13, color:'var(--text-muted)' }}>Le rapport sera disponible ici une fois le souhait réalisé et publié par l'équipe.</div>
         )}
       </Card>
-      {d.souhait_id && (
-        <DossierDar
-          souhaitId={d.souhait_id}
-          peutEcrire={false}
-          peutNoter
-          peutExporter={false}
-          souhait={{
-            beneficiaire_prenom: d.patient_prenom,
-            beneficiaire_nom: d.patient_nom,
-            description: d.souhait_description,
-          }}
-        />
-      )}
+      {/* Pas de DossierDar / notes internes / équipage : hors périmètre institution. */}
     </div>
   )
 }

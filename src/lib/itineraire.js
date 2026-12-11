@@ -220,9 +220,16 @@ async function mesurerCoteClient(textes) {
 export async function mesurerEtapes(textes) {
   const list = (textes || []).map(t => String(t || '').trim()).filter(Boolean)
   if (list.length < 2) return []
+  // Priorité edge (Nominatim/Photon serveur). Repli client si l’edge échoue.
   try {
     const viaEdge = await mesurerViaEdge(list)
-    if (viaEdge && viaEdge.some(Boolean)) return viaEdge
-  } catch { /* fallback client */ }
-  return mesurerCoteClient(list)
+    if (Array.isArray(viaEdge) && viaEdge.some(l => l && Number.isFinite(l.metres))) {
+      return viaEdge
+    }
+  } catch { /* fallback */ }
+  try {
+    return await mesurerCoteClient(list)
+  } catch {
+    return []
+  }
 }

@@ -153,7 +153,7 @@ export default function FicheVolontaire({ userId, onBack }) {
     const file = e.target.files?.[0]; if (!file) return
     if (file.size > 5 * 1024 * 1024) { setMsg({ t:'Photo trop lourde (max 5 Mo).', ok:false }); return }
     const ext = (file.name.split('.').pop() || 'jpg').toLowerCase()
-    const path = `${uid}.${ext}`
+    const path = `${uid}/photo.${ext}`
     const up = await supabase.storage.from('avatars').upload(path, file, { upsert:true, cacheControl:'3600' })
     if (up.error) { setMsg({ t:'Photo : ' + up.error.message, ok:false }); return }
     const { data } = supabase.storage.from('avatars').getPublicUrl(path)

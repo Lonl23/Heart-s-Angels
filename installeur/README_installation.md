@@ -43,21 +43,8 @@ Adresses officielles (cPanel EX2, dossiers dédiés — **jamais** le `public_ht
 
 Le site public `heartsangels.be` / Yapla, les mails et le DNS apex ne sont pas concernés.
 
-Tant que ces sous-domaines ne sont pas en ligne, le canal Firebase `beta` reste le repli :
-
-```
-npm run deploy:beta
-```
-Canal Firebase Hosting `beta` (la prod `heart-s-angels.web.app` n’est pas touchée). Une pastille **Bêta** s’affiche aussi sur ce canal.
-
-URL Firebase actuelle : https://heart-s-angels--beta-ynfgwaur.web.app (expire au bout de 30 jours ; relancer `deploy:beta` pour renouveler).
-
-Après validation de Laurent seulement :
-
-```
-npm run deploy:prod
-```
-(ne pas lancer tant que la bêta n’est pas validée.)
+Hébergement : **cPanel EX2 uniquement** (`appbetaapp.heartsangels.be` / `app.heartsangels.be`).
+Plus de déploiement Firebase / `.web.app`.
 
 ### cPanel — prudence (compte administrateur)
 Ne pas supprimer de comptes, bases, mails, DNS, SSL, WordPress ou Yapla. Ne pas toucher à `public_html` du site public. Ne pas changer PHP, e-mail, ni lancer d’outils « optimiser » / rechercher-remplacer en masse.
