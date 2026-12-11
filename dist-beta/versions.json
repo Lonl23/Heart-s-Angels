@@ -1,6 +1,6 @@
 {
   "scheme": "appbetaappV1.{minor}.dist.zip",
-  "latest": "1.0",
+  "latest": "1.1",
   "versions": [
     {
       "version": "1.0",
@@ -15,6 +15,16 @@
         "Recherche d’adresse sur tous les champs d’encodage manuel : sélection → remplissage rue / n° / CP / localité / pays"
       ],
       "dateLabel": "11 décembre 2026 à 14:54"
+    },
+    {
+      "version": "1.1",
+      "file": "appbetaappV1.1.dist.zip",
+      "date": "2026-12-11T15:09:12+01:00",
+      "dateLabel": "11 décembre 2026 à 15:09",
+      "branch": "cursor/souhaits-acces-motif-c1aa",
+      "changes": [
+        "Accès dossiers souhaits : libre récolteur / coord. transport (+ adjoints) ; motif obligatoire pour le reste du staff ; formation sans justificatif"
+      ]
     }
   ]
 }

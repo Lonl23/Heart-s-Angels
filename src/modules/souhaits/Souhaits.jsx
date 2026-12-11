@@ -84,13 +84,14 @@ function MotifAccesPreparation({ onOk, onCancel }) {
     onOk?.()
   }
   return (
-    <Page title="Accès préparation">
+    <Page title="Accès au dossier">
       <Card style={{ maxWidth: 560 }}>
         <p style={{ marginTop: 0, color: 'var(--text)', fontSize: 14, lineHeight: 1.45 }}>
-          La préparation des souhaits est réservée aux <strong>récolteurs</strong>, au <strong>coordinateur</strong>, à la <strong>logistique</strong> et au <strong>transport</strong>.
-          Indiquez un motif : la présidence est prévenue immédiatement.
+          L’accès libre aux dossiers est réservé aux <strong>récolteurs</strong> et au <strong>coordinateur transport</strong> (et adjoints).
+          Pour le reste du staff, un motif est obligatoire : la présidence est prévenue immédiatement.
+          Le <strong>souhait de formation</strong> reste accessible sans justificatif.
         </p>
-        <TA label="Motif de votre accès" value={motif} set={setMotif} rows={3} placeholder="Pourquoi devez-vous préparer un souhait ?" />
+        <TA label="Motif de votre accès au dossier" value={motif} set={setMotif} rows={3} placeholder="Pourquoi devez-vous ouvrir ce dossier ?" />
         {err && <Flash kind="err">{err}</Flash>}
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 8 }}>
           <Btn onClick={envoyer} disabled={busy}>{busy ? '…' : 'Continuer et prévenir la présidence'}</Btn>
@@ -116,16 +117,22 @@ export default function Souhaits() {
   const [tab, setTab] = useState('souhaits')
   const [nbDemandes, setNbDemandes] = useState(0)
   const [formationBusy, setFormationBusy] = useState(false)
+  /** Dossier formation = pas de motif ; vérif async avant d’afficher l’écran motif. */
+  const [estFormationDossier, setEstFormationDossier] = useState(false)
+  const [verifFormationFaite, setVerifFormationFaite] = useState(() => !id)
   const nouveau = loc.pathname.endsWith('/nouveau')
   const preparer = loc.pathname.endsWith('/preparer')
-  const demandeAcces = (nouveau || preparer) && !prepOk && !estEquipePreparationSouhait()
+  const horsEquipeSansMotif = !prepOk && !estEquipePreparationSouhait()
+  // Motif pour nouveau dossier OU ouverture d’un dossier (sauf formation).
+  const besoinMotifDossier = horsEquipeSansMotif && (nouveau || !!id)
+  const demandeAcces = besoinMotifDossier && !(id && estFormationDossier)
 
   function ouvrirSouhait(s) {
-    const id = typeof s === 'string' ? s : s?.id
+    const sid = typeof s === 'string' ? s : s?.id
     const statut = typeof s === 'string' ? null : s?.statut
-    if (!id) return
-    if ((statut === 'realise' || statut === 'non_realise' || s?.verrouille) && !estSouhaitDemo(s) && !estSouhaitFormationPrep(s)) nav(`/app/souhaits/${id}`)
-    else nav(`/app/souhaits/${id}/preparer`)
+    if (!sid) return
+    if ((statut === 'realise' || statut === 'non_realise' || s?.verrouille) && !estSouhaitDemo(s) && !estSouhaitFormationPrep(s)) nav(`/app/souhaits/${sid}`)
+    else nav(`/app/souhaits/${sid}/preparer`)
   }
 
   async function ouvrirFormationPrep() {
@@ -141,6 +148,29 @@ export default function Souhaits() {
     supabase.from('demandes_souhaits').select('id', { count:'exact', head:true }).in('statut', ['nouvelle','en_cours'])
       .then(({ count }) => setNbDemandes(count || 0))
   }, [id, nouveau, tab, loc.pathname])
+
+  useEffect(() => {
+    if (!id || !horsEquipeSansMotif) {
+      setEstFormationDossier(false)
+      setVerifFormationFaite(true)
+      return
+    }
+    let annule = false
+    setVerifFormationFaite(false)
+    setEstFormationDossier(false)
+    supabase.from('souhaits').select('fictif, mission').eq('id', id).maybeSingle()
+      .then(({ data }) => {
+        if (annule) return
+        setEstFormationDossier(estSouhaitFormationPrep(data))
+        setVerifFormationFaite(true)
+      })
+      .catch(() => { if (!annule) setVerifFormationFaite(true) })
+    return () => { annule = true }
+  }, [id, horsEquipeSansMotif])
+
+  if (besoinMotifDossier && id && !verifFormationFaite) {
+    return <Page title="Souhaits"><Loading /></Page>
+  }
 
   if (demandeAcces) {
     return (
@@ -172,7 +202,7 @@ export default function Souhaits() {
     <Page fill title="Préparation souhait"
       action={tab==='souhaits' ? (
         <div style={{ display:'flex', gap:8, flexWrap:'wrap' }}>
-          {prepOk && (
+          {gerer && (
             <Btn kind="soft" onClick={ouvrirFormationPrep} disabled={formationBusy}>
               {formationBusy ? '…' : 'Mon souhait de formation'}
             </Btn>
@@ -182,7 +212,8 @@ export default function Souhaits() {
       ) : null}>
       {!estEquipePreparationSouhait() && !prepOk && gerer && (
         <Flash kind="warn">
-          Consultation seule. Pour préparer un dossier, un motif sera demandé et la présidence prévenue (réservé aux récolteurs, coordinateur, logistique et transport).
+          Consultation de la liste seule. Pour ouvrir un dossier, un motif est demandé et la présidence prévenue
+          (accès libre : récolteurs et coordinateur transport / adjoints). Le souhait de formation ne demande pas de justificatif.
         </Flash>
       )}
       <Tabs value={tab} onChange={setTab} items={[
