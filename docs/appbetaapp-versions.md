@@ -21,9 +21,10 @@ Construction : `npm run pack:beta -- --change "…"`
 
 | Version | Date (Europe/Brussels) | Fichier | Résumé |
 |---------|------------------------|---------|--------|
+| **1.7** | 2026-12-11 16:06 | `appbetaappV1.7.dist.zip` | Trésorerie : tuiles Demandées/Vérifiées/Validées totales + en attente + Payées |
 | **1.6** | 2026-12-11 16:01 | `appbetaappV1.6.dist.zip` | Retour livraison zip (compressé) pour upload cPanel appbetaapp |
-| **1.5** | 2026-12-11 16:00 | — | Publication directe cPanel appbetaapp (script prêt) — zip abandonné |
-| **1.4** | 2026-12-11 15:55 | — | Livraison bêta via URL Firebase uniquement — plus de zip à télécharger (anti Defender) |
+| **1.5** | 2026-12-11 16:00 | `undefined` | Publication directe cPanel appbetaapp (script prêt) — zip abandonné |
+| **1.4** | 2026-12-11 15:55 | `undefined` | Livraison bêta via URL Firebase uniquement — plus de zip à télécharger (anti Defender) |
 | **1.3** | 2026-12-11 15:51 | `appbetaappV1.3.dist.zip` | Repack zip (compression) pour limiter faux positif Windows Defender Ulthar |
 | **1.2** | 2026-12-11 15:50 | `appbetaappV1.2.dist.zip` | Lecteur biométrique PC (Windows Hello / empreinte) pour ouvrir sans QR téléphone |
 | **1.1** | 2026-12-11 15:09 | `appbetaappV1.1.dist.zip` | Accès dossiers souhaits : libre récolteur / coord. transport (+ adjoints) ; motif obligatoire pour le reste du staff ; formation sans justificatif |
@@ -32,6 +33,13 @@ Construction : `npm run pack:beta -- --change "…"`
 ---
 
 ## Détail
+
+### V1.7 — 11 décembre 2026 à 16:06
+
+Fichier : `appbetaappV1.7.dist.zip`  
+Branche de build : `cursor/tresorerie-tuiles-detail-c1aa`
+
+- Trésorerie : tuiles Demandées/Vérifiées/Validées totales + en attente + Payées
 
 ### V1.6 — 11 décembre 2026 à 16:01
 
