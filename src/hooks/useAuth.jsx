@@ -14,15 +14,12 @@ const STAFF = ['admin','president','coordinateur','tresorier','secretaire',
                'volontaire_medical','volontaire_non_medical']
 const ADMINS  = ['admin','president']
 
-/** Équipe autorisée directement à la préparation (sans motif). */
+/** Accès libre aux dossiers (sans motif) : récolteur + coord. transport (+ adjoints). */
 const ROLES_EQUIPE_PREPARATION = [
   'recolteur_souhait',
   'coord_transport', 'coord_transport_adjoint',
-  'resp_logistique', 'resp_logistique_adjoint',
-  // Informatique : souhait de formation (et tests) toujours accessible.
-  'resp_informatique', 'resp_informatique_adjoint',
 ]
-/** Anciens rôles élargis : voient encore le module, mais motif si hors équipe. */
+/** Staff élargi : voient le module ; motif obligatoire pour ouvrir un dossier (sauf formation). */
 const ROLES_VOIR_SOUHAITS = [
   'president', 'vice_president',
   'resp_informatique', 'resp_informatique_adjoint',
@@ -237,20 +234,18 @@ export function AuthProvider({ children }) {
   }
   function estEquipePreparationSouhait() {
     if (!role || role === 'partenaire') return false
-    if (role === 'coordinateur') return true
+    // Pas le rôle compte « coordinateur » générique : uniquement coord. transport ASBL (+ adjoint).
     return rolesAsbl().some(r => ROLES_EQUIPE_PREPARATION.includes(r))
   }
-  /** Préparer / encoder : équipe récolte·coord·log·transport, ou motif de session. */
+  /** Ouvrir / préparer un dossier : équipe libre, ou motif de session (hors formation). */
   function peutPreparerSouhait() {
     return estEquipePreparationSouhait() || aMotifPreparationSession()
   }
   function peutProgrammerSouhait() {
     if (!peutPreparerSouhait()) return false
-    if (role === 'coordinateur' || aMotifPreparationSession()) return true
+    if (aMotifPreparationSession()) return true
     return rolesAsbl().some(r => [
       'coord_transport', 'coord_transport_adjoint',
-      'resp_logistique', 'resp_logistique_adjoint',
-      'resp_informatique', 'resp_informatique_adjoint',
     ].includes(r))
   }
   function peutEncoderPatientSouhait() {
@@ -258,10 +253,11 @@ export function AuthProvider({ children }) {
     if (peutProgrammerSouhait()) return true
     return rolesAsbl().includes('recolteur_souhait') || aMotifPreparationSession()
   }
-  /** Voir le module (liste) : équipe + rôles élargis / admin. */
+  /** Voir le module (liste) : équipe + staff élargi / admin (dossier = motif si hors équipe). */
   function peutGererSouhaits() {
     if (!role || role === 'partenaire') return false
-    if (accesTotal() || role === 'coordinateur' || estEquipePreparationSouhait()) return true
+    if (accesTotal() || estEquipePreparationSouhait()) return true
+    if (role === 'coordinateur') return true
     return rolesAsbl().some(r => ROLES_VOIR_SOUHAITS.includes(r))
   }
   function peutGererFiches() {

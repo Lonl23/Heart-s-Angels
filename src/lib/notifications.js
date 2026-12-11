@@ -20,7 +20,7 @@ export const TYPES_NOTIF = [
   { v: 'helpdesk_nouveau', l: 'Nouveau bug ou suggestion', icon: '🛠️' },
   { v: 'dispo_retiree', l: 'Disponibilité retirée', icon: '📆' },
   { v: 'echeance_staff', l: 'Documents d’un volontaire à échéance', icon: '📋' },
-  { v: 'acces_preparation_souhait', l: 'Accès préparation souhait (hors équipe)', icon: '🛂' },
+  { v: 'acces_preparation_souhait', l: 'Accès dossier souhait (hors récolte / transport)', icon: '🛂' },
   { v: 'souhait_pret_photographe', l: 'Souhait prêt (photographes)', icon: '📷' },
   { v: 'souhait_pret_staff', l: 'Souhait prêt à réaliser', icon: '✅' },
   { v: 'mission_demarree', l: 'Mission démarrée', icon: '🚐' },
