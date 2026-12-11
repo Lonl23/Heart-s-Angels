@@ -75,11 +75,62 @@ function estMedical(typeBenevole: string | null, role: string) {
   return t === 'medical' || t === 'volontaire_medical' || role === 'volontaire_medical'
 }
 
-function urlModeEmploi(pub: string, typeBenevole: string | null, role: string) {
-  const nom = estMedical(typeBenevole, role)
-    ? 'Mode-emploi-volontaire-medical.pdf'
-    : 'Mode-emploi-volontaire-non-medical.pdf'
-  return `${pub}/guides/${nom}`
+function audienceModeEmploi(partenaire: boolean, typeBenevole: string | null, role: string) {
+  if (partenaire) return 'partenaire'
+  return estMedical(typeBenevole, role) ? 'volontaire_medical' : 'volontaire_non_medical'
+}
+
+function urlGuideLegacy(pub: string, fichier: string) {
+  return `${pub}/guides/${encodeURIComponent(fichier)}`
+}
+
+function urlGuideStorage(supabaseUrl: string, storagePath: string) {
+  const base = String(supabaseUrl || '').replace(/\/$/, '')
+  const path = String(storagePath || '').split('/').map(encodeURIComponent).join('/')
+  return `${base}/storage/v1/object/public/modes-emploi/${path}`
+}
+
+/** Repli si aucun upload IT : anciens PDF sous /guides/. */
+function guidesDefaut(audience: string, pub: string): GuideInvitation[] {
+  if (audience === 'volontaire_medical') {
+    return [{ url: urlGuideLegacy(pub, 'Mode-emploi-volontaire-medical.pdf'), libelle: 'Télécharger le mode d’emploi' }]
+  }
+  if (audience === 'volontaire_non_medical') {
+    return [{ url: urlGuideLegacy(pub, 'Mode-emploi-volontaire-non-medical.pdf'), libelle: 'Télécharger le mode d’emploi' }]
+  }
+  return []
+}
+
+type GuideInvitation = { url: string; libelle: string }
+
+async function chargerGuidesInvitation(
+  admin: ReturnType<typeof createClient>,
+  audience: string,
+  pub: string,
+  supabaseUrl: string,
+): Promise<GuideInvitation[]> {
+  const { data, error } = await admin
+    .from('app_modes_emploi')
+    .select('fichier,libelle,storage_path,actif,ordre')
+    .eq('audience', audience)
+    .eq('actif', true)
+    .order('ordre')
+  if (error || !Array.isArray(data)) return guidesDefaut(audience, pub)
+  const rows = data
+    .map((r) => {
+      const libelle = String(r.libelle || '').trim() || 'Télécharger le mode d’emploi'
+      const storagePath = r.storage_path ? String(r.storage_path) : ''
+      if (storagePath) return { url: urlGuideStorage(supabaseUrl, storagePath), libelle }
+      const fichier = r.fichier ? String(r.fichier) : ''
+      if (fichier.toLowerCase().endsWith('.pdf')) return { url: urlGuideLegacy(pub, fichier), libelle }
+      return null
+    })
+    .filter(Boolean) as GuideInvitation[]
+  // Si IT a déjà uploadé au moins un doc pour cette audience, ne pas mélanger avec le repli /guides/.
+  const aUploads = data.some((r) => r?.storage_path)
+  if (rows.length) return rows
+  if (aUploads) return []
+  return guidesDefaut(audience, pub)
 }
 
 function boutonHtml(href: string, label: string) {
@@ -144,6 +195,20 @@ function statutAppartenance(fiche: unknown): string {
   return String(ap?.statut || '').trim()
 }
 
+function blocGuidesTexte(guides: GuideInvitation[]) {
+  if (!guides.length) return ''
+  const lignes = guides.map((g) => `- ${g.libelle} : ${g.url}`).join('\n')
+  return `\n\nModes d’emploi :\n${lignes}`
+}
+
+function blocGuidesHtml(guides: GuideInvitation[]) {
+  if (!guides.length) return ''
+  const boutons = guides
+    .map((g) => boutonHtml(g.url, g.libelle.startsWith('Télécharger') ? g.libelle : `Télécharger — ${g.libelle}`))
+    .join('')
+  return `<p style="margin:20px 0 0">Mode${guides.length > 1 ? 's' : ''} d’emploi :</p>${boutons}`
+}
+
 function mailInvitation(opts: {
   prenom: string | null
   lien: string
@@ -152,7 +217,9 @@ function mailInvitation(opts: {
   typeBenevole: string | null
   role: string
   pub: string
+  guides: GuideInvitation[]
 }) {
+  const guides = Array.isArray(opts.guides) ? opts.guides : []
   if (opts.partenaire) {
     const inst = opts.nomInstitution ? ` « ${opts.nomInstitution} »` : ''
     const prenom = opts.prenom ? ` ${opts.prenom}` : ''
@@ -162,7 +229,7 @@ Votre institution${inst} est reconnue comme partenaire de Heart's Angels.
 
 Cliquez sur « Activer l’accès » (valable 7 jours) pour choisir un mot de passe.
 
-Ensuite, connectez-vous avec le nom exact de l’institution, votre e-mail professionnel et ce mot de passe.
+Ensuite, connectez-vous avec le nom exact de l’institution, votre e-mail professionnel et ce mot de passe.${blocGuidesTexte(guides)}
 
 Heart's Angels ASBL`
     const html = cadreHtml(`
@@ -171,24 +238,21 @@ Heart's Angels ASBL`
       <p style="margin:0">Cliquez ci-dessous (valable 7 jours) pour choisir un mot de passe.</p>
       ${boutonHtml(opts.lien, 'Activer l’accès')}
       <p style="margin:16px 0 0;font-size:14px;color:#5A6F74">Ensuite, connectez-vous avec le nom exact de l’institution, votre e-mail professionnel et ce mot de passe.</p>
+      ${blocGuidesHtml(guides)}
     `)
     return { texte, html, sujet: `Heart’s Angels — activez l’accès${opts.nomInstitution ? ` ${opts.nomInstitution}` : ''}` }
   }
   const salut = opts.prenom ? `Bonjour ${opts.prenom}` : 'Bonjour'
-  const lienPdf = urlModeEmploi(opts.pub, opts.typeBenevole, opts.role)
   const texte = `${salut},
 
-Pour créer ton compte Heart's Angels, clique sur « Crée ton compte » (valable 7 jours). Il te suffit ensuite de choisir un mot de passe.
-
-Télécharge ensuite le mode d’emploi : ${lienPdf}
+Pour créer ton compte Heart's Angels, clique sur « Crée ton compte » (valable 7 jours). Il te suffit ensuite de choisir un mot de passe.${blocGuidesTexte(guides)}
 
 Heart's Angels ASBL`
   const html = cadreHtml(`
     <p style="margin:0 0 12px">${esc(salut)},</p>
     <p style="margin:0">Pour créer ton compte Heart's Angels, clique ci-dessous (valable 7 jours). Il te suffit ensuite de choisir un mot de passe.</p>
     ${boutonHtml(opts.lien, 'Crée ton compte')}
-    <p style="margin:20px 0 0">Le mode d’emploi se télécharge ici :</p>
-    ${boutonHtml(lienPdf, 'Télécharger le mode d’emploi')}
+    ${blocGuidesHtml(guides)}
   `)
   return { texte, html, sujet: 'Heart’s Angels — crée ton compte' }
 }
@@ -1096,6 +1160,8 @@ Deno.serve(async (req) => {
     }
 
     const lien = urlInvitation(pub, inv.code, inv.email, partenaire)
+    const audience = audienceModeEmploi(partenaire, inv.type_benevole, inv.role)
+    const guides = await chargerGuidesInvitation(admin, audience, pub, url)
     const mail = mailInvitation({
       prenom: inv.prenom,
       lien,
@@ -1104,6 +1170,7 @@ Deno.serve(async (req) => {
       typeBenevole: inv.type_benevole,
       role: inv.role,
       pub,
+      guides,
     })
 
     await envoyer({ smtp, to: inv.email, sujet: mail.sujet, texte: mail.texte, html: mail.html })

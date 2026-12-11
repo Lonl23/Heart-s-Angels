@@ -56,6 +56,7 @@ export const DEPARTEMENTS = [
       { key: 'helpdesk', to: '/app/it/helpdesk', label: 'Helpdesk', icon: '🛠️', desc: 'Signaler un bug ou une suggestion' },
       { key: 'personnalisation', to: '/app/it/personnalisation', label: 'Personnalisation', icon: '🖼️', desc: 'Photos de fond de chaque page et de chaque module' },
       { key: 'admin', to: '/app/admin', label: 'Administration', icon: '🔐', desc: 'Partenaires et accès' },
+      { key: 'modes_emploi', to: '/app/it/modes-emploi', label: 'Modes d’emploi', icon: '📘', desc: 'Téléverser les PDF joints aux invitations volontaires et partenaires' },
       { key: 'acces_blocages', to: '/app/acces-blocages', label: 'Blocages d’accès', icon: '🚫', desc: 'Bloquer un compte ou un appareil' },
       { key: 'organigramme_edition', to: '/app/it/organigramme', label: 'Organigramme', icon: '🌳', desc: 'Choisir les personnes et leur N+1' },
       { key: 'config_souhaits', to: '/app/it/configuration', label: 'Configuration souhaits', icon: '⚙️', desc: 'Bases, institutions, matériel, plaques, destinations, allergies, pathologies, antécédents, interfaces O₂' },
@@ -96,7 +97,7 @@ export function moduleAutorise(key, auth) {
   }
   if (key === 'ma_fiche') return auth.can('staff') && !auth.peutGererFiches()
   if (key === 'fiches' || key === 'candidatures_volontariat' || key === 'config_competences') return auth.peutGererFiches()
-  if (key === 'admin' || key === 'organigramme_edition' || key === 'config_souhaits' || key === 'statistiques') return auth.peutGererApp()
+  if (key === 'admin' || key === 'modes_emploi' || key === 'organigramme_edition' || key === 'config_souhaits' || key === 'statistiques') return auth.peutGererApp()
   if (key === 'acces_blocages') return auth.peutBloquerAcces?.()
   if (key === 'modules_menu' || key === 'connectes') return auth.peutGererHelpdesk?.()
   if (key === 'personnalisation') return auth.peutPersonnaliser()
