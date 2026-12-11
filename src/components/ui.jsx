@@ -406,12 +406,18 @@ export function AddressFields({ value, set, wazeMode = 'naviguer' }) {
 
   useEffect(() => {
     if (!suggestions.length || cp.length !== 4) return
-    if (suggestions.length === 1 && localiteVide) {
-      const p = suggestions[0]
-      set({ ...a, cp: p.cp, localite: p.localite, pays: a.pays || p.pays || 'Belgique' })
-    } else if (!a.pays && suggestions.length) {
-      set({ ...a, pays: 'Belgique' })
+    if (!localiteVide) {
+      if (!a.pays) set({ ...a, pays: 'Belgique' })
+      return
     }
+    import('@/lib/codesPostauxBe').then(({ localiteParDefaut }) => {
+      const p = localiteParDefaut(suggestions) || (suggestions.length === 1 ? suggestions[0] : null)
+      if (!p) {
+        if (!a.pays) set({ ...a, pays: 'Belgique' })
+        return
+      }
+      set({ ...a, cp: p.cp, localite: p.localite, pays: a.pays || p.pays || 'Belgique' })
+    }).catch(() => {})
     // eslint-disable-next-line react-hooks/exhaustive-deps -- fill once when CP resolves
   }, [suggestions, cp, localiteVide])
 
