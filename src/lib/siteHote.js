@@ -6,17 +6,14 @@ export function estSiteOfficielProd(hostname = typeof location !== 'undefined' ?
   return (
     h === 'app.heartsangels.be'
     || h === 'www.app.heartsangels.be'
-    || h === 'heart-s-angels.web.app'
-    || h === 'heart-s-angels.firebaseapp.com'
   )
 }
 
-/** Bêta cPanel / canal Firebase beta (hors localhost). */
+/** Bêta cPanel (hors localhost). */
 export function estSiteBeta(hostname = typeof location !== 'undefined' ? location.hostname : '') {
   const h = String(hostname || '').toLowerCase().trim()
   if (!h) return false
   if (h.includes('appbetaapp')) return true
-  if (h.includes('heart-s-angels--beta')) return true
   if (/(^|\.)beta[.-]/.test(h) && h.includes('heartsangels')) return true
   return false
 }

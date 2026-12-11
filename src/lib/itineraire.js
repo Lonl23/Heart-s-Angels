@@ -220,9 +220,11 @@ async function mesurerCoteClient(textes) {
 export async function mesurerEtapes(textes) {
   const list = (textes || []).map(t => String(t || '').trim()).filter(Boolean)
   if (list.length < 2) return []
+  // Adresses patient = données de santé : uniquement via edge (Nominatim serveur),
+  // pas Photon/OSRM publics depuis le navigateur (audit Claude / RGPD).
   try {
     const viaEdge = await mesurerViaEdge(list)
-    if (viaEdge && viaEdge.some(Boolean)) return viaEdge
-  } catch { /* fallback client */ }
-  return mesurerCoteClient(list)
+    if (viaEdge) return viaEdge
+  } catch { /* pas de fallback tiers public */ }
+  return []
 }

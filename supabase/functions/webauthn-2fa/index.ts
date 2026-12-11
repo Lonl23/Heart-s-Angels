@@ -42,9 +42,6 @@ function originsOk(origin: string): boolean {
     return (
       h === 'app.heartsangels.be'
       || h === 'appbetaapp.heartsangels.be'
-      || h === 'heart-s-angels.web.app'
-      || h === 'heart-s-angels.firebaseapp.com'
-      || (h.includes('heart-s-angels--beta') && h.endsWith('.web.app'))
     )
   } catch {
     return false
