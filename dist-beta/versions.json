@@ -1,0 +1,20 @@
+{
+  "scheme": "appbetaappV1.{minor}.dist.zip",
+  "latest": "1.0",
+  "versions": [
+    {
+      "version": "1.0",
+      "file": "appbetaappV1.0.dist.zip",
+      "date": "2026-12-11T14:54:12+01:00",
+      "branch": "cursor/recherche-adresse-champs-c1aa",
+      "changes": [
+        "Prise en charge : adresse domicile synchronisée avec la fiche bénéficiaire (légale / résidence)",
+        "Prise en charge institution : adresse resynchronisée depuis l’annuaire lié",
+        "IT → Modes d’emploi : téléversement PDF ; joints automatiquement aux invitations volontaires / partenaires",
+        "Auto-complétion code postal → localité rétablie (CSP api.zippopotam.us) + choix auto commune si sous-localités",
+        "Recherche d’adresse sur tous les champs d’encodage manuel : sélection → remplissage rue / n° / CP / localité / pays"
+      ],
+      "dateLabel": "11 décembre 2026 à 14:54"
+    }
+  ]
+}
