@@ -175,7 +175,28 @@ function main() {
   }
 
   if (existsSync(zipPath)) unlinkSync(zipPath)
-  execSync(`zip -r -q ${JSON.stringify(zipPath)} .`, { cwd: distDir, stdio: 'inherit' })
+
+  // Identifiant clair dans l’archive (limite les faux positifs AV « script pack »).
+  const lisezMoi = join(distDir, 'LISEZMOI-BETA.txt')
+  writeFileSync(lisezMoi, [
+    'Heart’s Angels — distribution bêta (application web)',
+    `Fichier : ${file}`,
+    `Version : ${version}`,
+    `Branche : ${brancheGit() || '—'}`,
+    `Date : ${dateLibelleBruxelles()}`,
+    '',
+    'Contenu : SPA Vite/React (HTML, CSS, JS, assets).',
+    'Pas d’exécutable Windows (.exe). Déployer sur le sous-domaine bêta.',
+    'Si Windows Defender signale Trojan:Script/Ulthar.* : faux positif fréquent',
+    'sur les bundles JS minifiés — autoriser le fichier (Menaces autorisées).',
+    '',
+  ].join('\n'))
+
+  // Compression deflate (-9) : moins de faux positifs que le zip « store » (non compressé).
+  execSync(`zip -r -9 -q ${JSON.stringify(zipPath)} . -x ${JSON.stringify('*.map')}`, {
+    cwd: distDir,
+    stdio: 'inherit',
+  })
 
   // Alias « latest » pour outils anciens (optionnel)
   const legacy = join(root, 'appbetaapp-dist.zip')

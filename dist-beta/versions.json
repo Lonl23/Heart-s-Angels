@@ -1,6 +1,6 @@
 {
   "scheme": "appbetaappV1.{minor}.dist.zip",
-  "latest": "1.2",
+  "latest": "1.3",
   "versions": [
     {
       "version": "1.0",
@@ -35,6 +35,17 @@
       "changes": [
         "Lecteur biométrique PC (Windows Hello / empreinte) pour ouvrir sans QR téléphone",
         "Config 2FA : e-mail + bio suffisent ; app authenticator facultative"
+      ]
+    },
+    {
+      "version": "1.3",
+      "file": "appbetaappV1.3.dist.zip",
+      "date": "2026-12-11T15:51:21+01:00",
+      "dateLabel": "11 décembre 2026 à 15:51",
+      "branch": "cursor/biometrie-pc-lecteur-c1aa",
+      "changes": [
+        "Repack zip (compression) pour limiter faux positif Windows Defender Ulthar",
+        "LISEZMOI-BETA.txt dans l’archive + consigne autorisation"
       ]
     }
   ]

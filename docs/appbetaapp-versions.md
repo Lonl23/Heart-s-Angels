@@ -18,6 +18,7 @@ Construction : `npm run pack:beta -- --change "…"`
 
 | Version | Date (Europe/Brussels) | Fichier | Résumé |
 |---------|------------------------|---------|--------|
+| **1.3** | 2026-12-11 15:51 | `appbetaappV1.3.dist.zip` | Repack zip (compression) pour limiter faux positif Windows Defender Ulthar |
 | **1.2** | 2026-12-11 15:50 | `appbetaappV1.2.dist.zip` | Lecteur biométrique PC (Windows Hello / empreinte) pour ouvrir sans QR téléphone |
 | **1.1** | 2026-12-11 15:09 | `appbetaappV1.1.dist.zip` | Accès dossiers souhaits : libre récolteur / coord. transport (+ adjoints) ; motif obligatoire pour le reste du staff ; formation sans justificatif |
 | **1.0** | 2026-12-11 14:54 | `appbetaappV1.0.dist.zip` | Prise en charge : adresse domicile synchronisée avec la fiche bénéficiaire (légale / résidence) |
@@ -25,6 +26,14 @@ Construction : `npm run pack:beta -- --change "…"`
 ---
 
 ## Détail
+
+### V1.3 — 11 décembre 2026 à 15:51
+
+Fichier : `appbetaappV1.3.dist.zip`  
+Branche de build : `cursor/biometrie-pc-lecteur-c1aa`
+
+- Repack zip (compression) pour limiter faux positif Windows Defender Ulthar
+- LISEZMOI-BETA.txt dans l’archive + consigne autorisation
 
 ### V1.2 — 11 décembre 2026 à 15:50
 
