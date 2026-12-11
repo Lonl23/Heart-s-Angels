@@ -1,13 +1,13 @@
 # Registre des livraisons bêta
 
-**Livraison normale : URL Firebase (pas de téléchargement).**
+**Livraison normale : publication directe cPanel** (pas de téléchargement zip).
 
-- Site cible : [https://appbetaapp.heartsangels.be](https://appbetaapp.heartsangels.be)
+- Site : [https://appbetaapp.heartsangels.be](https://appbetaapp.heartsangels.be)
 - Commande : `npm run ship:beta -- --change "…"`
-- Canal Firebase : `beta` (projet `heart-s-angels`)
+- Secrets : `CPANEL_HOST`, `CPANEL_USER`, `CPANEL_API_TOKEN` (ou `CPANEL_PASSWORD`)
 
-Les zip `appbetaappV1.x.dist.zip` sont **optionnels** (`--zip`) réservés au secours cPanel.
-Ne plus télécharger depuis `raw.githubusercontent.com` : Windows Defender signale souvent un faux positif (`Trojan:Script/Ulthar`).
+Zip local optionnel uniquement avec `--zip` (secours manuel).
+Ne plus télécharger depuis `raw.githubusercontent.com` (faux positifs Windows Defender Ulthar).
 
 Machine-readable : [`dist-beta/versions.json`](../dist-beta/versions.json)
 
@@ -17,6 +17,7 @@ Machine-readable : [`dist-beta/versions.json`](../dist-beta/versions.json)
 
 | Version | Date (Europe/Brussels) | Livraison | Résumé |
 |---------|------------------------|-----------|--------|
+| **1.5** | 2026-12-11 16:00 | https://appbetaapp.heartsangels.be | Publication directe cPanel appbetaapp (script prêt) — zip abandonné |
 | **1.4** | 2026-12-11 15:55 | https://appbetaapp.heartsangels.be | Livraison bêta via URL Firebase uniquement — plus de zip à télécharger (anti Defender) |
 | **1.3** | 2026-12-11 15:51 | `appbetaappV1.3.dist.zip` | Repack zip (compression) pour limiter faux positif Windows Defender Ulthar |
 | **1.2** | 2026-12-11 15:50 | `appbetaappV1.2.dist.zip` | Lecteur biométrique PC (Windows Hello / empreinte) pour ouvrir sans QR téléphone |
@@ -26,6 +27,15 @@ Machine-readable : [`dist-beta/versions.json`](../dist-beta/versions.json)
 ---
 
 ## Détail
+
+### V1.5 — 11 décembre 2026 à 16:00
+
+URL : https://appbetaapp.heartsangels.be  
+Branche de build : `cursor/biometrie-pc-lecteur-c1aa`
+
+- Publication directe cPanel appbetaapp (script prêt) — zip abandonné
+- Secrets CPANEL_* à rafraîchir si login invalide
+- Registre sans déploiement cPanel (--no-deploy)
 
 ### V1.4 — 11 décembre 2026 à 15:55
 
@@ -70,4 +80,4 @@ Branche de build : `cursor/recherche-adresse-champs-c1aa`
 - Auto-complétion code postal → localité rétablie (CSP api.zippopotam.us) + choix auto commune si sous-localités
 - Recherche d’adresse sur tous les champs d’encodage manuel : sélection → remplissage rue / n° / CP / localité / pays
 
-> Anciens zip raw GitHub : à éviter. Préférer l’URL Firebase / appbetaapp.
+> Préférer la publication cPanel directe. Zip raw GitHub = à éviter.

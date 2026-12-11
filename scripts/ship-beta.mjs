@@ -1,18 +1,18 @@
 #!/usr/bin/env node
 /**
- * Livraison bêta sans téléchargement zip (évite Windows Defender / Ulthar).
+ * Livraison bêta → https://appbetaapp.heartsangels.be (cPanel EX2).
  *
  * Par défaut :
  *   1. vite build
- *   2. firebase hosting:channel:deploy beta (URL live)
- *   3. met à jour dist-beta/versions.json + docs/appbetaapp-versions.md
+ *   2. upload cPanel (CPANEL_* secrets) — pas de zip à télécharger
+ *   3. registre dist-beta/versions.json + docs/appbetaapp-versions.md
  *
  * Usage :
  *   npm run ship:beta -- --change "…"
  *   npm run ship:beta -- --change "…" --no-deploy   # build + registre seulement
- *   npm run ship:beta -- --change "…" --zip         # ajoute aussi un zip (cPanel / secours)
+ *   npm run ship:beta -- --change "…" --zip         # ajoute un zip local (secours manuel)
  *
- * Ne plus utiliser raw.githubusercontent.com pour les zips : faux positifs AV.
+ * Ne plus télécharger depuis raw.githubusercontent.com (faux positifs Defender).
  */
 import { execSync } from 'node:child_process'
 import {
@@ -26,8 +26,6 @@ const root = resolve(__dirname, '..')
 const versionsPath = join(root, 'dist-beta', 'versions.json')
 const registrePath = join(root, 'docs', 'appbetaapp-versions.md')
 const BETA_SITE = 'https://appbetaapp.heartsangels.be'
-const PROJECT = 'heart-s-angels'
-const CHANNEL = 'beta'
 
 function parseArgs(argv) {
   const changes = []
@@ -53,7 +51,7 @@ function parseArgs(argv) {
 
 function lireVersions() {
   if (!existsSync(versionsPath)) {
-    return { scheme: 'firebase-channel+optionnel-zip', latest: '0.0', versions: [] }
+    return { scheme: 'cpanel-direct+optionnel-zip', latest: '0.0', versions: [] }
   }
   return JSON.parse(readFileSync(versionsPath, 'utf8'))
 }
@@ -105,14 +103,14 @@ function ecrireRegistreMd(data) {
   const lignes = [
     '# Registre des livraisons bêta',
     '',
-    '**Livraison normale : URL Firebase (pas de téléchargement).**',
+    '**Livraison normale : publication directe cPanel** (pas de téléchargement zip).',
     '',
-    `- Site cible : [${BETA_SITE}](${BETA_SITE})`,
+    `- Site : [${BETA_SITE}](${BETA_SITE})`,
     '- Commande : `npm run ship:beta -- --change "…"`',
-    '- Canal Firebase : `beta` (projet `heart-s-angels`)',
+    '- Secrets : `CPANEL_HOST`, `CPANEL_USER`, `CPANEL_API_TOKEN` (ou `CPANEL_PASSWORD`)',
     '',
-    'Les zip `appbetaappV1.x.dist.zip` sont **optionnels** (`--zip`) réservés au secours cPanel.',
-    'Ne plus télécharger depuis `raw.githubusercontent.com` : Windows Defender signale souvent un faux positif (`Trojan:Script/Ulthar`).',
+    'Zip local optionnel uniquement avec `--zip` (secours manuel).',
+    'Ne plus télécharger depuis `raw.githubusercontent.com` (faux positifs Windows Defender Ulthar).',
     '',
     'Machine-readable : [`dist-beta/versions.json`](../dist-beta/versions.json)',
     '',
@@ -143,32 +141,9 @@ function ecrireRegistreMd(data) {
     for (const c of v.changes || []) lignes.push(`- ${c}`)
     lignes.push('')
   }
-  lignes.push(
-    '> Anciens zip raw GitHub : à éviter. Préférer l’URL Firebase / appbetaapp.',
-    '',
-  )
+  lignes.push('> Préférer la publication cPanel directe. Zip raw GitHub = à éviter.', '')
   mkdirSync(dirname(registrePath), { recursive: true })
   writeFileSync(registrePath, lignes.join('\n'))
-}
-
-function deployFirebaseChannel() {
-  const out = execSync(
-    `npx -y firebase-tools@latest hosting:channel:deploy ${CHANNEL} --expires 30d --project ${PROJECT} --json`,
-    { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 20 * 1024 * 1024 },
-  )
-  try {
-    const parsed = JSON.parse(out)
-    const url = parsed?.result?.url
-      || parsed?.result?.[CHANNEL]?.url
-      || parsed?.url
-      || ''
-    return { ok: true, url: String(url || ''), raw: parsed }
-  } catch {
-    // Sortie non JSON : tenter d’extraire une URL
-    const m = String(out).match(/https:\/\/[^\s"]+web\.app[^\s"]*/i)
-      || String(out).match(/https:\/\/[^\s"]+firebaseapp\.com[^\s"]*/i)
-    return { ok: true, url: m ? m[0] : '', raw: out }
-  }
 }
 
 function packZipOptionnel(version, file) {
@@ -181,8 +156,7 @@ function packZipOptionnel(version, file) {
     `Version : ${version}`,
     `Fichier : ${file}`,
     '',
-    'Préférer https://appbetaapp.heartsangels.be (déploiement Firebase).',
-    'Ce zip n’est fourni que pour un upload manuel cPanel.',
+    `Préférer la publication auto vers ${BETA_SITE}.`,
     '',
   ].join('\n'))
   execSync(`zip -r -9 -q ${JSON.stringify(zipPath)} . -x ${JSON.stringify('*.map')}`, {
@@ -215,7 +189,7 @@ function main() {
   const file = `appbetaappV${nextMajor}.${nextMinor}.dist.zip`
 
   console.log(`Prochaine version : ${version}`)
-  console.log(`Livraison : Firebase channel « ${CHANNEL} »${withZip ? ' + zip optionnel' : ' (sans zip)'}`)
+  console.log(`Livraison : cPanel ${BETA_SITE}${withZip ? ' + zip local' : ''}`)
   if (dryRun) return
 
   if (!noBuild) {
@@ -228,20 +202,16 @@ function main() {
     process.exit(1)
   }
 
-  let url = BETA_SITE
   let deployOk = false
   if (!noDeploy) {
-    console.log(`firebase hosting:channel:deploy ${CHANNEL}…`)
+    console.log('Publication cPanel…')
     try {
-      const res = deployFirebaseChannel()
+      execSync('node scripts/deploy-cpanel-beta.mjs', { cwd: root, stdio: 'inherit' })
       deployOk = true
-      if (res.url) url = res.url
-      console.log(res.url ? `Canal publié : ${res.url}` : 'Canal publié (URL non parsée — voir sortie Firebase).')
-    } catch (e) {
-      const msg = String(e?.stderr || e?.message || e)
-      console.error('Déploiement Firebase impossible :', msg.slice(0, 800))
-      console.error('Connecte Firebase (`firebase login`) ou fournis FIREBASE_TOKEN, puis relance.')
-      console.error('Astuce : `npm run ship:beta -- --change "…" --no-deploy` pour enregistrer sans déployer.')
+    } catch {
+      console.error('Échec publication cPanel.')
+      console.error('Vérifie / mets à jour les secrets CPANEL_* puis relance.')
+      console.error('Ou : npm run ship:beta -- --change "…" --no-deploy')
       process.exit(2)
     }
   } else {
@@ -250,15 +220,15 @@ function main() {
 
   let zipFile = null
   if (withZip) {
-    console.log('Pack zip optionnel…')
+    console.log('Pack zip local optionnel…')
     packZipOptionnel(version, file)
     zipFile = file
   }
 
   const entry = {
     version,
-    delivery: 'firebase',
-    url,
+    delivery: 'cpanel',
+    url: BETA_SITE,
     site: BETA_SITE,
     date: dateBruxellesIso(),
     dateLabel: dateLibelleBruxelles(),
@@ -266,14 +236,14 @@ function main() {
     changes: [
       ...changes,
       deployOk
-        ? 'Livré via Firebase Hosting (canal beta) — pas de téléchargement zip'
-        : 'Registre sans déploiement Firebase (--no-deploy)',
+        ? 'Publié directement sur appbetaapp.heartsangels.be (cPanel) — pas de zip'
+        : 'Registre sans déploiement cPanel (--no-deploy)',
     ],
   }
   if (zipFile) entry.file = zipFile
 
   data.latest = version
-  data.scheme = 'firebase-channel+optionnel-zip'
+  data.scheme = 'cpanel-direct+optionnel-zip'
   data.primary = BETA_SITE
   data.versions = [...(data.versions || []).filter(v => v.version !== version), entry]
 
@@ -282,9 +252,8 @@ function main() {
   ecrireRegistreMd(data)
 
   console.log(`OK V${version}`)
-  console.log(`Ouvrir : ${url}`)
-  console.log(`Site : ${BETA_SITE}`)
-  if (zipFile) console.log(`Zip secours : ${zipFile}`)
+  console.log(`Ouvrir : ${BETA_SITE}`)
+  if (zipFile) console.log(`Zip local : ${zipFile}`)
 }
 
 main()

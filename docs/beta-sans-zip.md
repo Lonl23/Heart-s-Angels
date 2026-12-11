@@ -1,34 +1,35 @@
-# Bêta sans téléchargement zip
+# Bêta : publication cPanel (plus de zip)
 
-Windows Defender bloque souvent les zip de l’app (`Trojan:Script/Ulthar.*`) :
-c’est un **faux positif** sur les bundles JS. Pour ne plus avoir ce souci,
-**on ne télécharge plus de zip** : on ouvre une URL.
+Site : **https://appbetaapp.heartsangels.be**
 
-## Utilisation quotidienne
+Windows Defender bloque souvent les zip (`Trojan:Script/Ulthar.*`).  
+Pour éviter ça, on **publie directement** le dossier `dist/` sur cPanel EX2.
 
-1. Ouvrir **https://appbetaapp.heartsangels.be** (ou l’URL du canal Firebase affichée après `ship:beta`)
-2. Se connecter normalement (empreinte / Windows Hello / e-mail)
-
-## Livrer une nouvelle bêta (agent / dev)
+## Commande
 
 ```bash
-npm run ship:beta -- --change "Description du changement"
+npm run ship:beta -- --change "Description"
 ```
 
-Cela construit l’app et publie le canal Firebase `beta` — **aucun fichier à télécharger**.
+Secrets Cloud Agent requis :
 
-Zip cPanel uniquement en secours :
+| Secret | Rôle |
+|--------|------|
+| `CPANEL_HOST` | URL du panneau cPanel (HTTPS, port 2083) |
+| `CPANEL_USER` | compte cPanel |
+| `CPANEL_API_TOKEN` | jeton API (préféré) |
+| `CPANEL_PASSWORD` | secours FTP si pas de jeton |
+| `CPANEL_BETA_DIR` | optionnel, défaut dossier du sous-domaine bêta |
+
+## Zip secours (manuel)
 
 ```bash
-npm run ship:beta -- --change "…" --zip
+npm run ship:beta -- --change "…" --zip --no-deploy
 ```
 
-## Secret CI (une fois)
+Produit un zip **local** (non versionné git). À n’utiliser que si la publication auto est impossible.
 
-Pour le workflow GitHub Actions `.github/workflows/deploy-beta.yml` :
+## Ne plus faire
 
-```bash
-npx firebase-tools login:ci
-```
-
-Ajouter le token comme secret `FIREBASE_TOKEN` du dépôt.
+- Télécharger `appbetaappV*.dist.zip` depuis `raw.githubusercontent.com`
+- Déployer la bêta sur Firebase / `.web.app` (prod/bêta = cPanel uniquement)

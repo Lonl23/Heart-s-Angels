@@ -1,19 +1,17 @@
-# Déploie la bêta sur Firebase Hosting (canal « beta ») — sans zip à télécharger.
-# Secret requis (une fois) : FIREBASE_TOKEN
-#   firebase login:ci
-#   → coller le token dans GitHub → Settings → Secrets → Actions → FIREBASE_TOKEN
-name: Deploy beta
+# Publie la bêta sur cPanel → https://appbetaapp.heartsangels.be
+# Secrets GitHub Actions (une fois) :
+#   CPANEL_HOST, CPANEL_USER, CPANEL_API_TOKEN
+#   (optionnel) CPANEL_BETA_DIR = appbetaapp.heartsangels.be
+name: Deploy beta cPanel
 
 on:
   workflow_dispatch:
   push:
     branches:
       - main
-      - 'cursor/**'
 
 jobs:
   ship-beta:
-    if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -26,15 +24,20 @@ jobs:
       - run: npm ci
       - name: Build
         run: npm run build
-      - name: Deploy Firebase channel beta
+      - name: Deploy cPanel beta
         env:
-          FIREBASE_TOKEN: ${{ secrets.FIREBASE_TOKEN }}
+          CPANEL_HOST: ${{ secrets.CPANEL_HOST }}
+          CPANEL_USER: ${{ secrets.CPANEL_USER }}
+          CPANEL_API_TOKEN: ${{ secrets.CPANEL_API_TOKEN }}
+          CPANEL_PASSWORD: ${{ secrets.CPANEL_PASSWORD }}
+          CPANEL_BETA_DIR: ${{ secrets.CPANEL_BETA_DIR }}
         run: |
-          if [ -z "$FIREBASE_TOKEN" ]; then
-            echo "Secret FIREBASE_TOKEN manquant — déploiement ignoré."
+          if [ -z "$CPANEL_HOST" ] || [ -z "$CPANEL_USER" ]; then
+            echo "Secrets CPANEL_* manquants — déploiement ignoré."
             exit 0
           fi
-          npx -y firebase-tools@latest hosting:channel:deploy beta \
-            --expires 30d \
-            --project heart-s-angels \
-            --non-interactive
+          if [ -z "$CPANEL_API_TOKEN" ] && [ -z "$CPANEL_PASSWORD" ]; then
+            echo "CPANEL_API_TOKEN ou CPANEL_PASSWORD requis."
+            exit 0
+          fi
+          node scripts/deploy-cpanel-beta.mjs
