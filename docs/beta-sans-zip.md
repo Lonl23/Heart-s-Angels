@@ -1,35 +1,28 @@
-# Bêta : publication cPanel (plus de zip)
+# Livraison bêta (zip)
 
-Site : **https://appbetaapp.heartsangels.be**
-
-Windows Defender bloque souvent les zip (`Trojan:Script/Ulthar.*`).  
-Pour éviter ça, on **publie directement** le dossier `dist/` sur cPanel EX2.
+Site cible après upload cPanel : **https://appbetaapp.heartsangels.be**
 
 ## Commande
 
 ```bash
-npm run ship:beta -- --change "Description"
+npm run pack:beta -- --change "Description du changement"
 ```
 
-Secrets Cloud Agent requis :
+Produit `appbetaappV1.{x}.dist.zip` (compressé + `LISEZMOI-BETA.txt`), met à jour le registre, et versionne le zip sur la branche.
 
-| Secret | Rôle |
-|--------|------|
-| `CPANEL_HOST` | URL du panneau cPanel (HTTPS, port 2083) |
-| `CPANEL_USER` | compte cPanel |
-| `CPANEL_API_TOKEN` | jeton API (préféré) |
-| `CPANEL_PASSWORD` | secours FTP si pas de jeton |
-| `CPANEL_BETA_DIR` | optionnel, défaut dossier du sous-domaine bêta |
+Lien raw :
 
-## Zip secours (manuel)
+`https://raw.githubusercontent.com/Lonl23/Heart-s-Angels/<branche>/appbetaappV1.{x}.dist.zip`
+
+## Windows Defender
+
+Si Defender signale `Trojan:Script/Ulthar.*` : **faux positif** sur les bundles JS.  
+→ **Intervenir** → **Autoriser** / **Restaurer**, puis dézipper et uploader sur cPanel.
+
+## Option : publication auto cPanel
+
+Si les secrets `CPANEL_*` sont valides :
 
 ```bash
-npm run ship:beta -- --change "…" --zip --no-deploy
+npm run build && npm run deploy:cpanel:beta
 ```
-
-Produit un zip **local** (non versionné git). À n’utiliser que si la publication auto est impossible.
-
-## Ne plus faire
-
-- Télécharger `appbetaappV*.dist.zip` depuis `raw.githubusercontent.com`
-- Déployer la bêta sur Firebase / `.web.app` (prod/bêta = cPanel uniquement)

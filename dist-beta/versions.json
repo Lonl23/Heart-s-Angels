@@ -1,6 +1,6 @@
 {
-  "scheme": "cpanel-direct+optionnel-zip",
-  "latest": "1.5",
+  "scheme": "appbetaappV1.{minor}.dist.zip",
+  "latest": "1.6",
   "versions": [
     {
       "version": "1.0",
@@ -74,6 +74,17 @@
         "Publication directe cPanel appbetaapp (script prêt) — zip abandonné",
         "Secrets CPANEL_* à rafraîchir si login invalide",
         "Registre sans déploiement cPanel (--no-deploy)"
+      ]
+    },
+    {
+      "version": "1.6",
+      "file": "appbetaappV1.6.dist.zip",
+      "date": "2026-12-11T16:01:42+01:00",
+      "dateLabel": "11 décembre 2026 à 16:01",
+      "branch": "cursor/biometrie-pc-lecteur-c1aa",
+      "changes": [
+        "Retour livraison zip (compressé) pour upload cPanel appbetaapp",
+        "Biométrie PC + règles accès souhaits incluses"
       ]
     }
   ],
