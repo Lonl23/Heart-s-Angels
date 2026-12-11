@@ -1,0 +1,43 @@
+# Publie la bêta sur cPanel → https://appbetaapp.heartsangels.be
+# Secrets GitHub Actions (une fois) :
+#   CPANEL_HOST, CPANEL_USER, CPANEL_API_TOKEN
+#   (optionnel) CPANEL_BETA_DIR = appbetaapp.heartsangels.be
+name: Deploy beta cPanel
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+jobs:
+  ship-beta:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - name: Build
+        run: npm run build
+      - name: Deploy cPanel beta
+        env:
+          CPANEL_HOST: ${{ secrets.CPANEL_HOST }}
+          CPANEL_USER: ${{ secrets.CPANEL_USER }}
+          CPANEL_API_TOKEN: ${{ secrets.CPANEL_API_TOKEN }}
+          CPANEL_PASSWORD: ${{ secrets.CPANEL_PASSWORD }}
+          CPANEL_BETA_DIR: ${{ secrets.CPANEL_BETA_DIR }}
+        run: |
+          if [ -z "$CPANEL_HOST" ] || [ -z "$CPANEL_USER" ]; then
+            echo "Secrets CPANEL_* manquants — déploiement ignoré."
+            exit 0
+          fi
+          if [ -z "$CPANEL_API_TOKEN" ] && [ -z "$CPANEL_PASSWORD" ]; then
+            echo "CPANEL_API_TOKEN ou CPANEL_PASSWORD requis."
+            exit 0
+          fi
+          node scripts/deploy-cpanel-beta.mjs

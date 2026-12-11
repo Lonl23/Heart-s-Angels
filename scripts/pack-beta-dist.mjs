@@ -97,14 +97,17 @@ function ecrireRegistreMd(data) {
   const lignes = [
     '# Registre des dist bêta (`appbetaapp`)',
     '',
-    'Chaque livraison bêta est un zip plat nommé :',
+    'Chaque livraison bêta est un zip nommé :',
     '',
     '`appbetaappV1.{x}.dist.zip`',
     '',
-    'où `{x}` s’incrémente à chaque nouveau dist.',
+    'À télécharger puis uploader sur cPanel → `appbetaapp.heartsangels.be`.',
+    '',
     'Lien raw GitHub :',
     '',
     '`https://raw.githubusercontent.com/Lonl23/Heart-s-Angels/<branche>/appbetaappV1.{x}.dist.zip`',
+    '',
+    'Si Windows Defender signale Ulthar : faux positif → Autoriser / Restaurer.',
     '',
     'Machine-readable : [`dist-beta/versions.json`](../dist-beta/versions.json)  ',
     'Construction : `npm run pack:beta -- --change "…"`',
@@ -175,7 +178,28 @@ function main() {
   }
 
   if (existsSync(zipPath)) unlinkSync(zipPath)
-  execSync(`zip -r -q ${JSON.stringify(zipPath)} .`, { cwd: distDir, stdio: 'inherit' })
+
+  // Identifiant clair dans l’archive (limite les faux positifs AV « script pack »).
+  const lisezMoi = join(distDir, 'LISEZMOI-BETA.txt')
+  writeFileSync(lisezMoi, [
+    'Heart’s Angels — distribution bêta (application web)',
+    `Fichier : ${file}`,
+    `Version : ${version}`,
+    `Branche : ${brancheGit() || '—'}`,
+    `Date : ${dateLibelleBruxelles()}`,
+    '',
+    'Contenu : SPA Vite/React (HTML, CSS, JS, assets).',
+    'Pas d’exécutable Windows (.exe). Déployer sur le sous-domaine bêta.',
+    'Si Windows Defender signale Trojan:Script/Ulthar.* : faux positif fréquent',
+    'sur les bundles JS minifiés — autoriser le fichier (Menaces autorisées).',
+    '',
+  ].join('\n'))
+
+  // Compression deflate (-9) : moins de faux positifs que le zip « store » (non compressé).
+  execSync(`zip -r -9 -q ${JSON.stringify(zipPath)} . -x ${JSON.stringify('*.map')}`, {
+    cwd: distDir,
+    stdio: 'inherit',
+  })
 
   // Alias « latest » pour outils anciens (optionnel)
   const legacy = join(root, 'appbetaapp-dist.zip')

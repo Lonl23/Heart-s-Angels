@@ -30,8 +30,9 @@ export function srcQr(qr) {
 
 /**
  * Défi 2FA après le mot de passe.
- * — Biométrie validée sur cet appareil → pas de défi.
+ * — Biométrie (lecteur PC / Windows Hello / Face ID) validée → pas de défi.
  * — Sinon TOTP et/ou e-mail : si les deux sont actifs, l’un ou l’autre suffit.
+ * — Compte sans TOTP (bio + e-mail) : e-mail tant que la bio n’a pas donné de preuve.
  */
 export function besoinDefi({ totpActif, aal2, emailActif, emailOk, webauthnActif, webauthnOk }) {
   if (webauthnActif && webauthnOk) return false

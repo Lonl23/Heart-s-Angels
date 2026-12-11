@@ -7,8 +7,15 @@ import {
   demanderCodeEmail, desactiverEmail, enrolerTotp, retirerTotp, annulerEnrollement,
 } from '@/lib/deuxFacteurs'
 import {
-  biométrieDispo, enrolerBiometrie, verifierBiometrie, retirerBiometrie, nomAppareil,
+  biométrieDispo, lecteurPlateformeDispo, libelleLecteurBio,
+  enrolerBiometrie, verifierBiometrie, retirerBiometrie, nomAppareil,
 } from '@/lib/webauthn'
+
+/** Compte prêt : e-mail + (application TOTP ou biométrie de cet appareil / un appareil). */
+function facteursPret(f) {
+  if (!f?.emailActif) return false
+  return !!(f.totp || f.webauthnActif)
+}
 import {
   activiteFraiche, poserConfiance, estDeverrouilleMemoire,
   marquerDeverrouilleMemoire,
@@ -48,7 +55,7 @@ export function PorteDeuxFacteurs({ children }) {
     const f = await chargerFacteurs()
     if (f.erreur) { setEtat('erreur'); setFacteurs(f); return }
     setFacteurs(f)
-    if (!f.totp || !f.emailActif) { setEtat('configurer'); return }
+    if (!facteursPret(f)) { setEtat('configurer'); return }
 
     const confiance = activiteFraiche(user?.id)
 
@@ -58,9 +65,9 @@ export function PorteDeuxFacteurs({ children }) {
       return
     }
 
-    // Première connexion / après expiration : défi 2FA (app, e-mail ou bio).
+    // Première connexion / après expiration : défi 2FA (bio PC, app, ou e-mail).
     const defi = besoinDefi({
-      totpActif: true,
+      totpActif: !!f.totp,
       aal2: f.aal2,
       emailActif: true,
       emailOk: f.emailOk,
@@ -92,9 +99,10 @@ export function PorteDeuxFacteurs({ children }) {
         {etat === 'configurer' ? (
           <>
             <p style={{ textAlign:'center', color:'var(--text-muted)', fontSize:13.5, margin:'0 0 14px' }}>
-              Activez l’application d’authentification et le code par e-mail. Ensuite, pendant 30 minutes après la dernière utilisation, vous rouvrez l’app sans bio ni code. Au-delà : mot de passe + code.
+              Activez le code par e-mail, puis l’empreinte / Windows Hello de cet ordinateur
+              (ou l’application téléphone si vous préférez). Ensuite, 30 min sans ré-authentification après usage.
             </p>
-            <ReglageDeuxFacteurs obligatoire onMaj={f => { if (f?.totp && f?.emailActif) evaluer() }} />
+            <ReglageDeuxFacteurs obligatoire onMaj={f => { if (facteursPret(f)) evaluer() }} />
           </>
         ) : etat === 'erreur' ? (
           <>
@@ -134,7 +142,7 @@ function DeverrouillageBio({ onOk, onSecours }) {
   return (
     <div>
       <p style={{ textAlign:'center', color:'var(--text-muted)', fontSize:13.5, margin:'12px 0' }}>
-        Session expirée ou appareil verrouillé — confirmez avec Face ID, l’empreinte ou Windows Hello.
+        Session expirée — confirmez avec {libelleLecteurBio().toLowerCase()}.
       </p>
       <Btn onClick={lancer} disabled={busy} style={{ width:'100%' }}>
         {busy ? 'Vérification…' : 'Déverrouiller'}
@@ -157,7 +165,7 @@ function Defi({ facteurs, onOk, apresSucces }) {
   const [info, setInfo] = useState(null)
   const [busy, setBusy] = useState(false)
   const choix = [
-    bioOk ? ['bio', 'Biométrie'] : null,
+    bioOk ? ['bio', 'Empreinte / Windows Hello'] : null,
     facteurs.totp ? ['totp', 'Code de l’application'] : null,
     facteurs.emailActif ? ['email', 'Code par e-mail'] : null,
   ].filter(Boolean)
@@ -217,10 +225,10 @@ function Defi({ facteurs, onOk, apresSucces }) {
       {methode === 'bio' ? (
         <>
           <p style={{ textAlign:'center', color:'var(--text-muted)', fontSize:13.5, margin:'12px 0' }}>
-            Confirmez avec Face ID, l’empreinte ou Windows Hello.
+            Confirmez avec {libelleLecteurBio().toLowerCase()} — sans QR ni téléphone.
           </p>
           <Btn onClick={lancerBio} disabled={busy} style={{ width:'100%' }}>
-            {busy ? 'Vérification…' : 'Utiliser la biométrie'}
+            {busy ? 'Vérification…' : 'Utiliser le lecteur biométrique'}
           </Btn>
         </>
       ) : (
@@ -254,6 +262,7 @@ export function ReglageDeuxFacteurs({ obligatoire, onMaj }) {
   const [codeEmail, setCodeEmail] = useState('')
   const [emailSaisi, setEmailSaisi] = useState(false)
   const [confirmerRetrait, setConfirmerRetrait] = useState(null)
+  const [lecteurPc, setLecteurPc] = useState(false)
 
   async function recharger() {
     const f = await chargerFacteurs()
@@ -264,6 +273,11 @@ export function ReglageDeuxFacteurs({ obligatoire, onMaj }) {
   }
 
   useEffect(() => { recharger() }, [])
+  useEffect(() => {
+    let annule = false
+    lecteurPlateformeDispo().then(ok => { if (!annule) setLecteurPc(!!ok) })
+    return () => { annule = true }
+  }, [])
 
   async function activerApp() {
     setErr(null); setInfo(null); setBusy(true)
@@ -336,7 +350,7 @@ export function ReglageDeuxFacteurs({ obligatoire, onMaj }) {
     const res = await enrolerBiometrie(nomAppareil())
     setBusy(false)
     if (!res.ok) { setErr(res.error); return }
-    setInfo('Biométrie activée sur cet appareil. Elle remplace le code à la connexion.')
+    setInfo(`${libelleLecteurBio()} activé. Plus besoin de scanner un QR sur le téléphone pour ouvrir l’app ici.`)
     await recharger()
   }
 
@@ -355,103 +369,137 @@ export function ReglageDeuxFacteurs({ obligatoire, onMaj }) {
   const bioOn = !!facteurs?.webauthnActif
   const appareils = Array.isArray(facteurs?.appareils) ? facteurs.appareils : []
   const bioDispo = biométrieDispo()
-  const basePret = totpOn && emailOn
+  // Enrôlement bio : e-mail conseillé ; en config obligatoire on peut enrôler dès que le lecteur est là.
+  const peutEnrolerBio = bioDispo && (emailOn || obligatoire)
+  const libelleBio = libelleLecteurBio()
+
+  function blocEmail() {
+    return (
+      <Bloc titre="Code par e-mail" etat={emailOn ? 'Activé' : 'Non activé'} on={emailOn}>
+        {emailSaisi ? (
+          <form onSubmit={confirmerEmail} style={{ display:'flex', flexDirection:'column', gap:10 }}>
+            <ChampCode value={codeEmail} set={setCodeEmail} />
+            <div style={{ display:'flex', gap:8, flexWrap:'wrap' }}>
+              <Btn type="submit" disabled={busy || codeEmail.length !== 6}>Confirmer</Btn>
+              <Btn kind="soft" onClick={() => { setEmailSaisi(false); setCodeEmail('') }} disabled={busy}>Annuler</Btn>
+            </div>
+          </form>
+        ) : confirmerRetrait === 'email' ? (
+          <div style={{ display:'flex', gap:8, flexWrap:'wrap' }}>
+            <Btn kind="danger" onClick={retirerEmail} disabled={busy}>Confirmer le retrait</Btn>
+            <Btn kind="soft" onClick={() => setConfirmerRetrait(null)}>Annuler</Btn>
+          </div>
+        ) : emailOn && obligatoire ? null : (
+          <Btn kind={emailOn ? 'soft' : 'primary'} onClick={emailOn ? () => setConfirmerRetrait('email') : envoyerEmail} disabled={busy}>
+            {emailOn ? 'Retirer' : 'Activer'}
+          </Btn>
+        )}
+      </Bloc>
+    )
+  }
+
+  function blocBio() {
+    return (
+      <Bloc
+        titre={libelleBio}
+        etat={!bioDispo ? 'Indisponible ici' : bioOn ? 'Activée' : 'Non activée'}
+        on={bioOn}
+      >
+        <p style={{ fontSize:12.5, color:'var(--text-muted)', margin:'0 0 8px' }}>
+          {lecteurPc
+            ? 'Utilisez le lecteur intégré de cet ordinateur (empreinte, Windows Hello…). Aucun QR code ni téléphone requis pour ouvrir l’app ici.'
+            : 'Si cet appareil propose Face ID, empreinte ou Windows Hello, activez-le ici pour éviter le QR téléphone à chaque ouverture.'}
+        </p>
+        {!bioDispo ? (
+          <div style={{ fontSize:12.5, color:'var(--text-muted)' }}>Ce navigateur ne propose pas d’authentification biométrique.</div>
+        ) : !peutEnrolerBio ? (
+          <div style={{ fontSize:12.5, color:'var(--text-muted)' }}>Activez d’abord le code par e-mail.</div>
+        ) : (
+          <>
+            {appareils.length > 0 && (
+              <ul style={{ margin:'0 0 10px', padding:0, listStyle:'none', display:'flex', flexDirection:'column', gap:6 }}>
+                {appareils.map(a => (
+                  <li key={a.id} style={{ display:'flex', justifyContent:'space-between', gap:8, alignItems:'center', fontSize:13 }}>
+                    <span>{a.device_name || 'Appareil'}</span>
+                    {confirmerRetrait === `bio:${a.id}` ? (
+                      <span style={{ display:'flex', gap:6 }}>
+                        <Btn kind="danger" onClick={() => retirerBio(a.id)} disabled={busy}>Confirmer</Btn>
+                        <Btn kind="soft" onClick={() => setConfirmerRetrait(null)}>Annuler</Btn>
+                      </span>
+                    ) : (
+                      <Btn kind="soft" onClick={() => setConfirmerRetrait(`bio:${a.id}`)} disabled={busy}>Retirer</Btn>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+            <Btn kind={bioOn ? 'soft' : 'primary'} onClick={activerBio} disabled={busy}>
+              {bioOn ? 'Ajouter ce lecteur / cet appareil' : 'Activer le lecteur de cet ordinateur'}
+            </Btn>
+          </>
+        )}
+      </Bloc>
+    )
+  }
+
+  function blocTotp() {
+    return (
+      <Bloc
+        titre="Application d’authentification (téléphone)"
+        etat={totpOn ? 'Activée' : (obligatoire && bioOn ? 'Facultatif' : 'Non activée')}
+        on={totpOn}
+      >
+        {obligatoire && !totpOn && (
+          <p style={{ fontSize:12.5, color:'var(--text-muted)', margin:'0 0 8px' }}>
+            Optionnel si le lecteur biométrique de cet ordinateur est déjà activé. Utile en secours ou sur un autre poste.
+          </p>
+        )}
+        {qr ? (
+          <form onSubmit={confirmerApp} style={{ display:'flex', flexDirection:'column', gap:10 }}>
+            {qr.qr && <img src={qr.qr} alt="QR code à scanner" style={{ width:180, height:180, alignSelf:'center', background:'#fff', borderRadius:8 }} />}
+            {qr.secret && (
+              <div style={{ fontSize:12, color:'var(--text-2)', wordBreak:'break-all' }}>
+                Saisie manuelle : <strong>{qr.secret}</strong>
+              </div>
+            )}
+            <ChampCode value={codeApp} set={setCodeApp} />
+            <div style={{ display:'flex', gap:8, flexWrap:'wrap' }}>
+              <Btn type="submit" disabled={busy || codeApp.length !== 6}>Confirmer</Btn>
+              <Btn kind="soft" onClick={annulerApp} disabled={busy}>Annuler</Btn>
+            </div>
+          </form>
+        ) : confirmerRetrait === 'totp' ? (
+          <div style={{ display:'flex', gap:8, flexWrap:'wrap' }}>
+            <Btn kind="danger" onClick={retirerApp} disabled={busy}>Confirmer le retrait</Btn>
+            <Btn kind="soft" onClick={() => setConfirmerRetrait(null)}>Annuler</Btn>
+          </div>
+        ) : totpOn && obligatoire ? null : (
+          <Btn kind={totpOn ? 'soft' : (bioOn ? 'soft' : 'primary')} onClick={totpOn ? () => setConfirmerRetrait('totp') : activerApp} disabled={busy}>
+            {totpOn ? 'Retirer' : 'Activer (QR téléphone)'}
+          </Btn>
+        )}
+      </Bloc>
+    )
+  }
 
   return (
     <Card style={{ marginBottom:14, breakInside:'avoid', WebkitColumnBreakInside:'avoid' }}>
       {!obligatoire && <div style={{ fontSize:13, fontWeight:700, color:'var(--heading)', marginBottom:10 }}>Connexion en deux étapes</div>}
       {charge ? <div style={{ fontSize:13, color:'var(--text-muted)' }}>Chargement…</div> : (
         <div style={{ display:'flex', flexDirection:'column', gap:14 }}>
-          <Bloc
-            titre="Application d’authentification"
-            etat={totpOn ? 'Activée' : 'Non activée'}
-            on={totpOn}
-          >
-            {qr ? (
-              <form onSubmit={confirmerApp} style={{ display:'flex', flexDirection:'column', gap:10 }}>
-                {qr.qr && <img src={qr.qr} alt="QR code à scanner" style={{ width:180, height:180, alignSelf:'center', background:'#fff', borderRadius:8 }} />}
-                {qr.secret && (
-                  <div style={{ fontSize:12, color:'var(--text-2)', wordBreak:'break-all' }}>
-                    Saisie manuelle : <strong>{qr.secret}</strong>
-                  </div>
-                )}
-                <ChampCode value={codeApp} set={setCodeApp} />
-                <div style={{ display:'flex', gap:8, flexWrap:'wrap' }}>
-                  <Btn type="submit" disabled={busy || codeApp.length !== 6}>Confirmer</Btn>
-                  <Btn kind="soft" onClick={annulerApp} disabled={busy}>Annuler</Btn>
-                </div>
-              </form>
-            ) : confirmerRetrait === 'totp' ? (
-              <div style={{ display:'flex', gap:8, flexWrap:'wrap' }}>
-                <Btn kind="danger" onClick={retirerApp} disabled={busy}>Confirmer le retrait</Btn>
-                <Btn kind="soft" onClick={() => setConfirmerRetrait(null)}>Annuler</Btn>
-              </div>
-            ) : totpOn && obligatoire ? null : (
-              <Btn kind={totpOn ? 'soft' : 'primary'} onClick={totpOn ? () => setConfirmerRetrait('totp') : activerApp} disabled={busy}>
-                {totpOn ? 'Retirer' : 'Activer'}
-              </Btn>
-            )}
-          </Bloc>
-
-          <Bloc titre="Code par e-mail" etat={emailOn ? 'Activé' : 'Non activé'} on={emailOn}>
-            {emailSaisi ? (
-              <form onSubmit={confirmerEmail} style={{ display:'flex', flexDirection:'column', gap:10 }}>
-                <ChampCode value={codeEmail} set={setCodeEmail} />
-                <div style={{ display:'flex', gap:8, flexWrap:'wrap' }}>
-                  <Btn type="submit" disabled={busy || codeEmail.length !== 6}>Confirmer</Btn>
-                  <Btn kind="soft" onClick={() => { setEmailSaisi(false); setCodeEmail('') }} disabled={busy}>Annuler</Btn>
-                </div>
-              </form>
-            ) : confirmerRetrait === 'email' ? (
-              <div style={{ display:'flex', gap:8, flexWrap:'wrap' }}>
-                <Btn kind="danger" onClick={retirerEmail} disabled={busy}>Confirmer le retrait</Btn>
-                <Btn kind="soft" onClick={() => setConfirmerRetrait(null)}>Annuler</Btn>
-              </div>
-            ) : emailOn && obligatoire ? null : (
-              <Btn kind={emailOn ? 'soft' : 'primary'} onClick={emailOn ? () => setConfirmerRetrait('email') : envoyerEmail} disabled={busy}>
-                {emailOn ? 'Retirer' : 'Activer'}
-              </Btn>
-            )}
-          </Bloc>
-
-          {!obligatoire && (
-            <Bloc
-              titre="Biométrie (Face ID, empreinte, Windows Hello)"
-              etat={!bioDispo ? 'Indisponible ici' : bioOn ? 'Activée' : 'Non activée'}
-              on={bioOn}
-            >
-              <p style={{ fontSize:12.5, color:'var(--text-muted)', margin:'0 0 8px' }}>
-                Sur cet appareil, la biométrie remplace le code après expiration de la session (30 min sans utilisation). L’application et l’e-mail restent disponibles en secours.
-              </p>
-              {!bioDispo ? (
-                <div style={{ fontSize:12.5, color:'var(--text-muted)' }}>Ce navigateur ne propose pas d’authentification biométrique.</div>
-              ) : !basePret ? (
-                <div style={{ fontSize:12.5, color:'var(--text-muted)' }}>Activez d’abord l’application et le code par e-mail.</div>
-              ) : (
-                <>
-                  {appareils.length > 0 && (
-                    <ul style={{ margin:'0 0 10px', padding:0, listStyle:'none', display:'flex', flexDirection:'column', gap:6 }}>
-                      {appareils.map(a => (
-                        <li key={a.id} style={{ display:'flex', justifyContent:'space-between', gap:8, alignItems:'center', fontSize:13 }}>
-                          <span>{a.device_name || 'Appareil'}</span>
-                          {confirmerRetrait === `bio:${a.id}` ? (
-                            <span style={{ display:'flex', gap:6 }}>
-                              <Btn kind="danger" onClick={() => retirerBio(a.id)} disabled={busy}>Confirmer</Btn>
-                              <Btn kind="soft" onClick={() => setConfirmerRetrait(null)}>Annuler</Btn>
-                            </span>
-                          ) : (
-                            <Btn kind="soft" onClick={() => setConfirmerRetrait(`bio:${a.id}`)} disabled={busy}>Retirer</Btn>
-                          )}
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                  <Btn kind={bioOn ? 'soft' : 'primary'} onClick={activerBio} disabled={busy}>
-                    {bioOn ? 'Ajouter cet appareil' : 'Activer sur cet appareil'}
-                  </Btn>
-                </>
-              )}
-            </Bloc>
+          {/* PC avec lecteur : bio en premier ; sinon e-mail puis app / bio. */}
+          {obligatoire && (lecteurPc || bioDispo) ? (
+            <>
+              {blocBio()}
+              {blocEmail()}
+              {blocTotp()}
+            </>
+          ) : (
+            <>
+              {blocEmail()}
+              {blocTotp()}
+              {blocBio()}
+            </>
           )}
 
           {info && <div className="ha-flash ha-flash-ok">{info}</div>}

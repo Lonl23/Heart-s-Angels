@@ -1,6 +1,6 @@
 {
   "scheme": "appbetaappV1.{minor}.dist.zip",
-  "latest": "1.1",
+  "latest": "1.6",
   "versions": [
     {
       "version": "1.0",
@@ -25,6 +25,68 @@
       "changes": [
         "Accès dossiers souhaits : libre récolteur / coord. transport (+ adjoints) ; motif obligatoire pour le reste du staff ; formation sans justificatif"
       ]
+    },
+    {
+      "version": "1.2",
+      "file": "appbetaappV1.2.dist.zip",
+      "date": "2026-12-11T15:50:16+01:00",
+      "dateLabel": "11 décembre 2026 à 15:50",
+      "branch": "cursor/biometrie-pc-lecteur-c1aa",
+      "changes": [
+        "Lecteur biométrique PC (Windows Hello / empreinte) pour ouvrir sans QR téléphone",
+        "Config 2FA : e-mail + bio suffisent ; app authenticator facultative"
+      ]
+    },
+    {
+      "version": "1.3",
+      "file": "appbetaappV1.3.dist.zip",
+      "date": "2026-12-11T15:51:21+01:00",
+      "dateLabel": "11 décembre 2026 à 15:51",
+      "branch": "cursor/biometrie-pc-lecteur-c1aa",
+      "changes": [
+        "Repack zip (compression) pour limiter faux positif Windows Defender Ulthar",
+        "LISEZMOI-BETA.txt dans l’archive + consigne autorisation"
+      ]
+    },
+    {
+      "version": "1.4",
+      "delivery": "firebase",
+      "url": "https://appbetaapp.heartsangels.be",
+      "site": "https://appbetaapp.heartsangels.be",
+      "date": "2026-12-11T15:55:17+01:00",
+      "dateLabel": "11 décembre 2026 à 15:55",
+      "branch": "cursor/biometrie-pc-lecteur-c1aa",
+      "changes": [
+        "Livraison bêta via URL Firebase uniquement — plus de zip à télécharger (anti Defender)",
+        "npm run ship:beta + workflow GitHub Actions deploy-beta",
+        "Registre sans déploiement Firebase (--no-deploy)"
+      ]
+    },
+    {
+      "version": "1.5",
+      "delivery": "cpanel",
+      "url": "https://appbetaapp.heartsangels.be",
+      "site": "https://appbetaapp.heartsangels.be",
+      "date": "2026-12-11T16:00:13+01:00",
+      "dateLabel": "11 décembre 2026 à 16:00",
+      "branch": "cursor/biometrie-pc-lecteur-c1aa",
+      "changes": [
+        "Publication directe cPanel appbetaapp (script prêt) — zip abandonné",
+        "Secrets CPANEL_* à rafraîchir si login invalide",
+        "Registre sans déploiement cPanel (--no-deploy)"
+      ]
+    },
+    {
+      "version": "1.6",
+      "file": "appbetaappV1.6.dist.zip",
+      "date": "2026-12-11T16:01:42+01:00",
+      "dateLabel": "11 décembre 2026 à 16:01",
+      "branch": "cursor/biometrie-pc-lecteur-c1aa",
+      "changes": [
+        "Retour livraison zip (compressé) pour upload cPanel appbetaapp",
+        "Biométrie PC + règles accès souhaits incluses"
+      ]
     }
-  ]
+  ],
+  "primary": "https://appbetaapp.heartsangels.be"
 }

@@ -19,6 +19,26 @@ export function biométrieDispo() {
   return typeof window !== 'undefined' && browserSupportsWebAuthn()
 }
 
+/** Lecteur intégré (empreinte PC, Windows Hello, Touch ID…) — pas une clé USB / téléphone. */
+export async function lecteurPlateformeDispo() {
+  if (!biométrieDispo()) return false
+  try {
+    const fn = window.PublicKeyCredential?.isUserVerifyingPlatformAuthenticatorAvailable
+    if (typeof fn === 'function') return !!(await fn.call(window.PublicKeyCredential))
+  } catch { /* ignore */ }
+  return true
+}
+
+/** Libellé orienté ordinateur / lecteur local. */
+export function libelleLecteurBio() {
+  const ua = typeof navigator !== 'undefined' ? navigator.userAgent : ''
+  if (/Windows/i.test(ua)) return 'Windows Hello ou empreinte de cet ordinateur'
+  if (/Mac/i.test(ua)) return 'Touch ID ou Face ID de cet Mac'
+  if (/Android/i.test(ua)) return 'Empreinte de cet appareil'
+  if (/iPhone|iPad/i.test(ua)) return 'Face ID ou Touch ID'
+  return 'Lecteur biométrique de cet appareil'
+}
+
 async function jetonFrais() {
   const { data: refreshed } = await supabase.auth.refreshSession()
   if (refreshed?.session?.access_token) return refreshed.session.access_token
@@ -98,7 +118,7 @@ export function nomAppareil() {
   const ua = typeof navigator !== 'undefined' ? navigator.userAgent : ''
   if (/iPhone|iPad/i.test(ua)) return 'iPhone / iPad'
   if (/Android/i.test(ua)) return 'Android'
-  if (/Mac/i.test(ua)) return 'Mac'
-  if (/Windows/i.test(ua)) return 'Windows'
-  return 'Cet appareil'
+  if (/Windows/i.test(ua)) return 'Windows Hello / empreinte'
+  if (/Mac/i.test(ua)) return 'Mac (Touch ID / Face ID)'
+  return 'Lecteur de cet appareil'
 }
