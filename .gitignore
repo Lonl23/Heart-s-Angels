@@ -36,3 +36,9 @@ ios/App/App.xcodeproj/project.xcworkspace/xcuserdata
 *.ipa
 *.dSYM.zip
 supabase/.temp/
+
+# Zips bêta : ne plus versionner (faux positifs Windows Defender Ulthar).
+# Livraison = Firebase / https://appbetaapp.heartsangels.be — voir docs/beta-sans-zip.md
+appbetaappV*.dist.zip
+appbetaapp-dist.zip
+

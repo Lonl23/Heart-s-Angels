@@ -1,23 +1,23 @@
-# Registre des dist bêta (`appbetaapp`)
+# Registre des livraisons bêta
 
-Chaque livraison bêta est un zip plat nommé :
+**Livraison normale : URL Firebase (pas de téléchargement).**
 
-`appbetaappV1.{x}.dist.zip`
+- Site cible : [https://appbetaapp.heartsangels.be](https://appbetaapp.heartsangels.be)
+- Commande : `npm run ship:beta -- --change "…"`
+- Canal Firebase : `beta` (projet `heart-s-angels`)
 
-où `{x}` s’incrémente à chaque nouveau dist.
-Lien raw GitHub :
+Les zip `appbetaappV1.x.dist.zip` sont **optionnels** (`--zip`) réservés au secours cPanel.
+Ne plus télécharger depuis `raw.githubusercontent.com` : Windows Defender signale souvent un faux positif (`Trojan:Script/Ulthar`).
 
-`https://raw.githubusercontent.com/Lonl23/Heart-s-Angels/<branche>/appbetaappV1.{x}.dist.zip`
-
-Machine-readable : [`dist-beta/versions.json`](../dist-beta/versions.json)  
-Construction : `npm run pack:beta -- --change "…"`
+Machine-readable : [`dist-beta/versions.json`](../dist-beta/versions.json)
 
 ---
 
 ## Versions
 
-| Version | Date (Europe/Brussels) | Fichier | Résumé |
-|---------|------------------------|---------|--------|
+| Version | Date (Europe/Brussels) | Livraison | Résumé |
+|---------|------------------------|-----------|--------|
+| **1.4** | 2026-12-11 15:55 | https://appbetaapp.heartsangels.be | Livraison bêta via URL Firebase uniquement — plus de zip à télécharger (anti Defender) |
 | **1.3** | 2026-12-11 15:51 | `appbetaappV1.3.dist.zip` | Repack zip (compression) pour limiter faux positif Windows Defender Ulthar |
 | **1.2** | 2026-12-11 15:50 | `appbetaappV1.2.dist.zip` | Lecteur biométrique PC (Windows Hello / empreinte) pour ouvrir sans QR téléphone |
 | **1.1** | 2026-12-11 15:09 | `appbetaappV1.1.dist.zip` | Accès dossiers souhaits : libre récolteur / coord. transport (+ adjoints) ; motif obligatoire pour le reste du staff ; formation sans justificatif |
@@ -27,9 +27,18 @@ Construction : `npm run pack:beta -- --change "…"`
 
 ## Détail
 
+### V1.4 — 11 décembre 2026 à 15:55
+
+URL : https://appbetaapp.heartsangels.be  
+Branche de build : `cursor/biometrie-pc-lecteur-c1aa`
+
+- Livraison bêta via URL Firebase uniquement — plus de zip à télécharger (anti Defender)
+- npm run ship:beta + workflow GitHub Actions deploy-beta
+- Registre sans déploiement Firebase (--no-deploy)
+
 ### V1.3 — 11 décembre 2026 à 15:51
 
-Fichier : `appbetaappV1.3.dist.zip`  
+Zip (optionnel) : `appbetaappV1.3.dist.zip`  
 Branche de build : `cursor/biometrie-pc-lecteur-c1aa`
 
 - Repack zip (compression) pour limiter faux positif Windows Defender Ulthar
@@ -37,7 +46,7 @@ Branche de build : `cursor/biometrie-pc-lecteur-c1aa`
 
 ### V1.2 — 11 décembre 2026 à 15:50
 
-Fichier : `appbetaappV1.2.dist.zip`  
+Zip (optionnel) : `appbetaappV1.2.dist.zip`  
 Branche de build : `cursor/biometrie-pc-lecteur-c1aa`
 
 - Lecteur biométrique PC (Windows Hello / empreinte) pour ouvrir sans QR téléphone
@@ -45,14 +54,14 @@ Branche de build : `cursor/biometrie-pc-lecteur-c1aa`
 
 ### V1.1 — 11 décembre 2026 à 15:09
 
-Fichier : `appbetaappV1.1.dist.zip`  
+Zip (optionnel) : `appbetaappV1.1.dist.zip`  
 Branche de build : `cursor/souhaits-acces-motif-c1aa`
 
 - Accès dossiers souhaits : libre récolteur / coord. transport (+ adjoints) ; motif obligatoire pour le reste du staff ; formation sans justificatif
 
 ### V1.0 — 11 décembre 2026 à 14:54
 
-Fichier : `appbetaappV1.0.dist.zip`  
+Zip (optionnel) : `appbetaappV1.0.dist.zip`  
 Branche de build : `cursor/recherche-adresse-champs-c1aa`
 
 - Prise en charge : adresse domicile synchronisée avec la fiche bénéficiaire (légale / résidence)
@@ -61,4 +70,4 @@ Branche de build : `cursor/recherche-adresse-champs-c1aa`
 - Auto-complétion code postal → localité rétablie (CSP api.zippopotam.us) + choix auto commune si sous-localités
 - Recherche d’adresse sur tous les champs d’encodage manuel : sélection → remplissage rue / n° / CP / localité / pays
 
-> Les zip antérieurs non versionnés (`appbetaapp-dist.zip`) ne font pas partie de ce registre.
+> Anciens zip raw GitHub : à éviter. Préférer l’URL Firebase / appbetaapp.

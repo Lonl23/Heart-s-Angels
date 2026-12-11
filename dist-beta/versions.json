@@ -1,6 +1,6 @@
 {
-  "scheme": "appbetaappV1.{minor}.dist.zip",
-  "latest": "1.3",
+  "scheme": "firebase-channel+optionnel-zip",
+  "latest": "1.4",
   "versions": [
     {
       "version": "1.0",
@@ -47,6 +47,21 @@
         "Repack zip (compression) pour limiter faux positif Windows Defender Ulthar",
         "LISEZMOI-BETA.txt dans l’archive + consigne autorisation"
       ]
+    },
+    {
+      "version": "1.4",
+      "delivery": "firebase",
+      "url": "https://appbetaapp.heartsangels.be",
+      "site": "https://appbetaapp.heartsangels.be",
+      "date": "2026-12-11T15:55:17+01:00",
+      "dateLabel": "11 décembre 2026 à 15:55",
+      "branch": "cursor/biometrie-pc-lecteur-c1aa",
+      "changes": [
+        "Livraison bêta via URL Firebase uniquement — plus de zip à télécharger (anti Defender)",
+        "npm run ship:beta + workflow GitHub Actions deploy-beta",
+        "Registre sans déploiement Firebase (--no-deploy)"
+      ]
     }
-  ]
+  ],
+  "primary": "https://appbetaapp.heartsangels.be"
 }

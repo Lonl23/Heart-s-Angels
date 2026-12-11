@@ -1,0 +1,40 @@
+# Déploie la bêta sur Firebase Hosting (canal « beta ») — sans zip à télécharger.
+# Secret requis (une fois) : FIREBASE_TOKEN
+#   firebase login:ci
+#   → coller le token dans GitHub → Settings → Secrets → Actions → FIREBASE_TOKEN
+name: Deploy beta
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+      - 'cursor/**'
+
+jobs:
+  ship-beta:
+    if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - name: Build
+        run: npm run build
+      - name: Deploy Firebase channel beta
+        env:
+          FIREBASE_TOKEN: ${{ secrets.FIREBASE_TOKEN }}
+        run: |
+          if [ -z "$FIREBASE_TOKEN" ]; then
+            echo "Secret FIREBASE_TOKEN manquant — déploiement ignoré."
+            exit 0
+          fi
+          npx -y firebase-tools@latest hosting:channel:deploy beta \
+            --expires 30d \
+            --project heart-s-angels \
+            --non-interactive
