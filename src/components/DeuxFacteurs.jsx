@@ -48,7 +48,8 @@ export function PorteDeuxFacteurs({ children }) {
     const f = await chargerFacteurs()
     if (f.erreur) { setEtat('erreur'); setFacteurs(f); return }
     setFacteurs(f)
-    if (!f.totp || !f.emailActif) { setEtat('configurer'); return }
+    // Une seule méthode suffit à la création : appli d’auth OU code par e-mail.
+    if (!f.totp && !f.emailActif) { setEtat('configurer'); return }
 
     const confiance = activiteFraiche(user?.id)
 
@@ -60,9 +61,9 @@ export function PorteDeuxFacteurs({ children }) {
 
     // Première connexion / après expiration : défi 2FA (app, e-mail ou bio).
     const defi = besoinDefi({
-      totpActif: true,
+      totpActif: !!f.totp,
       aal2: f.aal2,
-      emailActif: true,
+      emailActif: !!f.emailActif,
       emailOk: f.emailOk,
       webauthnActif: f.webauthnActif,
       webauthnOk: f.webauthnOk,
@@ -92,9 +93,9 @@ export function PorteDeuxFacteurs({ children }) {
         {etat === 'configurer' ? (
           <>
             <p style={{ textAlign:'center', color:'var(--text-muted)', fontSize:13.5, margin:'0 0 14px' }}>
-              Activez l’application d’authentification et le code par e-mail. Ensuite, pendant 30 minutes après la dernière utilisation, vous rouvrez l’app sans bio ni code. Au-delà : mot de passe + code.
+              Choisissez une méthode : application d’authentification ou code par e-mail. Ensuite, pendant 30 minutes après la dernière utilisation, vous rouvrez l’app sans bio ni code. Au-delà : mot de passe + code.
             </p>
-            <ReglageDeuxFacteurs obligatoire onMaj={f => { if (f?.totp && f?.emailActif) evaluer() }} />
+            <ReglageDeuxFacteurs obligatoire onMaj={f => { if (f?.totp || f?.emailActif) evaluer() }} />
           </>
         ) : etat === 'erreur' ? (
           <>
@@ -355,11 +356,18 @@ export function ReglageDeuxFacteurs({ obligatoire, onMaj }) {
   const bioOn = !!facteurs?.webauthnActif
   const appareils = Array.isArray(facteurs?.appareils) ? facteurs.appareils : []
   const bioDispo = biométrieDispo()
-  const basePret = totpOn && emailOn
+  // Une méthode (appli OU e-mail) suffit pour débloquer la suite (ex. biométrie).
+  const basePret = totpOn || emailOn
+  const derniereMethode = (totpOn ? 1 : 0) + (emailOn ? 1 : 0) === 1
 
   return (
     <Card style={{ marginBottom:14, breakInside:'avoid', WebkitColumnBreakInside:'avoid' }}>
       {!obligatoire && <div style={{ fontSize:13, fontWeight:700, color:'var(--heading)', marginBottom:10 }}>Connexion en deux étapes</div>}
+      {obligatoire && !basePret && (
+        <p style={{ fontSize:12.5, color:'var(--text-muted)', margin:'0 0 12px', lineHeight:1.45 }}>
+          Activez l’une des deux méthodes ci-dessous (pas besoin des deux).
+        </p>
+      )}
       {charge ? <div style={{ fontSize:13, color:'var(--text-muted)' }}>Chargement…</div> : (
         <div style={{ display:'flex', flexDirection:'column', gap:14 }}>
           <Bloc
@@ -383,10 +391,10 @@ export function ReglageDeuxFacteurs({ obligatoire, onMaj }) {
               </form>
             ) : confirmerRetrait === 'totp' ? (
               <div style={{ display:'flex', gap:8, flexWrap:'wrap' }}>
-                <Btn kind="danger" onClick={retirerApp} disabled={busy}>Confirmer le retrait</Btn>
+                <Btn kind="danger" onClick={retirerApp} disabled={busy || (derniereMethode && totpOn)}>Confirmer le retrait</Btn>
                 <Btn kind="soft" onClick={() => setConfirmerRetrait(null)}>Annuler</Btn>
               </div>
-            ) : totpOn && obligatoire ? null : (
+            ) : totpOn && (obligatoire || derniereMethode) ? null : (
               <Btn kind={totpOn ? 'soft' : 'primary'} onClick={totpOn ? () => setConfirmerRetrait('totp') : activerApp} disabled={busy}>
                 {totpOn ? 'Retirer' : 'Activer'}
               </Btn>
@@ -404,10 +412,10 @@ export function ReglageDeuxFacteurs({ obligatoire, onMaj }) {
               </form>
             ) : confirmerRetrait === 'email' ? (
               <div style={{ display:'flex', gap:8, flexWrap:'wrap' }}>
-                <Btn kind="danger" onClick={retirerEmail} disabled={busy}>Confirmer le retrait</Btn>
+                <Btn kind="danger" onClick={retirerEmail} disabled={busy || (derniereMethode && emailOn)}>Confirmer le retrait</Btn>
                 <Btn kind="soft" onClick={() => setConfirmerRetrait(null)}>Annuler</Btn>
               </div>
-            ) : emailOn && obligatoire ? null : (
+            ) : emailOn && (obligatoire || derniereMethode) ? null : (
               <Btn kind={emailOn ? 'soft' : 'primary'} onClick={emailOn ? () => setConfirmerRetrait('email') : envoyerEmail} disabled={busy}>
                 {emailOn ? 'Retirer' : 'Activer'}
               </Btn>
@@ -421,12 +429,12 @@ export function ReglageDeuxFacteurs({ obligatoire, onMaj }) {
               on={bioOn}
             >
               <p style={{ fontSize:12.5, color:'var(--text-muted)', margin:'0 0 8px' }}>
-                Sur cet appareil, la biométrie remplace le code après expiration de la session (30 min sans utilisation). L’application et l’e-mail restent disponibles en secours.
+                Sur cet appareil, la biométrie remplace le code après expiration de la session (30 min sans utilisation). L’application ou l’e-mail restent disponibles en secours.
               </p>
               {!bioDispo ? (
                 <div style={{ fontSize:12.5, color:'var(--text-muted)' }}>Ce navigateur ne propose pas d’authentification biométrique.</div>
               ) : !basePret ? (
-                <div style={{ fontSize:12.5, color:'var(--text-muted)' }}>Activez d’abord l’application et le code par e-mail.</div>
+                <div style={{ fontSize:12.5, color:'var(--text-muted)' }}>Activez d’abord l’application d’authentification ou le code par e-mail.</div>
               ) : (
                 <>
                   {appareils.length > 0 && (
