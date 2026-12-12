@@ -344,11 +344,23 @@ export default function FicheVolontaire({ userId, onBack }) {
       ...autorisationsEffectives(f),
     }
     const patch = { prenom:prof.prenom, nom:prof.nom, fiche }
-    // Si pas d’e-mail de connexion, reprendre l’e-mail perso.
-    const emailConnexion = (prof.email || '').trim()
+    // E-mail de connexion (identifiant) vs e-mail perso (fiche) : distincts.
+    const emailConnexion = (prof.email || '').trim().toLowerCase()
     const emailPerso = (fiche.email_perso || '').trim().toLowerCase()
     if (!emailConnexion && emailPerso) {
       patch.email = emailPerso
+    }
+    // Staff : enregistrer l’e-mail de connexion via RPC (sync auth.users).
+    if (peutGererFiches() && emailConnexion) {
+      const { data: chg, error: chgErr } = await supabase.rpc('changer_email_connexion', {
+        p_user_id: uid,
+        p_email: emailConnexion,
+      })
+      if (chgErr || chg?.ok === false) {
+        setSaving(false)
+        setMsg({ t: chg?.error || chgErr?.message || 'Impossible de mettre à jour l’e-mail de connexion.', ok: false })
+        return
+      }
     }
     // Aligne le rôle de compte sur le type médical / non médical (coordinateurs inclus).
     let roleSauve = prof.role
@@ -607,8 +619,24 @@ export default function FicheVolontaire({ userId, onBack }) {
       <Card className="ha-fiche-carte" style={{ marginBottom:0 }}>
         <Sec>Coordonnées</Sec>
         <div className="ha-fiche-grille">
-          <F label="E-mail (connexion)" value={prof.email || ''} set={() => {}} readOnly placeholder="défini à la création du compte" />
-          <F label="E-mail perso" value={f.email_perso || ''} set={v=>set('email_perso', v)} placeholder="optionnel" />
+          <F
+            label="E-mail de connexion"
+            type="email"
+            value={prof.email || ''}
+            set={peutGererFiches() ? (v => setProf(p => ({ ...p, email: v }))) : () => {}}
+            readOnly={!peutGererFiches()}
+            placeholder="ex. nom@heartsangels.be"
+          />
+          <F
+            label="E-mail personnel"
+            type="email"
+            value={f.email_perso || ''}
+            set={v => set('email_perso', v)}
+            placeholder="ex. prenom@gmail.com"
+          />
+          <div style={{ gridColumn: '1 / -1', fontSize: 12.5, color: 'var(--text-muted)', marginTop: -6, marginBottom: 8, lineHeight: 1.45 }}>
+            Connexion = identifiant de l’app. Perso = contact hors connexion (ne sert pas à se connecter).
+          </div>
           <PhoneF label="Téléphone" value={f.telephone} set={v=>set('telephone',v)} />
           <F label="IBAN (défraiements)" value={f.iban||''} set={v=>set('iban', v.toUpperCase())} placeholder="BE00 0000 0000 0000" />
           <div style={{ gridColumn: '1 / -1' }}>
