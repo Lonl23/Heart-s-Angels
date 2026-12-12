@@ -1,6 +1,6 @@
 {
   "scheme": "appbetaappV1.{minor}.dist.zip",
-  "latest": "1.1",
+  "latest": "1.2",
   "versions": [
     {
       "version": "1.0",
@@ -24,6 +24,17 @@
       "branch": "cursor/souhaits-acces-motif-c1aa",
       "changes": [
         "Accès dossiers souhaits : libre récolteur / coord. transport (+ adjoints) ; motif obligatoire pour le reste du staff ; formation sans justificatif"
+      ]
+    },
+    {
+      "version": "1.2",
+      "file": "appbetaappV1.2.dist.zip",
+      "date": "2026-12-12T15:36:03+01:00",
+      "dateLabel": "12 décembre 2026 à 15:36",
+      "branch": "cursor/2fa-une-methode-c1aa",
+      "changes": [
+        "2FA : une seule méthode à la création (mail ou appli)",
+        "E-mail de connexion et e-mail perso distincts sur la fiche"
       ]
     }
   ]

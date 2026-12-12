@@ -18,12 +18,21 @@ Construction : `npm run pack:beta -- --change "…"`
 
 | Version | Date (Europe/Brussels) | Fichier | Résumé |
 |---------|------------------------|---------|--------|
+| **1.2** | 2026-12-12 15:36 | `appbetaappV1.2.dist.zip` | 2FA : une seule méthode à la création (mail ou appli) |
 | **1.1** | 2026-12-11 15:09 | `appbetaappV1.1.dist.zip` | Accès dossiers souhaits : libre récolteur / coord. transport (+ adjoints) ; motif obligatoire pour le reste du staff ; formation sans justificatif |
 | **1.0** | 2026-12-11 14:54 | `appbetaappV1.0.dist.zip` | Prise en charge : adresse domicile synchronisée avec la fiche bénéficiaire (légale / résidence) |
 
 ---
 
 ## Détail
+
+### V1.2 — 12 décembre 2026 à 15:36
+
+Fichier : `appbetaappV1.2.dist.zip`  
+Branche de build : `cursor/2fa-une-methode-c1aa`
+
+- 2FA : une seule méthode à la création (mail ou appli)
+- E-mail de connexion et e-mail perso distincts sur la fiche
 
 ### V1.1 — 11 décembre 2026 à 15:09
 
