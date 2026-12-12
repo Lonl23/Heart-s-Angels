@@ -10,4 +10,4 @@ avec le souhait de formation **Camille**, sans compte ni serveur.
 
 URL publiée : https://mes-souhaits-soiree.apps.grok.bot
 
-Rebuild (11 déc. 2026) : écrans Mes souhaits / mission à jour depuis l’app (rapport logistique mocké en local).
+Rebuild (12 déc. 2026) : fixture Camille alignée sur le souhait de formation réel (matériel, protocole, médicaments SN, PEC/équipe, plaque 1-ABC-123).

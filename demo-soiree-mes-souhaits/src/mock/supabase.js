@@ -3,12 +3,12 @@
  */
 import {
   CAMILLE_ID, CAMILLE_SOUHAIT, CAMILLE_MISSION, MEDICS, DEMO_USER, DEMO_PROFILE,
-  affectationCamille,
+  VECTEUR_ID, affectationCamille,
 } from './camille'
 import { fusionMissionDemo, fusionRpcDemo } from '@/modules/souhaits/formationSession'
 
-const CLE = 'ha-demo-soiree-session-camille-v1'
-const VECTEUR_ID = 'a1e0d000-0000-4000-8000-000000000001'
+const CLE = 'ha-demo-soiree-session-camille-v2'
+const PLAQUE_DEFAUT = '1-ABC-123'
 
 function lireSession() {
   try {
@@ -28,7 +28,7 @@ function baseSession() {
       checks: {},
       photos: {},
       releves: { km_depart: 12540, essence_depart: 45 },
-      plaque: '2 BNZ 474',
+      plaque: PLAQUE_DEFAUT,
     },
   }
 }
@@ -98,7 +98,7 @@ function maMissionPayload() {
       id: VECTEUR_ID,
       type_transport: 'Ambulance',
       nom: '',
-      plaque: sess.etat?.plaque || '2 BNZ 474',
+      plaque: sess.etat?.plaque || PLAQUE_DEFAUT,
       ...(sess.etat?.releves || {}),
     },
     photos: sess.etat?.photos || {},
@@ -195,7 +195,7 @@ function builder(table) {
       } else if (table === 'souhait_contacts_extra') {
         data = CONTACTS_EXTRA.filter(c => !state.filters.souhait_id || c.souhait_id === state.filters.souhait_id)
       } else if (table === 'plaques_vehicules') {
-        data = [{ plaque: '2 BNZ 474', libelle: 'Ambulance Ford Transit démo' }]
+        data = [{ plaque: PLAQUE_DEFAUT, libelle: 'Ambulance démo' }]
       } else if (table === 'profiles') {
         data = DEMO_PROFILE
       } else {
@@ -291,8 +291,8 @@ async function rpc(name, args = {}) {
         { prenom: 'Nora', nom: 'Démo', telephone: '+32 470 00 00 04', email: 'coord.demo@fiction.local', role_medical: 'coordinateur_medical' },
       ],
       equipe_pluri: [
-        { id: 'med1', role: 'medecin', prenom: 'Léa', nom: 'Fictive', tel: '+32 499 00 00 01', type_medecin: 'referent' },
-        { id: 'kine1', role: 'kine', prenom: 'Julie', nom: 'Démo', tel: '+32 499 00 00 02' },
+        { id: 'med1', role: 'medecin', prenom: 'Léa', nom: 'Fictive', tel: '+32 499 00 00 01', type_medecin: 'referent', organisme: 'MRS Les Tilleuls (TEST FICTIF)' },
+        { id: 'inf1', role: 'infirmier', prenom: 'Marc', nom: 'Demo', tel: '+32 499 00 00 02', organisme: 'MRS Les Tilleuls (TEST FICTIF)' },
       ],
       equipage: [
         { prenom: 'Demo', nom: 'Soirée', role: 'infirmier', telephone: '+32 470 00 00 99' },
