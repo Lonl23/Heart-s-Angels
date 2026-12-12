@@ -7,7 +7,7 @@ import {
 } from './camille'
 import { fusionMissionDemo, fusionRpcDemo } from '@/modules/souhaits/formationSession'
 
-const CLE = 'ha-demo-soiree-session-camille-v2'
+const CLE = 'ha-demo-soiree-session-camille-v3'
 const PLAQUE_DEFAUT = '1-ABC-123'
 
 function lireSession() {
@@ -388,7 +388,8 @@ export const supabase = {
   from: (table) => builder(table),
   rpc,
   auth: {
-    getSession: async () => ({ data: { session: { user: DEMO_USER } }, error: null }),
+    getSession: async () => ({ data: { session: { user: DEMO_USER, access_token: 'demo-local' } }, error: null }),
+    refreshSession: async () => ({ data: { session: { user: DEMO_USER, access_token: 'demo-local' } }, error: null }),
     getUser: async () => ({ data: { user: DEMO_USER }, error: null }),
     onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }),
   },

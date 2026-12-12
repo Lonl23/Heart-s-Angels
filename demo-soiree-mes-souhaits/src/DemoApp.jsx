@@ -45,10 +45,10 @@ function Accueil() {
       </h1>
       <p style={{ fontSize: 14.5, color: 'var(--text-2)', lineHeight: 1.45, marginTop: 0 }}>
         Même écrans que l’application (liste Mes souhaits → menu mission → récap, rapport médical, contacts, statuts terrain).
-        Données fictives de formation ; rien n’est envoyé vers les serveurs Heart&apos;s Angels.
+        Données fictives de formation ; rien n’est envoyé ni enregistré dans l’application officielle Heart&apos;s Angels.
       </p>
       <p style={{ fontSize: 14, color: 'var(--text-muted)', lineHeight: 1.45, marginTop: 0 }}>
-        La démo inclut les informations du souhait de formation Camille telles qu&apos;elles existent dans le dossier, mais en version entièrement fictive.
+        Prise en main uniquement : progression sur ce téléphone (localStorage). Aucune écriture vers la base, les e-mails ou la flotte réelles.
       </p>
       <Link
         to="/app/missions"
