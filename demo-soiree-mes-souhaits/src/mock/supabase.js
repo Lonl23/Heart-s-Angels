@@ -195,7 +195,7 @@ function builder(table) {
       } else if (table === 'souhait_contacts_extra') {
         data = CONTACTS_EXTRA.filter(c => !state.filters.souhait_id || c.souhait_id === state.filters.souhait_id)
       } else if (table === 'plaques_vehicules') {
-        data = [{ plaque: PLAQUE_DEFAUT, libelle: 'Ambulance démo' }]
+        data = [{ plaque: PLAQUE_DEFAUT, libelle: 'Ambulance démo', schema_carrosserie: 'ford_transit_l2h2' }]
       } else if (table === 'profiles') {
         data = DEMO_PROFILE
       } else {
@@ -364,8 +364,10 @@ async function rpc(name, args = {}) {
   }
   if (name === 'dernier_km_vehicule') return ok({ ok: true, km: 12540 })
   if (name === 'lire_carrosserie_vehicule') {
+    // MissionExecution lit data.schema pour activer le SVG (sinon « Photos des 4 côtés »).
     return ok({
       ok: true,
+      schema: 'ford_transit_l2h2',
       marks: [
         { id: 'cg-1', vue: 'gauche', zoneId: 'porte-coulissante', zoneLabel: 'Porte coulissante', x: 0.53, y: 0.48 },
         { id: 'av-1', vue: 'avant', zoneId: 'pare-chocs-avant', zoneLabel: 'Pare-chocs avant', x: 0.49, y: 0.73 },

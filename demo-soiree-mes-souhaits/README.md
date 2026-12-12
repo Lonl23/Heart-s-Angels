@@ -11,3 +11,5 @@ avec le souhait de formation **Camille**, sans compte ni serveur.
 URL publiée : https://mes-souhaits-soiree.apps.grok.bot
 
 Rebuild (12 déc. 2026) : fixture Camille alignée sur le souhait de formation réel (matériel, protocole, médicaments SN, PEC/équipe, plaque 1-ABC-123).
+
+Rebuild (12 déc. 2026) : schéma carrosserie Ford Transit activé (mock lire_carrosserie → ford_transit_l2h2).
