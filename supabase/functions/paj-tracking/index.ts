@@ -37,6 +37,19 @@ async function pajGet(path: string, token: string) {
   return data
 }
 
+async function pajShareLastPoint(deviceId: number, viewcheck: string) {
+  const res = await fetch(`${PAJ_BASE}/api/v1/viewmode/device/${deviceId}/lastpoint`, {
+    method: 'POST',
+    headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ viewcheck, customer: 1 }),
+  })
+  const data = await res.json().catch(() => ({}))
+  if (!res.ok || !data?.success) {
+    throw new Error(data?.error || data?.message || `Partage PAJ HTTP ${res.status}`)
+  }
+  return data.success as Record<string, unknown>
+}
+
 async function pajPostJson(path: string, token: string, payload: unknown) {
   const res = await fetch(`${PAJ_BASE}${path}`, {
     method: 'POST',
@@ -76,7 +89,8 @@ function mapPoint(p: Record<string, unknown>, name?: string | null) {
   const lat = p.lat != null ? Number(p.lat) : null
   const lng = p.lng != null ? Number(p.lng) : null
   const speed = p.speed != null ? Number(p.speed) : null
-  const battery = p.battery_level != null ? Number(p.battery_level) : null
+  const batteryRaw = p.battery_level != null ? p.battery_level : p.battery
+  const battery = batteryRaw != null ? Number(batteryRaw) : null
   const ts = p.dateunix != null ? Number(p.dateunix) : null
   return {
     device_id: Number.isFinite(id) ? id : null,
@@ -125,21 +139,26 @@ Deno.serve(async (req) => {
   if (!serviceKey) return json({ error: 'Service role manquant' }, 500)
   const admin = createClient(urlSb, serviceKey)
   const { data: cfg } = await admin.rpc('paj_gps_config')
-  if (!cfg?.ok || !cfg.email || !cfg.password) {
-    return json({
-      error: 'Compte PAJ GPS non configuré (Vault ha_paj_email / ha_paj_password).',
-      code: 'no_paj_config',
-    }, 503)
-  }
+  const compteOk = !!(cfg?.ok && cfg.email && cfg.password)
 
-  let authPaj: PajAuth
-  try {
-    authPaj = await pajLogin(String(cfg.email), String(cfg.password))
-  } catch (e) {
-    return json({ error: e instanceof Error ? e.message : 'Login PAJ impossible', code: 'paj_login' }, 502)
+  let authPaj: PajAuth | null = null
+  if (compteOk) {
+    try {
+      authPaj = await pajLogin(String(cfg.email), String(cfg.password))
+    } catch (e) {
+      if (action === 'devices') {
+        return json({ error: e instanceof Error ? e.message : 'Login PAJ impossible', code: 'paj_login' }, 502)
+      }
+    }
   }
 
   if (action === 'devices') {
+    if (!authPaj) {
+      return json({
+        error: 'Compte PAJ GPS non configuré (Vault ha_paj_email / ha_paj_password). Collez le lien de partage sur la fiche véhicule.',
+        code: 'no_paj_config',
+      }, 503)
+    }
     try {
       const data = await pajGet('/api/v1/device', authPaj.token)
       const list = Array.isArray(data?.success) ? data.success : []
@@ -155,7 +174,7 @@ Deno.serve(async (req) => {
 
   // positions (défaut) : boîtiers liés aux plaques demandées, ou à tous les souhaits suivis.
   const { data: vehicules } = await admin.from('plaques_vehicules')
-    .select('id,plaque,libelle,paj_device_id,paj_device_name,paj_last_lat,paj_last_lng,paj_last_speed,paj_last_battery,paj_last_at')
+    .select('id,plaque,libelle,paj_device_id,paj_device_name,paj_share_viewcheck,paj_last_lat,paj_last_lng,paj_last_speed,paj_last_battery,paj_last_at')
     .not('paj_device_id', 'is', null)
 
   let cible = vehicules || []
@@ -181,35 +200,60 @@ Deno.serve(async (req) => {
   }
 
   let points: ReturnType<typeof mapPoint>[] = []
-  try {
-    const data = await pajPostJson('/api/v1/trackerdata/getalllastpositions', authPaj.token, {
-      deviceIDs: deviceIds,
-      fromLastPoint: false,
-    })
-    const list = Array.isArray(data?.success) ? data.success : []
-    points = list.map((p: Record<string, unknown>) => {
-      const id = Number(p.iddevice)
-      return mapPoint(p, nameById.get(id) || null)
-    }).filter((p) => p.device_id != null)
-  } catch {
-    // Repli : infos last_* sur /device
+  const viaShare = new Set<number>()
+  for (const v of cible) {
+    const id = Number(v.paj_device_id)
+    const viewcheck = String(v.paj_share_viewcheck || '').trim()
+    if (!Number.isFinite(id) || !viewcheck) continue
     try {
-      const data = await pajGet('/api/v1/device', authPaj.token)
-      const list = Array.isArray(data?.success) ? data.success : []
-      points = list
-        .map((d: Record<string, unknown>) => mapDevice(d))
-        .filter((d: { id: number | null }) => d.id != null && deviceIds.includes(d.id as number))
-        .map((d: { id: number | null; name: string | null; lat: number | null; lng: number | null; speed: number | null; battery: number | null; at: string | null }) => ({
-          device_id: d.id,
-          name: d.name,
-          lat: d.lat,
-          lng: d.lng,
-          speed: d.speed,
-          battery: d.battery,
-          at: d.at,
-        }))
-    } catch (e) {
-      return json({ error: e instanceof Error ? e.message : 'Positions PAJ impossibles' }, 502)
+      const p = await pajShareLastPoint(id, viewcheck)
+      points.push(mapPoint({ ...p, iddevice: p.iddevice ?? id }, nameById.get(id) || null))
+      viaShare.add(id)
+    } catch { /* repli compte ou cache */ }
+  }
+
+  const restIds = deviceIds.filter((id) => !viaShare.has(id))
+  if (restIds.length) {
+    if (!authPaj) {
+      if (!points.length) {
+        return json({
+          error: 'Compte PAJ GPS non configuré (Vault ha_paj_email / ha_paj_password).',
+          code: 'no_paj_config',
+        }, 503)
+      }
+    } else {
+      try {
+        const data = await pajPostJson('/api/v1/trackerdata/getalllastpositions', authPaj.token, {
+          deviceIDs: restIds,
+          fromLastPoint: false,
+        })
+        const list = Array.isArray(data?.success) ? data.success : []
+        points = points.concat(list.map((p: Record<string, unknown>) => {
+          const id = Number(p.iddevice)
+          return mapPoint(p, nameById.get(id) || null)
+        }).filter((p) => p.device_id != null))
+      } catch {
+        try {
+          const data = await pajGet('/api/v1/device', authPaj.token)
+          const list = Array.isArray(data?.success) ? data.success : []
+          points = points.concat(list
+            .map((d: Record<string, unknown>) => mapDevice(d))
+            .filter((d: { id: number | null }) => d.id != null && restIds.includes(d.id as number))
+            .map((d: { id: number | null; name: string | null; lat: number | null; lng: number | null; speed: number | null; battery: number | null; at: string | null }) => ({
+              device_id: d.id,
+              name: d.name,
+              lat: d.lat,
+              lng: d.lng,
+              speed: d.speed,
+              battery: d.battery,
+              at: d.at,
+            })))
+        } catch (e) {
+          if (!points.length) {
+            return json({ error: e instanceof Error ? e.message : 'Positions PAJ impossibles' }, 502)
+          }
+        }
+      }
     }
   }
 

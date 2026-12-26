@@ -23,7 +23,11 @@ Compte : celui de [finder-portal / PAJ Connect](https://v2.finder-portal.com) (A
 
 ## Liaison plaque ↔ boîtier
 
-Flotte → fiche véhicule → **Tracking PAJ GPS** → « Charger la liste PAJ » → choisir le boîtier → Enregistrer.
+Flotte → fiche véhicule → **Tracking PAJ GPS** :
+- coller le **lien de partage** PAJ (`viewmode_<id>_<hash>`), ou
+- « Charger la liste PAJ » → choisir le boîtier → Enregistrer.
+
+Le lien de partage suffit pour la position live, sans compte Vault.
 
 ## Edge Function
 
