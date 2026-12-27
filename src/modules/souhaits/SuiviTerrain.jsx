@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { supabase } from '@/lib/supabase'
 import { Card, Btn, Loading, Flash, Pill } from '@/components/ui'
 import { STATUTS, stInfo } from './statuts'
 import { pajPositions } from './pajTracking'
+import CarteOps from './CarteOps'
 
 const STATUTS_SUIVI = ['pret', 'en_cours', 'terminee_terrain']
 
@@ -76,12 +77,14 @@ export default function SuiviTerrain() {
   const [trackByPlaque, setTrackByPlaque] = useState({})
   const [pajErr, setPajErr] = useState(null)
   const [pajBusy, setPajBusy] = useState(false)
+  const plaquesRef = useRef([])
+  const hasTrackRef = useRef(false)
 
   async function loadTracking(plaques) {
     const list = [...new Set((plaques || []).filter(Boolean))]
-    if (!list.length) { setTrackByPlaque({}); return }
-    setPajBusy(true)
-    setPajErr(null)
+    plaquesRef.current = list
+    if (!list.length) { setTrackByPlaque({}); hasTrackRef.current = false; return }
+    if (!hasTrackRef.current) setPajBusy(true)
     try {
       const data = await pajPositions(list)
       const map = {}
@@ -89,9 +92,10 @@ export default function SuiviTerrain() {
         if (t.plaque) map[String(t.plaque).toUpperCase()] = t
       }
       setTrackByPlaque(map)
+      hasTrackRef.current = Object.keys(map).length > 0
+      setPajErr(null)
     } catch (e) {
       setPajErr({ code: e.code, message: e.message || 'Tracking PAJ indisponible.' })
-      setTrackByPlaque({})
     } finally {
       setPajBusy(false)
     }
@@ -128,21 +132,39 @@ export default function SuiviTerrain() {
 
   useEffect(() => {
     load()
-    const t = setInterval(load, 30000)
-    return () => clearInterval(t)
+    const full = setInterval(load, 30000)
+    const live = setInterval(() => { loadTracking(plaquesRef.current) }, 8000)
+    return () => { clearInterval(full); clearInterval(live) }
   }, [])
+
+  const parcLie = parc || []
+  const carteVehicules = useMemo(() => parcLie.map(v => {
+    const live = v.plaque ? trackByPlaque[String(v.plaque).toUpperCase()] : null
+    const lat = live?.lat ?? v.paj_last_lat
+    const lng = live?.lng ?? v.paj_last_lng
+    return {
+      id: v.plaque,
+      plaque: v.plaque,
+      lat,
+      lng,
+      speed: live?.speed ?? v.paj_last_speed,
+      battery: live?.battery ?? v.paj_last_battery,
+      direction: live?.direction,
+      at: live?.at || v.paj_last_at,
+      label: [v.plaque, v.libelle || live?.name || v.paj_device_name].filter(Boolean).join(' · '),
+      trace: live?.trace || [],
+    }
+  }).filter(v => Number.isFinite(Number(v.lat)) && Number.isFinite(Number(v.lng))), [parcLie, trackByPlaque])
 
   if (rows == null) return <div style={{ padding: 16 }}><Loading /></div>
   if (err) return <div style={{ padding: 16 }}><Flash kind="err">{err}</Flash></div>
-
-  const parcLie = parc || []
 
   return (
     <div className="ha-page-scroll" style={{ padding: '8px 0 40px' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap', alignItems: 'center', marginBottom: 12 }}>
         <p style={{ margin: 0, fontSize: 13.5, color: 'var(--text-muted)', flex: 1 }}>
-          Tracking PAJ GPS des véhicules liés, puis kilométrages / carburant des souhaits prêts ou en cours.
-          {pajBusy ? ' · Actualisation tracker…' : ''}
+          Carte live des véhicules liés, puis kilométrages / carburant des souhaits prêts ou en cours.
+          {pajBusy ? ' · Actualisation tracker…' : ' · Position actualisée toutes les 8 secondes'}
         </p>
         <Btn kind="soft" onClick={load} disabled={pajBusy}>Actualiser</Btn>
       </div>
@@ -171,6 +193,23 @@ export default function SuiviTerrain() {
           </div>
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: 10 }}>
+            {carteVehicules.length > 0 ? (
+              <div>
+                <CarteOps
+                  vehicles={carteVehicules}
+                  tall
+                  follow
+                  ariaLabel="Carte live des véhicules suivis"
+                />
+                <div style={{ fontSize: 12.5, color: 'var(--text-muted)', marginTop: 6 }}>
+                  Trait bleu : trajet du jour. Point orange : véhicule à l’arrêt. Point bleu : véhicule en mouvement.
+                </div>
+              </div>
+            ) : (
+              <div style={{ fontSize: 13.5, color: 'var(--text-muted)' }}>
+                Position GPS pas encore reçue pour les boîtiers liés.
+              </div>
+            )}
             {parcLie.map(v => (
               <div key={v.id} style={{ paddingTop: 10, borderTop: '1px solid var(--border)' }}>
                 <div style={{ fontWeight: 600, color: 'var(--heading)' }}>

@@ -50,6 +50,60 @@ async function pajShareLastPoint(deviceId: number, viewcheck: string) {
   return data.success as Record<string, unknown>
 }
 
+/** Vue partage PAJ : dernière position + trajet du jour. Le viewcheck reste côté serveur. */
+async function pajShareView(deviceId: number, viewcheck: string) {
+  const qs = new URLSearchParams({ viewcheck, iddevice: String(deviceId) })
+  const res = await fetch(`${PAJ_BASE}/api/v1/deviceViewMode?${qs.toString()}`, {
+    headers: { Accept: 'application/json' },
+  })
+  const data = await res.json().catch(() => ({}))
+  if (!res.ok || !data?.success) {
+    throw new Error(data?.error || data?.message || `Partage PAJ HTTP ${res.status}`)
+  }
+  return data.success as {
+    device?: { lastPoint?: Record<string, unknown>; name?: string }
+    data?: unknown
+  }
+}
+
+type TracePoint = {
+  lat: number
+  lng: number
+  speed: number | null
+  direction: number | null
+  at: string | null
+}
+
+function mapTrace(list: unknown): TracePoint[] {
+  if (!Array.isArray(list)) return []
+  const out: TracePoint[] = []
+  for (const raw of list) {
+    if (!raw || typeof raw !== 'object') continue
+    const p = raw as Record<string, unknown>
+    const lat = p.lat != null ? Number(p.lat) : NaN
+    const lng = p.lng != null ? Number(p.lng) : NaN
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) continue
+    const speed = p.speed != null ? Number(p.speed) : null
+    const direction = p.direction != null ? Number(p.direction) : null
+    const ts = p.dateunix != null ? Number(p.dateunix) : null
+    const prev = out[out.length - 1]
+    if (prev && prev.lat === lat && prev.lng === lng) continue
+    out.push({
+      lat,
+      lng,
+      speed: Number.isFinite(speed as number) ? speed : null,
+      direction: Number.isFinite(direction as number) ? direction : null,
+      at: ts && Number.isFinite(ts) ? new Date(ts * 1000).toISOString() : null,
+    })
+  }
+  if (out.length <= 600) return out
+  const step = Math.ceil(out.length / 600)
+  const slim = out.filter((_, i) => i % step === 0)
+  const last = out[out.length - 1]
+  if (slim[slim.length - 1] !== last) slim.push(last)
+  return slim
+}
+
 async function pajPostJson(path: string, token: string, payload: unknown) {
   const res = await fetch(`${PAJ_BASE}${path}`, {
     method: 'POST',
@@ -90,7 +144,10 @@ function mapPoint(p: Record<string, unknown>, name?: string | null) {
   const lng = p.lng != null ? Number(p.lng) : null
   const speed = p.speed != null ? Number(p.speed) : null
   const batteryRaw = p.battery_level != null ? p.battery_level : p.battery
-  const battery = batteryRaw != null ? Number(batteryRaw) : null
+  let battery = batteryRaw != null ? Number(batteryRaw) : null
+  // Certains points PAJ exposent une tension brute (ex. 22703) : on ne garde que 0–100 %.
+  if (battery != null && (!Number.isFinite(battery) || battery < 0 || battery > 100)) battery = null
+  const direction = p.direction != null ? Number(p.direction) : null
   const ts = p.dateunix != null ? Number(p.dateunix) : null
   return {
     device_id: Number.isFinite(id) ? id : null,
@@ -99,6 +156,7 @@ function mapPoint(p: Record<string, unknown>, name?: string | null) {
     lng: Number.isFinite(lng as number) ? lng : null,
     speed: Number.isFinite(speed as number) ? speed : null,
     battery: Number.isFinite(battery as number) ? battery : null,
+    direction: Number.isFinite(direction as number) ? direction : null,
     at: ts && Number.isFinite(ts) ? new Date(ts * 1000).toISOString() : null,
   }
 }
@@ -201,10 +259,21 @@ Deno.serve(async (req) => {
 
   let points: ReturnType<typeof mapPoint>[] = []
   const viaShare = new Set<number>()
+  const traceById = new Map<number, TracePoint[]>()
   for (const v of cible) {
     const id = Number(v.paj_device_id)
     const viewcheck = String(v.paj_share_viewcheck || '').trim()
     if (!Number.isFinite(id) || !viewcheck) continue
+    try {
+      const view = await pajShareView(id, viewcheck)
+      const last = view?.device?.lastPoint
+      if (last && typeof last === 'object') {
+        points.push(mapPoint({ ...last, iddevice: last.iddevice ?? id }, nameById.get(id) || null))
+        traceById.set(id, mapTrace(view.data))
+        viaShare.add(id)
+        continue
+      }
+    } catch { /* repli lastpoint */ }
     try {
       const p = await pajShareLastPoint(id, viewcheck)
       points.push(mapPoint({ ...p, iddevice: p.iddevice ?? id }, nameById.get(id) || null))
@@ -287,7 +356,9 @@ Deno.serve(async (req) => {
       lng,
       speed: live?.speed ?? v.paj_last_speed,
       battery: live?.battery ?? v.paj_last_battery,
+      direction: live?.direction ?? null,
       at: live?.at || v.paj_last_at,
+      trace: traceById.get(id) || [],
       maps: (lat != null && lng != null)
         ? `https://www.google.com/maps?q=${lat},${lng}`
         : null,
