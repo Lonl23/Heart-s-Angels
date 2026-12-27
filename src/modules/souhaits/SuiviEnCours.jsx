@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { supabase } from '@/lib/supabase'
 import { Card, Btn, Loading, Flash, Pill, fmtAdresse, texteGps, LiensGps } from '@/components/ui'
 import { STATUTS, stInfo } from './statuts'
@@ -168,6 +168,7 @@ export default function SuiviEnCours() {
   const [geoPoints, setGeoPoints] = useState([])
   const [pajErr, setPajErr] = useState(null)
   const [busy, setBusy] = useState(false)
+  const rowsRef = useRef([])
 
   const selected = useMemo(() => (rows || []).find(s => s.id === selId) || null, [rows, selId])
 
@@ -189,7 +190,6 @@ export default function SuiviEnCours() {
       setPajErr(null)
     } catch (e) {
       setPajErr({ code: e.code, message: e.message || 'Tracking PAJ indisponible.' })
-      setTrackByPlaque({})
     }
   }
 
@@ -228,6 +228,7 @@ export default function SuiviEnCours() {
     if (error) { setErr(error.message); setRows([]); return }
     const list = (data || []).filter(s => !s.fictif && !s.mission?.demo_cle)
     setRows(list)
+    rowsRef.current = list
     if (selId && !list.some(s => s.id === selId)) setSelId(null)
     loadTracking(list)
     loadDarFlags(list.map(s => s.id))
@@ -235,8 +236,9 @@ export default function SuiviEnCours() {
 
   useEffect(() => {
     load()
-    const t = setInterval(load, 30000)
-    return () => clearInterval(t)
+    const full = setInterval(load, 30000)
+    const live = setInterval(() => { loadTracking(rowsRef.current) }, 8000)
+    return () => { clearInterval(full); clearInterval(live) }
   }, [])
 
   useEffect(() => {
@@ -362,9 +364,12 @@ function DetailEnCours({ s, trackByPlaque, pajErr, darAt, geoPoints, busy, onBac
           speed: t.speed,
           label: [v.nom || v.plaque, t.name].filter(Boolean).join(' · '),
           plaque: v.plaque,
+          id: v.plaque,
           battery: t.battery,
+          direction: t.direction,
           at: t.at,
           maps: t.maps,
+          trace: t.trace || [],
         }
       }
     }
@@ -443,7 +448,7 @@ function DetailEnCours({ s, trackByPlaque, pajErr, darAt, geoPoints, busy, onBac
             <a href={dirUrl} target="_blank" rel="noopener noreferrer" className="ha-gps-btn">Trajet complet</a>
           )}
         </div>
-        <CarteOps vehicle={vehicleLive} points={geoPoints} />
+        <CarteOps vehicle={vehicleLive} points={geoPoints} follow />
         <div style={{ marginTop: 10, display: 'flex', flexDirection: 'column', gap: 8 }}>
           {trajet.length === 0 && (
             <div style={{ fontSize: 13.5, color: 'var(--text-muted)' }}>Aucune adresse de trajet encodée.</div>

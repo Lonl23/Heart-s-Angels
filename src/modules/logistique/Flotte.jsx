@@ -70,7 +70,22 @@ function statutDoc(meta, besoinValidite) {
   return { t: `Valide jusqu’au ${fmtDate(meta.date_validite)}`, c: '#3B6D11', bg: '#EAF3DE' }
 }
 
-const SELECT_VEH = 'id,plaque,libelle,actif,notes,marque,modele,schema_carrosserie,dernier_km,carrosserie,documents,created_at,transporte_patients,entretien_tous_les_mois,entretien_tous_les_km,entretien_dernier_le,entretien_dernier_km,paj_device_id,paj_device_name,paj_last_lat,paj_last_lng,paj_last_speed,paj_last_at'
+const SELECT_VEH = 'id,plaque,libelle,actif,notes,marque,modele,schema_carrosserie,dernier_km,carrosserie,documents,created_at,transporte_patients,entretien_tous_les_mois,entretien_tous_les_km,entretien_dernier_le,entretien_dernier_km,paj_device_id,paj_device_name,paj_share_viewcheck,paj_last_lat,paj_last_lng,paj_last_speed,paj_last_at'
+
+/** Extrait id + viewcheck d’un lien PAJ stand-alone (viewmode_<id>_<hash>). */
+export function parseLienPartagePaj(raw) {
+  const s = String(raw || '').trim()
+  const m = s.match(/viewmode_(\d+)_([a-f0-9]{16,})/i)
+  if (!m) return null
+  return { deviceId: m[1], viewcheck: m[2].toLowerCase() }
+}
+
+function lienPartageAffiche(vehicule) {
+  if (vehicule?.paj_device_id && vehicule?.paj_share_viewcheck) {
+    return `https://v2.finder-portal.com/stand-alone-page/viewmode_${vehicule.paj_device_id}_${vehicule.paj_share_viewcheck}`
+  }
+  return vehicule?.paj_share_viewcheck || ''
+}
 
 export default function Flotte() {
   const auth = useAuth()
@@ -335,6 +350,7 @@ function FicheVehicule({ vehicule, lieu, peutEcrire, totalListe, parTypeListe, o
   const [docs, setDocs] = useState(vehicule.documents || {})
   const [pajDeviceId, setPajDeviceId] = useState(vehicule.paj_device_id != null ? String(vehicule.paj_device_id) : '')
   const [pajDeviceName, setPajDeviceName] = useState(vehicule.paj_device_name || '')
+  const [pajShare, setPajShare] = useState(lienPartageAffiche(vehicule))
   const [pajDevicesList, setPajDevicesList] = useState([])
   const [pajBusy, setPajBusy] = useState(false)
   const [hist, setHist] = useState(null)
@@ -373,6 +389,7 @@ function FicheVehicule({ vehicule, lieu, peutEcrire, totalListe, parTypeListe, o
     setDocs(vehicule.documents || {})
     setPajDeviceId(vehicule.paj_device_id != null ? String(vehicule.paj_device_id) : '')
     setPajDeviceName(vehicule.paj_device_name || '')
+    setPajShare(lienPartageAffiche(vehicule))
   }, [vehicule])
 
   const chargerDepenses = useCallback(async () => {
@@ -419,6 +436,17 @@ function FicheVehicule({ vehicule, lieu, peutEcrire, totalListe, parTypeListe, o
       documents: docs,
       paj_device_id: pajDeviceId.trim() === '' ? null : Number(pajDeviceId),
       paj_device_name: pajDeviceName.trim() || null,
+      paj_share_viewcheck: (() => {
+        const parsed = parseLienPartagePaj(pajShare)
+        if (parsed) return parsed.viewcheck
+        const brut = pajShare.trim().toLowerCase()
+        if (!brut) return null
+        if (/^[a-f0-9]{16,}$/.test(brut)) return brut
+        return undefined
+      })(),
+    }
+    if (patch.paj_share_viewcheck === undefined) {
+      setBusy(false); onErr?.('Lien de partage PAJ invalide.'); return
     }
     if (patch.paj_device_id != null && !Number.isFinite(patch.paj_device_id)) {
       setBusy(false); onErr?.('ID boîtier PAJ invalide.'); return
@@ -584,10 +612,21 @@ function FicheVehicule({ vehicule, lieu, peutEcrire, totalListe, parTypeListe, o
       <Card style={{ marginBottom: 14, borderColor: 'rgba(27,176,206,.45)' }}>
         <SectionTitre>Tracking PAJ GPS</SectionTitre>
         <p style={{ fontSize: 13, color: 'var(--text-muted)', margin: '0 0 12px', lineHeight: 1.45 }}>
-          Boîtier installé dans ce véhicule. Sans accès au portail PAJ, encodez l’ID à la main ;
-          avec le compte Vault, chargez la liste pour choisir. Position live : Souhaits → Suivi terrain.
+          Boîtier installé dans ce véhicule. Collez le lien de partage PAJ, ou encodez l’ID.
+          Avec le compte Vault, chargez la liste pour choisir. Position live : Souhaits → Suivi terrain.
         </p>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 10 }}>
+          <F
+            label="Lien de partage PAJ"
+            value={pajShare}
+            set={v => {
+              setPajShare(v)
+              const parsed = parseLienPartagePaj(v)
+              if (parsed) setPajDeviceId(parsed.deviceId)
+            }}
+            disabled={!peutEcrire}
+            placeholder="https://v2.finder-portal.com/stand-alone-page/viewmode_…"
+          />
           <F
             label="ID boîtier PAJ"
             value={pajDeviceId}

@@ -1,6 +1,6 @@
 {
   "scheme": "appbetaappV1.{minor}.dist.zip",
-  "latest": "1.2",
+  "latest": "1.3",
   "versions": [
     {
       "version": "1.0",
@@ -35,6 +35,16 @@
       "changes": [
         "2FA : une seule méthode à la création (mail ou appli)",
         "E-mail de connexion et e-mail perso distincts sur la fiche"
+      ]
+    },
+    {
+      "version": "1.3",
+      "file": "appbetaappV1.3.dist.zip",
+      "date": "2026-12-27T20:31:50+01:00",
+      "dateLabel": "27 décembre 2026 à 20:31",
+      "branch": "cursor/ambulance-solumob-paj-c1aa",
+      "changes": [
+        "Suivi terrain : carte live de l’ambulance (position, trajet du jour, actualisation toutes les 8 secondes)"
       ]
     }
   ]
